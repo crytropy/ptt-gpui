@@ -17,6 +17,7 @@ ptt-gpui-recording 1
 - 之後每行是 `<毫秒> <十六進位>`：從連線建立開始算的毫秒數，一個空白，再接這一包收到的位元組（每個位元組兩個十六進位字，大小寫都可以）。
 - 一行就是 WebSocket 收到的一包，不合併也不拆開。
 - 位元組是**原始**的：telnet 的 IAC 協商也在裡面，Big5-UAO 不轉碼。
+- **重播的人要自己去掉 IAC。** 拿錄製檔當畫面輸入的程式（#7、#9）一定要先把位元組餵給 `bbs_net::telnet::TelnetFilter`，只用它的 `downstream_data`；直接把檔案內容當畫面資料會把協商位元組畫上去。用 `FakeServer` 重播再 `connect` 的話，連線本身就會過濾。
 - 空行會被略過。
 - **只有下行。** 鍵盤送出去的位元組（包括密碼）從來不寫進檔案，有測試證明（`crates/bbs-net/tests/connection.rs` 的 `typed_password_never_reaches_the_recording`）。
 
@@ -26,23 +27,27 @@ ptt-gpui-recording 1
 
 agent 不可以連正式站台，只有真人可以。
 
+`ptt-record` 要開 `bbs-net` 的 `cli` 功能才會編（`crossterm`、`encoding_rs` 只有它用）：
+
 ```
-cargo run -p bbs-net --bin ptt-record -- connect --record recordings\login.rec
+cargo run -p bbs-net --features cli --bin ptt-record -- connect --record recordings\login.rec
 ```
 
-- 預設站台是 `wss://ws.ptt.cc/bbs`，Origin 是 `https://term.ptt.cc`。可用 `--url`、`--origin` 改，但只接受 `wss://`。
-- 鍵盤直接送上站台；收到的字用 Big5 解碼後印在終端機上，只是給人看的。
+- 預設站台是 `Endpoint::ptt()`：`wss://ws.ptt.cc/bbs`，Origin 是 `https://term.ptt.cc`。可用 `--url`、`--origin` 改，但只接受 `wss://`。
+- 鍵盤直接送上站台；收到的字用 `encoding_rs` 的 WHATWG Big5 解碼後印在終端機上，打的中文也用它編碼。這只是給人看的除錯畫面，不是 Big5-UAO：真正的轉碼在 `bbs-codec`（#12），見 ADR-0001。沒有 Big5 碼的字（例如 emoji）會被略過，不送出。
+- telnet 協商照規格：NAWS 回 80×24、TTYPE 回 `VT100`，其餘回 WONT／DONT，所以站台說 WILL ECHO、WILL SGA 時客戶端回 DONT。同一個選項重複問不會重複回答。這條還沒對正式站台驗證過：真人錄製（#4）時要注意有沒有回音問題（打的字出現兩次或不出現）或變成一行一行送（要按 Enter 才有反應）；有的話記下來。
 - 按 F10 結束。
 
 ## 遮罩（進 repo 前一定要做）
 
 ```
-cargo run -p bbs-net --bin ptt-record -- mask recordings\login.rec recordings\login.masked.rec --text myid --text 203.0.113.7 --hex a4fda470
+cargo run -p bbs-net --features cli --bin ptt-record -- mask recordings\login.rec recordings\login.masked.rec --text myid --text 203.0.113.7 --hex a4fda470
 ```
 
-- `--text`：ASCII 字串，例如帳號 ID、IP、信箱。
-- `--hex`：原始位元組，例如中文暱稱的 Big5 碼。
+- `--text`：ASCII 字串，例如帳號 ID、IP、信箱。只收 ASCII。
+- `--hex`：原始位元組。**中文一定要用 `--hex` 給 Big5 碼**，例如中文暱稱。
 - 每個符合的位元組換成 `x`，長度不變，所以 Big5 的格子寬度不變（一個位元組佔一格）。跨兩包的字串也找得到，遮完仍照原本的包切開。
+- 只遮完整的字：符合的地方要從一個字的開頭開始、在一個字的結尾結束（照 Big5 算：0x81–0xFE 的前導位元組會帶走下一個位元組當尾碼），所以 `--text @` 不會改到尾碼剛好是 `@` 的中文字。telnet 的 IAC 指令（含子協商）不算文字，跟它重疊的不遮。
 - 時間和其他位元組都不變。會印出每個字串遮了幾處；是 0 就要檢查是不是打錯。
 
 ## 重播（測試用）

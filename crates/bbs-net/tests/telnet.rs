@@ -16,17 +16,17 @@ const SGA: u8 = 3;
 fn plain_bytes_pass_through_without_replies() {
     let mut filter = TelnetFilter::new();
     let out = filter.feed(b"hello \x1b[1m\xa4\xa4");
-    assert_eq!(out.data, b"hello \x1b[1m\xa4\xa4");
-    assert!(out.replies.is_empty());
+    assert_eq!(out.downstream_data, b"hello \x1b[1m\xa4\xa4");
+    assert!(out.upstream_replies.is_empty());
 }
 
 #[test]
 fn do_naws_is_answered_with_will_and_80_by_24() {
     let mut filter = TelnetFilter::new();
     let out = filter.feed(&[b'a', IAC, DO, NAWS, b'b']);
-    assert_eq!(out.data, b"ab");
+    assert_eq!(out.downstream_data, b"ab");
     assert_eq!(
-        out.replies,
+        out.upstream_replies,
         vec![IAC, WILL, NAWS, IAC, SB, NAWS, 0, 80, 0, 24, IAC, SE]
     );
 }
@@ -35,11 +35,11 @@ fn do_naws_is_answered_with_will_and_80_by_24() {
 fn ttype_send_is_answered_with_vt100() {
     let mut filter = TelnetFilter::new();
     let out = filter.feed(&[IAC, DO, TTYPE, IAC, SB, TTYPE, 1, IAC, SE]);
-    assert!(out.data.is_empty());
+    assert!(out.downstream_data.is_empty());
     let mut expected = vec![IAC, WILL, TTYPE, IAC, SB, TTYPE, 0];
     expected.extend_from_slice(b"VT100");
     expected.extend_from_slice(&[IAC, SE]);
-    assert_eq!(out.replies, expected);
+    assert_eq!(out.upstream_replies, expected);
 }
 
 #[test]
@@ -48,23 +48,60 @@ fn other_options_are_refused() {
     let out = filter.feed(&[
         IAC, WILL, ECHO, IAC, DO, SGA, IAC, WONT, ECHO, IAC, DONT, SGA,
     ]);
-    assert!(out.data.is_empty());
-    assert_eq!(out.replies, vec![IAC, DONT, ECHO, IAC, WONT, SGA]);
+    assert!(out.downstream_data.is_empty());
+    assert_eq!(out.upstream_replies, vec![IAC, DONT, ECHO, IAC, WONT, SGA]);
+}
+
+#[test]
+fn repeated_requests_are_answered_only_once() {
+    let mut filter = TelnetFilter::new();
+    let first = filter.feed(&[IAC, DO, NAWS, IAC, DO, TTYPE, IAC, WILL, ECHO, IAC, DO, SGA]);
+    assert!(!first.upstream_replies.is_empty());
+    let again = filter.feed(&[
+        IAC, DO, NAWS, IAC, DO, TTYPE, IAC, WILL, ECHO, IAC, DO, SGA, IAC, WILL, ECHO,
+    ]);
+    assert_eq!(again.upstream_replies, Vec::<u8>::new());
+}
+
+#[test]
+fn dont_on_an_agreed_option_is_acknowledged_once() {
+    let mut filter = TelnetFilter::new();
+    filter.feed(&[IAC, DO, NAWS]);
+    let out = filter.feed(&[IAC, DONT, NAWS, IAC, DONT, NAWS]);
+    assert_eq!(out.upstream_replies, vec![IAC, WONT, NAWS]);
+}
+
+#[test]
+fn option_asked_again_after_peer_backs_off_is_answered_again() {
+    let mut filter = TelnetFilter::new();
+    filter.feed(&[IAC, WILL, ECHO, IAC, DO, SGA, IAC, DO, NAWS]);
+    filter.feed(&[IAC, WONT, ECHO, IAC, DONT, SGA, IAC, DONT, NAWS]);
+    let out = filter.feed(&[IAC, WILL, ECHO, IAC, DO, SGA, IAC, DO, NAWS]);
+    let mut expected = vec![IAC, DONT, ECHO, IAC, WONT, SGA];
+    expected.extend_from_slice(&[IAC, WILL, NAWS, IAC, SB, NAWS, 0, 80, 0, 24, IAC, SE]);
+    assert_eq!(out.upstream_replies, expected);
+}
+
+#[test]
+fn unasked_wont_and_dont_get_no_reply() {
+    let mut filter = TelnetFilter::new();
+    let out = filter.feed(&[IAC, WONT, ECHO, IAC, DONT, SGA, IAC, DONT, NAWS]);
+    assert!(out.upstream_replies.is_empty());
 }
 
 #[test]
 fn escaped_iac_becomes_a_single_data_byte() {
     let mut filter = TelnetFilter::new();
     let out = filter.feed(&[b'x', IAC, IAC, b'y']);
-    assert_eq!(out.data, vec![b'x', 0xff, b'y']);
+    assert_eq!(out.downstream_data, vec![b'x', 0xff, b'y']);
 }
 
 #[test]
 fn unknown_subnegotiation_and_commands_are_dropped() {
     let mut filter = TelnetFilter::new();
     let out = filter.feed(&[b'a', IAC, SB, 99, 1, 2, 3, IAC, SE, IAC, 241, b'b']);
-    assert_eq!(out.data, b"ab");
-    assert!(out.replies.is_empty());
+    assert_eq!(out.downstream_data, b"ab");
+    assert!(out.upstream_replies.is_empty());
 }
 
 #[test]
@@ -77,10 +114,10 @@ fn negotiation_split_at_every_position_gives_same_result() {
         let mut filter = TelnetFilter::new();
         let first = filter.feed(&stream[..cut]);
         let second = filter.feed(&stream[cut..]);
-        let data: Vec<u8> = [first.data, second.data].concat();
-        let replies: Vec<u8> = [first.replies, second.replies].concat();
-        assert_eq!(data, whole.data, "cut at {cut}");
-        assert_eq!(replies, whole.replies, "cut at {cut}");
+        let data: Vec<u8> = [first.downstream_data, second.downstream_data].concat();
+        let replies: Vec<u8> = [first.upstream_replies, second.upstream_replies].concat();
+        assert_eq!(data, whole.downstream_data, "cut at {cut}");
+        assert_eq!(replies, whole.upstream_replies, "cut at {cut}");
     }
 }
 

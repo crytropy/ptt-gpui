@@ -1,7 +1,7 @@
 use std::fmt;
 
-pub const PTT_URL: &str = "wss://ws.ptt.cc/bbs";
-pub const PTT_ORIGIN: &str = "https://term.ptt.cc";
+const PTT_URL: &str = "wss://ws.ptt.cc/bbs";
+const PTT_ORIGIN: &str = "https://term.ptt.cc";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Endpoint {

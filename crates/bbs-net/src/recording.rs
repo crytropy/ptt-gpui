@@ -2,8 +2,10 @@ use std::fmt;
 use std::io::{self, Write};
 use std::time::{Duration, Instant};
 
-pub const HEADER: &str = "ptt-gpui-recording 1";
-pub const MASK_BYTE: u8 = b'x';
+use crate::telnet;
+
+const HEADER: &str = "ptt-gpui-recording 1";
+const MASK_BYTE: u8 = b'x';
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chunk {
@@ -69,11 +71,13 @@ impl Recording {
             .iter()
             .flat_map(|chunk| chunk.bytes.iter().copied())
             .collect();
+        let boundaries = CharBoundaries::scan(&stream);
         let mut matches = 0;
         let mut start = 0;
         while start + pattern.len() <= stream.len() {
-            if &stream[start..start + pattern.len()] == pattern {
-                stream[start..start + pattern.len()].fill(MASK_BYTE);
+            let end = start + pattern.len();
+            if &stream[start..end] == pattern && boundaries.is_whole_text(start, end) {
+                stream[start..end].fill(MASK_BYTE);
                 matches += 1;
                 start += pattern.len();
             } else {
@@ -87,6 +91,44 @@ impl Recording {
             rest = tail;
         }
         matches
+    }
+}
+
+/// Where characters begin and end in a raw downstream stream.
+///
+/// Telnet command bytes (IAC sequences) are never text. Text bytes are read as
+/// Big5: a lead byte 0x81..=0xFE takes the next text byte as its trail.
+struct CharBoundaries {
+    is_text: Vec<bool>,
+    starts_char: Vec<bool>,
+    ends_char: Vec<bool>,
+}
+
+impl CharBoundaries {
+    fn scan(stream: &[u8]) -> Self {
+        let is_text = telnet::text_bytes(stream);
+        let mut starts_char = vec![false; stream.len()];
+        let mut ends_char = vec![false; stream.len()];
+        let mut awaiting_trail = false;
+        for (index, &byte) in stream.iter().enumerate() {
+            if !is_text[index] {
+                continue;
+            }
+            starts_char[index] = !awaiting_trail;
+            awaiting_trail = !awaiting_trail && (0x81..=0xfe).contains(&byte);
+            ends_char[index] = !awaiting_trail;
+        }
+        Self {
+            is_text,
+            starts_char,
+            ends_char,
+        }
+    }
+
+    fn is_whole_text(&self, start: usize, end: usize) -> bool {
+        self.is_text[start..end].iter().all(|&text| text)
+            && self.starts_char[start]
+            && self.ends_char[end - 1]
     }
 }
 

@@ -11,8 +11,9 @@ use tokio::sync::mpsc::error::TryRecvError;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
 
-use crate::endpoint::{Endpoint, PTT_ORIGIN};
+use crate::endpoint::Endpoint;
 use crate::recording::Recording;
+use crate::worker::{Frame, spawn_on_own_runtime};
 
 #[derive(Default)]
 struct Observed {
@@ -35,13 +36,11 @@ impl FakeServer {
         let thread = {
             let observed = observed.clone();
             let hang_up = hang_up.clone();
-            std::thread::spawn(move || {
-                let runtime = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                    .expect("fake server runtime");
-                runtime.block_on(serve(script, observed, hang_up, address_tx));
-            })
+            spawn_on_own_runtime(
+                "fake-server",
+                move || serve(script, observed, hang_up, address_tx),
+                |error| panic!("fake server runtime: {error}"),
+            )
         };
         let address = address_rx.recv().expect("fake server address");
         Self {
@@ -56,8 +55,9 @@ impl FakeServer {
         format!("ws://{}/bbs", self.address)
     }
 
+    /// An unencrypted endpoint for this server, sending PTT's real Origin.
     pub fn endpoint(&self) -> Endpoint {
-        Endpoint::insecure_for_tests(&self.url(), PTT_ORIGIN)
+        Endpoint::insecure_for_tests(&self.url(), Endpoint::ptt().origin())
     }
 
     pub fn request_header(&self, name: &str) -> Option<String> {
@@ -67,10 +67,6 @@ impl FakeServer {
             .iter()
             .find(|(key, _)| key.eq_ignore_ascii_case(name))
             .map(|(_, value)| value.clone())
-    }
-
-    pub fn upstream(&self) -> Vec<u8> {
-        self.observed.0.lock().unwrap().upstream.clone()
     }
 
     pub fn wait_for_upstream(&self, done: impl Fn(&[u8]) -> bool, timeout: Duration) -> Vec<u8> {
@@ -129,11 +125,10 @@ async fn serve(
 
     let reader = tokio::spawn(async move {
         while let Some(Ok(message)) = source.next().await {
-            let bytes = match message {
-                Message::Binary(bytes) => bytes.to_vec(),
-                Message::Text(text) => text.as_bytes().to_vec(),
-                Message::Close(_) => break,
-                _ => continue,
+            let bytes = match Frame::from(message) {
+                Frame::Bytes(bytes) => bytes,
+                Frame::Closed => break,
+                Frame::Ignored => continue,
             };
             let (lock, changed) = &*observed;
             lock.lock().unwrap().upstream.extend_from_slice(&bytes);
@@ -165,14 +160,14 @@ async fn serve(
 }
 
 pub fn receive_until(
-    received: &mut UnboundedReceiver<Vec<u8>>,
+    incoming: &mut UnboundedReceiver<Vec<u8>>,
     done: impl Fn(&[u8]) -> bool,
     timeout: Duration,
 ) -> Vec<u8> {
     let deadline = Instant::now() + timeout;
     let mut collected = Vec::new();
     while !done(&collected) {
-        match received.try_recv() {
+        match incoming.try_recv() {
             Ok(bytes) => collected.extend_from_slice(&bytes),
             Err(TryRecvError::Disconnected) => {
                 panic!("connection closed before expected bytes, got {collected:?}")

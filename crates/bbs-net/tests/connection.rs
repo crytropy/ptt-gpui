@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{FakeServer, receive_until};
-use bbs_net::{ConnectOptions, PTT_ORIGIN, connect};
+use bbs_net::{ConnectOptions, Endpoint, connect};
 
 const IAC: u8 = 255;
 const DO: u8 = 253;
@@ -37,12 +37,15 @@ fn connects_to_local_server_with_origin_header() {
     let server = FakeServer::start(script(&[(0, b"welcome")]));
     let mut connection = connect(ConnectOptions::new(server.endpoint()));
     let received = receive_until(
-        &mut connection.received,
+        &mut connection.incoming,
         |bytes| bytes == b"welcome",
         TIMEOUT,
     );
     assert_eq!(received, b"welcome");
-    assert_eq!(server.request_header("origin").as_deref(), Some(PTT_ORIGIN));
+    assert_eq!(
+        server.request_header("origin").as_deref(),
+        Some(Endpoint::ptt().origin())
+    );
 }
 
 #[test]
@@ -54,7 +57,7 @@ fn negotiation_is_answered_and_iac_never_reaches_received_data() {
     let mut connection = connect(ConnectOptions::new(server.endpoint()));
 
     let received = receive_until(
-        &mut connection.received,
+        &mut connection.incoming,
         |bytes| bytes.ends_with(b"c"),
         TIMEOUT,
     );
@@ -69,7 +72,7 @@ fn negotiation_is_answered_and_iac_never_reaches_received_data() {
 fn sent_bytes_reach_the_server() {
     let server = FakeServer::start(script(&[]));
     let connection = connect(ConnectOptions::new(server.endpoint()));
-    connection.sender.send(b"guest\r".to_vec()).unwrap();
+    connection.outgoing.send(b"guest\r".to_vec()).unwrap();
     let upstream = server.wait_for_upstream(|bytes| bytes.ends_with(b"\r"), TIMEOUT);
     assert_eq!(upstream, b"guest\r");
 }
@@ -83,11 +86,11 @@ fn recording_holds_raw_downstream_bytes_with_times() {
     let mut connection = connect(ConnectOptions::new(server.endpoint()).record_to(&path));
 
     receive_until(
-        &mut connection.received,
+        &mut connection.incoming,
         |bytes| bytes.ends_with(b"done"),
         TIMEOUT,
     );
-    drop(connection.sender);
+    drop(connection.outgoing);
     connection.worker.join().unwrap().unwrap();
 
     let recording = Recording::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
@@ -108,21 +111,21 @@ fn typed_password_never_reaches_the_recording() {
     let mut connection = connect(ConnectOptions::new(server.endpoint()).record_to(&path));
 
     receive_until(
-        &mut connection.received,
+        &mut connection.incoming,
         |bytes| bytes.ends_with(b": "),
         TIMEOUT,
     );
     connection
-        .sender
+        .outgoing
         .send(b"hunter2-secret\r".to_vec())
         .unwrap();
     server.wait_for_upstream(|bytes| bytes.ends_with(b"\r"), TIMEOUT);
     receive_until(
-        &mut connection.received,
+        &mut connection.incoming,
         |bytes| bytes.ends_with(b"back"),
         TIMEOUT,
     );
-    drop(connection.sender);
+    drop(connection.outgoing);
     connection.worker.join().unwrap().unwrap();
 
     let file = std::fs::read(&path).unwrap();
@@ -147,11 +150,11 @@ fn typed_password_never_reaches_the_recording() {
 fn fake_server_replays_recording_by_its_times() {
     let server = FakeServer::start(script(&[(0, b"one"), (300, b"two"), (600, b"three")]));
     let mut connection = connect(ConnectOptions::new(server.endpoint()));
-    receive_until(&mut connection.received, |bytes| bytes == b"one", TIMEOUT);
+    receive_until(&mut connection.incoming, |bytes| bytes == b"one", TIMEOUT);
     let after_first = Instant::now();
-    receive_until(&mut connection.received, |bytes| bytes == b"two", TIMEOUT);
+    receive_until(&mut connection.incoming, |bytes| bytes == b"two", TIMEOUT);
     let second_gap = after_first.elapsed();
-    receive_until(&mut connection.received, |bytes| bytes == b"three", TIMEOUT);
+    receive_until(&mut connection.incoming, |bytes| bytes == b"three", TIMEOUT);
     let third_gap = after_first.elapsed();
     assert!(
         second_gap >= Duration::from_millis(250),
@@ -168,16 +171,16 @@ fn fake_server_replays_recording_by_its_times() {
 }
 
 #[test]
-fn received_channel_closes_when_server_hangs_up() {
+fn incoming_channel_closes_when_server_hangs_up() {
     let server = FakeServer::start(script(&[(0, b"bye")]));
     let mut connection = connect(ConnectOptions::new(server.endpoint()));
-    receive_until(&mut connection.received, |bytes| bytes == b"bye", TIMEOUT);
+    receive_until(&mut connection.incoming, |bytes| bytes == b"bye", TIMEOUT);
     server.hang_up();
     let deadline = Instant::now() + TIMEOUT;
     loop {
-        match connection.received.try_recv() {
+        match connection.incoming.try_recv() {
             Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => break,
-            _ if Instant::now() > deadline => panic!("received channel stayed open"),
+            _ if Instant::now() > deadline => panic!("incoming channel stayed open"),
             _ => std::thread::sleep(Duration::from_millis(10)),
         }
     }

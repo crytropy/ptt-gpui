@@ -1,9 +1,16 @@
+//! `ptt-record`: a debug tool for humans to record a session and mask it.
+//!
+//! Screen text and typed keys go through `encoding_rs` WHATWG Big5. That is a
+//! rough debug viewer only, not the client's text path: the real Big5-UAO
+//! conversion lives in `bbs-codec` (#12), per ADR-0001. Typed characters with
+//! no WHATWG Big5 code are skipped.
+
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use bbs_net::recording::{Recording, decode_hex};
-use bbs_net::{ConnectOptions, Endpoint, PTT_ORIGIN, PTT_URL, connect};
+use bbs_net::{ConnectOptions, Endpoint, connect};
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::terminal::{self, EnterAlternateScreen, LeaveAlternateScreen};
 
@@ -11,11 +18,14 @@ const USAGE: &str = "\
 usage:
   ptt-record connect [--record FILE] [--url wss://...] [--origin ORIGIN]
       Connects to the site (default wss://ws.ptt.cc/bbs), forwards keys, prints what arrives.
+      Text is shown and typed as WHATWG Big5 (debug view, not Big5-UAO); keys with no
+      Big5 code are skipped.
       With --record, downstream bytes and their times are written to FILE. Keys are never recorded.
       Press F10 to quit.
   ptt-record mask IN OUT [--text TEXT]... [--hex HEX]...
       Copies the recording IN to OUT with every TEXT (ASCII) or HEX (raw bytes, e.g. Big5)
-      replaced by the same number of 'x' bytes. Times and other bytes are kept.";
+      replaced by the same number of 'x' bytes. Times and other bytes are kept.
+      Only whole Big5 characters outside telnet commands are matched; give Chinese as --hex.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -34,8 +44,9 @@ fn main() -> ExitCode {
 }
 
 fn run_connect(args: &[String]) -> Result<(), String> {
-    let mut url = PTT_URL.to_owned();
-    let mut origin = PTT_ORIGIN.to_owned();
+    let site = Endpoint::ptt();
+    let mut url = site.url().to_owned();
+    let mut origin = site.origin().to_owned();
     let mut record_to: Option<PathBuf> = None;
     let mut rest = args.iter();
     while let Some(flag) = rest.next() {
@@ -62,7 +73,7 @@ fn run_connect(args: &[String]) -> Result<(), String> {
     let mut stdout = std::io::stdout();
     let _ = crossterm::execute!(stdout, EnterAlternateScreen);
 
-    let sender = connection.sender.clone();
+    let outgoing = connection.outgoing.clone();
     std::thread::spawn(move || {
         while let Ok(event) = crossterm::event::read() {
             match event {
@@ -73,7 +84,7 @@ fn run_connect(args: &[String]) -> Result<(), String> {
                 }) => break,
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
                     if let Some(bytes) = key_bytes(key)
-                        && sender.send(bytes).is_err()
+                        && outgoing.send(bytes).is_err()
                     {
                         break;
                     }
@@ -84,12 +95,11 @@ fn run_connect(args: &[String]) -> Result<(), String> {
         restore_terminal();
         std::process::exit(0);
     });
-    drop(connection.sender);
+    drop(connection.outgoing);
 
     let mut decoder = encoding_rs::BIG5.new_decoder();
-    while let Some(bytes) = connection.received.blocking_recv() {
-        let mut text = String::with_capacity(bytes.len() * 2);
-        let _ = decoder.decode_to_string(&bytes, &mut text, false);
+    while let Some(bytes) = connection.incoming.blocking_recv() {
+        let text = decode_screen(&mut decoder, &bytes);
         let _ = stdout.write_all(text.as_bytes());
         let _ = stdout.flush();
     }
@@ -101,6 +111,23 @@ fn run_connect(args: &[String]) -> Result<(), String> {
         }
         Ok(Err(error)) => Err(error.to_string()),
         Err(_) => Err("network thread panicked".to_owned()),
+    }
+}
+
+/// Decodes downstream bytes for display. A Big5 character split across two
+/// packets is kept in `decoder` until its second byte arrives.
+fn decode_screen(decoder: &mut encoding_rs::Decoder, mut bytes: &[u8]) -> String {
+    let mut text = String::new();
+    loop {
+        let room = decoder
+            .max_utf8_buffer_length(bytes.len())
+            .unwrap_or(bytes.len() * 3 + 16);
+        text.reserve(room);
+        let (result, read, _) = decoder.decode_to_string(bytes, &mut text, false);
+        bytes = &bytes[read..];
+        if result == encoding_rs::CoderResult::InputEmpty {
+            return text;
+        }
     }
 }
 
@@ -118,8 +145,10 @@ fn key_bytes(key: KeyEvent) -> Option<Vec<u8>> {
         }
         KeyCode::Char(c) => {
             let mut buffer = [0u8; 4];
-            let (bytes, _, _) = encoding_rs::BIG5.encode(c.encode_utf8(&mut buffer));
-            return Some(bytes.into_owned());
+            let (bytes, _, unmappable) = encoding_rs::BIG5.encode(c.encode_utf8(&mut buffer));
+            // A character with no Big5 code would come back as `&#NNNN;`;
+            // typing that into PTT is wrong, so the key is skipped.
+            return (!unmappable).then(|| bytes.into_owned());
         }
         KeyCode::Enter => b"\r",
         KeyCode::Backspace => b"\x08",
@@ -177,4 +206,40 @@ fn run_mask(args: &[String]) -> Result<(), String> {
 fn parse_hex(hex: &str) -> Option<Vec<u8>> {
     let hex: String = hex.chars().filter(|c| !c.is_whitespace()).collect();
     decode_hex(&hex).filter(|bytes| !bytes.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decoding_never_drops_text_even_when_it_grows() {
+        // Each lone 0x80 becomes U+FFFD, three UTF-8 bytes for one input byte.
+        let mut decoder = encoding_rs::BIG5.new_decoder();
+        let text = decode_screen(&mut decoder, &[0x80; 40]);
+        assert_eq!(text, "\u{fffd}".repeat(40));
+    }
+
+    #[test]
+    fn decoding_keeps_a_character_split_across_packets() {
+        let mut decoder = encoding_rs::BIG5.new_decoder();
+        let first = decode_screen(&mut decoder, &[b'a', 0xa4]);
+        let second = decode_screen(&mut decoder, &[0xa4, b'b']);
+        assert_eq!(first + &second, "a中b");
+    }
+
+    fn key(c: char) -> KeyEvent {
+        KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)
+    }
+
+    #[test]
+    fn typed_characters_are_sent_as_big5() {
+        assert_eq!(key_bytes(key('a')), Some(b"a".to_vec()));
+        assert_eq!(key_bytes(key('中')), Some(vec![0xa4, 0xa4]));
+    }
+
+    #[test]
+    fn characters_without_a_big5_code_are_skipped() {
+        assert_eq!(key_bytes(key('😀')), None);
+    }
 }

@@ -13,6 +13,7 @@ use tokio_tungstenite::tungstenite::{self, Message};
 use crate::endpoint::Endpoint;
 use crate::recording::Recorder;
 use crate::telnet::{TelnetFilter, escape_upstream};
+use crate::worker::{Frame, spawn_on_own_runtime};
 
 #[derive(Debug, Clone)]
 pub struct ConnectOptions {
@@ -34,36 +35,34 @@ impl ConnectOptions {
     }
 }
 
+/// A running connection on its own thread.
 pub struct Connection {
-    pub received: UnboundedReceiver<Vec<u8>>,
-    pub sender: UnboundedSender<Vec<u8>>,
+    /// 收: downstream bytes from the site, telnet commands already removed.
+    pub incoming: UnboundedReceiver<Vec<u8>>,
+    /// 送: bytes to send up to the site (keys). Drop it to hang up.
+    pub outgoing: UnboundedSender<Vec<u8>>,
     pub worker: JoinHandle<Result<(), NetError>>,
 }
 
 pub fn connect(options: ConnectOptions) -> Connection {
-    let (received_tx, received) = unbounded_channel();
-    let (sender, sent_rx) = unbounded_channel();
-    let worker = std::thread::Builder::new()
-        .name("bbs-net".to_owned())
-        .spawn(move || {
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(NetError::Io)?;
-            runtime.block_on(run(options, received_tx, sent_rx))
-        })
-        .expect("spawn bbs-net thread");
+    let (incoming_tx, incoming) = unbounded_channel();
+    let (outgoing, outgoing_rx) = unbounded_channel();
+    let worker = spawn_on_own_runtime(
+        "bbs-net",
+        move || run(options, incoming_tx, outgoing_rx),
+        |error| Err(NetError::Io(error)),
+    );
     Connection {
-        received,
-        sender,
+        incoming,
+        outgoing,
         worker,
     }
 }
 
 async fn run(
     options: ConnectOptions,
-    received_tx: UnboundedSender<Vec<u8>>,
-    mut sent_rx: UnboundedReceiver<Vec<u8>>,
+    incoming_tx: UnboundedSender<Vec<u8>>,
+    mut outgoing_rx: UnboundedReceiver<Vec<u8>>,
 ) -> Result<(), NetError> {
     let mut request = options
         .endpoint
@@ -89,30 +88,34 @@ async fn run(
 
     loop {
         tokio::select! {
-            incoming = source.next() => {
-                let bytes = match incoming {
-                    Some(Ok(Message::Binary(bytes))) => bytes.to_vec(),
-                    Some(Ok(Message::Text(text))) => text.as_bytes().to_vec(),
-                    Some(Ok(Message::Close(_))) | None => return Ok(()),
-                    Some(Ok(_)) => continue,
+            message = source.next() => {
+                let bytes = match message {
+                    Some(Ok(message)) => match Frame::from(message) {
+                        Frame::Bytes(bytes) => bytes,
+                        Frame::Closed => return Ok(()),
+                        Frame::Ignored => continue,
+                    },
+                    None => return Ok(()),
                     Some(Err(error)) => return Err(NetError::WebSocket(error)),
                 };
                 if let Some(recorder) = recorder.as_mut() {
                     recorder.record_downstream(&bytes).map_err(NetError::Io)?;
                 }
                 let filtered = filter.feed(&bytes);
-                if !filtered.replies.is_empty() {
-                    sink.send(Message::Binary(filtered.replies.into()))
+                if !filtered.upstream_replies.is_empty() {
+                    sink.send(Message::Binary(filtered.upstream_replies.into()))
                         .await
                         .map_err(NetError::WebSocket)?;
                 }
-                if !filtered.data.is_empty() && received_tx.send(filtered.data).is_err() {
+                if !filtered.downstream_data.is_empty()
+                    && incoming_tx.send(filtered.downstream_data).is_err()
+                {
                     let _ = sink.close().await;
                     return Ok(());
                 }
             }
-            outgoing = sent_rx.recv() => {
-                match outgoing {
+            keys = outgoing_rx.recv() => {
+                match keys {
                     Some(bytes) => sink.send(Message::Binary(escape_upstream(&bytes).into()))
                         .await
                         .map_err(NetError::WebSocket)?,
