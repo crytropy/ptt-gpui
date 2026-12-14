@@ -1,5 +1,6 @@
 use std::fmt;
 use std::io::{self, Write};
+use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
 use crate::telnet;
@@ -62,7 +63,19 @@ impl Recording {
         text
     }
 
+    /// Replaces every whole-character, non-telnet match of `pattern` with `x`
+    /// bytes of the same length. Returns how many matches were masked.
     pub fn mask(&mut self, pattern: &[u8]) -> usize {
+        self.mask_matching(pattern, |found| found == pattern)
+    }
+
+    /// [`Self::mask`], but ASCII letters match in either case, so one
+    /// `noir3068` also covers `Noir3068`.
+    pub fn mask_ignore_ascii_case(&mut self, pattern: &[u8]) -> usize {
+        self.mask_matching(pattern, |found| found.eq_ignore_ascii_case(pattern))
+    }
+
+    fn mask_matching(&mut self, pattern: &[u8], matches_at: impl Fn(&[u8]) -> bool) -> usize {
         if pattern.is_empty() {
             return 0;
         }
@@ -76,7 +89,7 @@ impl Recording {
         let mut start = 0;
         while start + pattern.len() <= stream.len() {
             let end = start + pattern.len();
-            if &stream[start..end] == pattern && boundaries.is_whole_text(start, end) {
+            if matches_at(&stream[start..end]) && boundaries.is_whole_text(start, end) {
                 stream[start..end].fill(MASK_BYTE);
                 matches += 1;
                 start += pattern.len();
@@ -92,6 +105,54 @@ impl Recording {
         }
         matches
     }
+
+    /// Every downstream byte with telnet commands removed, as the screen sees it.
+    pub fn downstream_data(&self) -> Vec<u8> {
+        let mut filter = telnet::TelnetFilter::new();
+        self.chunks
+            .iter()
+            .flat_map(|chunk| filter.feed(&chunk.bytes).downstream_data)
+            .collect()
+    }
+
+    /// Every distinct IPv4 address shown on screen, in order of first appearance.
+    pub fn ipv4(&self) -> Vec<Ipv4Addr> {
+        find_ipv4(&self.downstream_data())
+    }
+
+    /// [`Self::ipv4`] without [`PTT_ADDRESS`]: addresses that must be masked.
+    pub fn foreign_ipv4(&self) -> Vec<Ipv4Addr> {
+        let mut found = self.ipv4();
+        found.retain(|&address| address != PTT_ADDRESS);
+        found
+    }
+}
+
+/// PTT's own address, shown on its welcome screen. Public, so it needs no mask.
+pub const PTT_ADDRESS: Ipv4Addr = Ipv4Addr::new(140, 112, 172, 11);
+
+/// Finds dotted-quad IPv4 addresses in screen bytes.
+///
+/// Digits and `.` are never Big5 trail bytes, so scanning raw bytes is safe. A
+/// run of digits and dots counts only if it is exactly four numbers of 0..=255.
+fn find_ipv4(bytes: &[u8]) -> Vec<Ipv4Addr> {
+    let mut found = Vec::new();
+    let is_part = |byte: &u8| byte.is_ascii_digit() || *byte == b'.';
+    for run in bytes.split(|byte| !is_part(byte)) {
+        let run = std::str::from_utf8(run).unwrap_or_default();
+        let run = run.trim_matches('.');
+        let octets: Option<Vec<u8>> = run
+            .split('.')
+            .map(|octet| (1..=3).contains(&octet.len()).then(|| octet.parse().ok())?)
+            .collect();
+        if let Some(&[a, b, c, d]) = octets.as_deref() {
+            let address = Ipv4Addr::new(a, b, c, d);
+            if !found.contains(&address) {
+                found.push(address);
+            }
+        }
+    }
+    found
 }
 
 /// Where characters begin and end in a raw downstream stream.

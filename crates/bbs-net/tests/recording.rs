@@ -159,6 +159,37 @@ fn pattern_inside_subnegotiation_is_not_masked() {
 }
 
 #[test]
+fn mask_ignoring_ascii_case_covers_every_spelling() {
+    let mut recording = Recording {
+        chunks: vec![chunk(0, b"| Noir3068 | NOIR"), chunk(9, b"3068 noir3068")],
+    };
+    assert_eq!(recording.mask_ignore_ascii_case(b"noir3068"), 3);
+    assert_eq!(
+        recording.chunks,
+        vec![chunk(0, b"| xxxxxxxx | xxxx"), chunk(9, b"xxxx xxxxxxxx")]
+    );
+}
+
+#[test]
+fn plain_mask_still_respects_case() {
+    let mut recording = Recording {
+        chunks: vec![chunk(0, b"Noir3068 noir3068")],
+    };
+    assert_eq!(recording.mask(b"noir3068"), 1);
+    assert_eq!(recording.chunks, vec![chunk(0, b"Noir3068 xxxxxxxx")]);
+}
+
+#[test]
+fn mask_ignoring_case_still_skips_big5_trail_bytes() {
+    // Big5 a4 62 is a Chinese character whose trail byte is the ASCII code of 'b'.
+    let mut recording = Recording {
+        chunks: vec![chunk(0, &[0xa4, 0x62, b' ', b'b'])],
+    };
+    assert_eq!(recording.mask_ignore_ascii_case(b"B"), 1);
+    assert_eq!(recording.chunks, vec![chunk(0, &[0xa4, 0x62, b' ', b'x'])]);
+}
+
+#[test]
 fn mask_with_empty_pattern_changes_nothing() {
     let mut recording = Recording {
         chunks: vec![chunk(0, b"abc")],
