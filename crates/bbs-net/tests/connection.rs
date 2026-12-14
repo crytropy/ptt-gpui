@@ -1,0 +1,187 @@
+use std::time::{Duration, Instant};
+
+use bbs_net::recording::{Chunk, Recording};
+use bbs_net::test_support::{FakeServer, receive_until};
+use bbs_net::{ConnectOptions, Endpoint, connect};
+
+const IAC: u8 = 255;
+const DO: u8 = 253;
+const WILL: u8 = 251;
+const SB: u8 = 250;
+const SE: u8 = 240;
+const NAWS: u8 = 31;
+const TIMEOUT: Duration = Duration::from_secs(5);
+
+fn script(chunks: &[(u64, &[u8])]) -> Recording {
+    Recording {
+        chunks: chunks
+            .iter()
+            .map(|(ms, bytes)| Chunk {
+                at: Duration::from_millis(*ms),
+                bytes: bytes.to_vec(),
+            })
+            .collect(),
+    }
+}
+
+fn scratch_file(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join("bbs-net-tests");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("{name}-{}.rec", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    path
+}
+
+#[test]
+fn connects_to_local_server_with_origin_header() {
+    let server = FakeServer::start(script(&[(0, b"welcome")]));
+    let mut connection = connect(ConnectOptions::new(server.endpoint()));
+    let received = receive_until(
+        &mut connection.incoming,
+        |bytes| bytes == b"welcome",
+        TIMEOUT,
+    );
+    assert_eq!(received, b"welcome");
+    assert_eq!(
+        server.request_header("origin").as_deref(),
+        Some(Endpoint::ptt().origin())
+    );
+}
+
+#[test]
+fn negotiation_is_answered_and_iac_never_reaches_received_data() {
+    let mut downstream = b"a".to_vec();
+    downstream.extend_from_slice(&[IAC, DO, NAWS]);
+    downstream.extend_from_slice(b"b");
+    let server = FakeServer::start(script(&[(0, &downstream), (10, b"c")]));
+    let mut connection = connect(ConnectOptions::new(server.endpoint()));
+
+    let received = receive_until(
+        &mut connection.incoming,
+        |bytes| bytes.ends_with(b"c"),
+        TIMEOUT,
+    );
+    assert_eq!(received, b"abc");
+
+    let expected_reply = [IAC, WILL, NAWS, IAC, SB, NAWS, 0, 80, 0, 24, IAC, SE];
+    let upstream = server.wait_for_upstream(|bytes| bytes.ends_with(&expected_reply), TIMEOUT);
+    assert_eq!(upstream, expected_reply);
+}
+
+#[test]
+fn sent_bytes_reach_the_server() {
+    let server = FakeServer::start(script(&[]));
+    let connection = connect(ConnectOptions::new(server.endpoint()));
+    connection.outgoing.send(b"guest\r".to_vec()).unwrap();
+    let upstream = server.wait_for_upstream(|bytes| bytes.ends_with(b"\r"), TIMEOUT);
+    assert_eq!(upstream, b"guest\r");
+}
+
+#[test]
+fn recording_holds_raw_downstream_bytes_with_times() {
+    let mut first = b"login: ".to_vec();
+    first.extend_from_slice(&[IAC, DO, NAWS]);
+    let server = FakeServer::start(script(&[(0, &first), (200, b"done")]));
+    let path = scratch_file("downstream");
+    let mut connection = connect(ConnectOptions::new(server.endpoint()).record_to(&path));
+
+    receive_until(
+        &mut connection.incoming,
+        |bytes| bytes.ends_with(b"done"),
+        TIMEOUT,
+    );
+    drop(connection.outgoing);
+    connection.worker.join().unwrap().unwrap();
+
+    let recording = Recording::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let recorded: Vec<u8> = recording
+        .chunks
+        .iter()
+        .flat_map(|c| c.bytes.clone())
+        .collect();
+    assert_eq!(recorded, [first.as_slice(), b"done"].concat());
+    let last = recording.chunks.last().unwrap().at;
+    assert!(last >= Duration::from_millis(150), "last chunk at {last:?}");
+}
+
+#[test]
+fn typed_password_never_reaches_the_recording() {
+    let server = FakeServer::start(script(&[(0, b"password: "), (300, b"welcome back")]));
+    let path = scratch_file("password");
+    let mut connection = connect(ConnectOptions::new(server.endpoint()).record_to(&path));
+
+    receive_until(
+        &mut connection.incoming,
+        |bytes| bytes.ends_with(b": "),
+        TIMEOUT,
+    );
+    connection
+        .outgoing
+        .send(b"hunter2-secret\r".to_vec())
+        .unwrap();
+    server.wait_for_upstream(|bytes| bytes.ends_with(b"\r"), TIMEOUT);
+    receive_until(
+        &mut connection.incoming,
+        |bytes| bytes.ends_with(b"back"),
+        TIMEOUT,
+    );
+    drop(connection.outgoing);
+    connection.worker.join().unwrap().unwrap();
+
+    let file = std::fs::read(&path).unwrap();
+    let hex_password: String = b"hunter2-secret"
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let text = String::from_utf8(file.clone()).unwrap();
+    assert!(!text.contains(&hex_password));
+    assert!(!file.windows(7).any(|window| window == b"hunter2"));
+    assert!(
+        text.contains(
+            &b"welcome back"
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        )
+    );
+}
+
+#[test]
+fn fake_server_replays_recording_by_its_times() {
+    let server = FakeServer::start(script(&[(0, b"one"), (300, b"two"), (600, b"three")]));
+    let mut connection = connect(ConnectOptions::new(server.endpoint()));
+    receive_until(&mut connection.incoming, |bytes| bytes == b"one", TIMEOUT);
+    let after_first = Instant::now();
+    receive_until(&mut connection.incoming, |bytes| bytes == b"two", TIMEOUT);
+    let second_gap = after_first.elapsed();
+    receive_until(&mut connection.incoming, |bytes| bytes == b"three", TIMEOUT);
+    let third_gap = after_first.elapsed();
+    assert!(
+        second_gap >= Duration::from_millis(250),
+        "second after {second_gap:?}"
+    );
+    assert!(
+        third_gap >= Duration::from_millis(550),
+        "third after {third_gap:?}"
+    );
+    assert!(
+        third_gap < Duration::from_millis(2000),
+        "third after {third_gap:?}"
+    );
+}
+
+#[test]
+fn incoming_channel_closes_when_server_hangs_up() {
+    let server = FakeServer::start(script(&[(0, b"bye")]));
+    let mut connection = connect(ConnectOptions::new(server.endpoint()));
+    receive_until(&mut connection.incoming, |bytes| bytes == b"bye", TIMEOUT);
+    server.hang_up();
+    let deadline = Instant::now() + TIMEOUT;
+    loop {
+        match connection.incoming.try_recv() {
+            Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => break,
+            _ if Instant::now() > deadline => panic!("incoming channel stayed open"),
+            _ => std::thread::sleep(Duration::from_millis(10)),
+        }
+    }
+}
