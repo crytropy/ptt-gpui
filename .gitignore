@@ -1,1 +1,5 @@
 /target
+
+# Raw recordings hold your ID and IPs. Only masked ones go into the repo.
+/recordings/*
+!/recordings/*.masked.rec
