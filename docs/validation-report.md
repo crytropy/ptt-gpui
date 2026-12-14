@@ -4,7 +4,7 @@
 
 截圖放 `docs/validation/`。
 
-環境：Windows 11 Pro 10.0.26300，rustc 1.99.1。
+環境：Windows 11 Pro 10.0.26300，rustc 1.100.1（由 `rust-toolchain.toml` 鎖定）。
 
 ## V-01 能不能不搶焦點地測試和截圖？
 

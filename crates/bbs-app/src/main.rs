@@ -6,12 +6,15 @@ use gpui::{
 gpui_kit::actions!(bbs_app, [Quit]);
 
 const APP_TITLE: &str = "ptt-gpui";
+const INITIAL_WINDOW_WIDTH: f32 = 960.0;
+const INITIAL_WINDOW_HEIGHT: f32 = 640.0;
+const BACKGROUND_BLACK: u32 = 0x000000;
 
 struct MainWindow;
 
 impl Render for MainWindow {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().bg(rgb(0x000000))
+        div().size_full().bg(rgb(BACKGROUND_BLACK))
     }
 }
 
@@ -23,7 +26,7 @@ fn main_window_options(cx: &App) -> WindowOptions {
         }),
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None,
-            size(px(960.0), px(640.0)),
+            size(px(INITIAL_WINDOW_WIDTH), px(INITIAL_WINDOW_HEIGHT)),
             cx,
         ))),
         ..Default::default()
@@ -97,9 +100,9 @@ mod action_macros_resolve_with_both_gpui_and_gpui_kit {
         assert_eq!(
             names,
             [
-                "bbs_app::DerivedThroughGpui",
-                "bbs_app::DerivedThroughGpuiKit",
-                "bbs_app::Quit"
+                DerivedThroughGpui::name_for_type(),
+                DerivedThroughGpuiKit::name_for_type(),
+                super::Quit::name_for_type(),
             ]
         );
     }

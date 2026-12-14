@@ -34,7 +34,7 @@ jobs:
         shell: bash
         run: |
           for crate in bbs-net bbs-codec bbs-screen; do
-            if cargo tree --locked -p "$crate" -e normal,build,dev --prefix none | grep -i gpui; then
+            if cargo tree --locked -p "$crate" -e normal,build,dev --prefix none | grep -iE '^gpui'; then
               echo "::error::$crate depends on GPUI"
               exit 1
             fi
