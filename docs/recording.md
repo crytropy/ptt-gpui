@@ -35,7 +35,8 @@ cargo run -p bbs-net --features cli --bin ptt-record -- connect --record recordi
 
 - 預設站台是 `Endpoint::ptt()`：`wss://ws.ptt.cc/bbs`，Origin 是 `https://term.ptt.cc`。可用 `--url`、`--origin` 改，但只接受 `wss://`。
 - 鍵盤直接送上站台；收到的字用 `encoding_rs` 的 WHATWG Big5 解碼後印在終端機上，打的中文也用它編碼。這只是給人看的除錯畫面，不是 Big5-UAO：真正的轉碼在 `bbs-codec`（#12），見 ADR-0001。沒有 Big5 碼的字（例如 emoji）會被略過，不送出。
-- telnet 協商照規格：NAWS 回 80×24、TTYPE 回 `VT100`，其餘回 WONT／DONT，所以站台說 WILL ECHO、WILL SGA 時客戶端回 DONT。同一個選項重複問不會重複回答。這條還沒對正式站台驗證過：真人錄製（#4）時要注意有沒有回音問題（打的字出現兩次或不出現）或變成一行一行送（要按 Enter 才有反應）；有的話記下來。
+- telnet 協商照規格：NAWS 回 80×24、TTYPE 回 `VT100`，其餘回 WONT／DONT，所以站台說 WILL ECHO、WILL SGA 時客戶端回 DONT。同一個選項重複問不會重複回答。#4 對正式站台試過，沒有問題：打的字有回顯，也不用按 Enter（見 `docs/validation-report.md` 附錄）。
+- 原始錄製檔有你的 ID 和 IP，`.gitignore` 會擋住它；只有檔名是 `*.masked.rec` 的才會進 repo。
 - 按 F10 結束。
 
 ## 遮罩（進 repo 前一定要做）
