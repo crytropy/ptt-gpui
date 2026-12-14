@@ -6,7 +6,7 @@
 //! no WHATWG Big5 code are skipped.
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bbs_net::recording::{Recording, decode_hex};
@@ -65,6 +65,7 @@ fn run_connect(args: &[String]) -> Result<(), String> {
     let endpoint = Endpoint::secure(&url, &origin).map_err(|error| error.to_string())?;
     let mut options = ConnectOptions::new(endpoint);
     if let Some(path) = &record_to {
+        create_parent_dir(path)?;
         options = options.record_to(path);
     }
 
@@ -200,7 +201,18 @@ fn run_mask(args: &[String]) -> Result<(), String> {
         let count = recording.mask(bytes);
         eprintln!("{label}: {count} masked");
     }
+    create_parent_dir(Path::new(output))?;
     std::fs::write(output, recording.to_text()).map_err(|error| format!("{output}: {error}"))
+}
+
+/// Creates the folder a file will be written into, so `recordings\x.rec` works on a fresh clone.
+fn create_parent_dir(path: &Path) -> Result<(), String> {
+    match path.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() => {
+            std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))
+        }
+        _ => Ok(()),
+    }
 }
 
 fn parse_hex(hex: &str) -> Option<Vec<u8>> {
