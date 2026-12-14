@@ -1,0 +1,75 @@
+# GPUI 驗證報告
+
+每一題的結論只有三種：**可以**、**可以但要繞路**、**不行**。還沒驗的寫「未驗」。
+
+截圖放 `docs/validation/`。
+
+環境：Windows 11 Pro 10.0.26300，rustc 1.99.1。
+
+## V-01 能不能不搶焦點地測試和截圖？
+
+結論：未驗
+
+## V-02 中文字型和格子對得齊嗎？
+
+結論：未驗
+
+## V-03 中文輸入法能用嗎？
+
+結論：未驗
+
+## V-04 自訂 Element 的效能和彈性夠嗎？
+
+結論：未驗
+
+## V-05 tokio 和 GPUI 能共存嗎？
+
+結論：未驗
+
+## V-06 自繪標題列正常嗎？
+
+結論：未驗
+
+## V-07 能只靠 crates.io 裝起來嗎？
+
+結論：可以
+
+- `bbs-app` 直接相依 `gpui = "=0.3.0"` 和 `gpui-kit = "=1.0.0"`，全部從 crates.io 解析，`Cargo.lock` 沒有任何 `git+` 來源。CI 每次都檢查這件事。
+- 沒有版本衝突。`gpui-kit` 要求 `gpui =0.3.0`、`gpui_platform =0.3.0`，跟我們鎖的版本一致。
+- 同時用 `gpui` 和 `gpui-kit` 時，三種巨集寫法都能編譯，而且產生的是同一個 `gpui::Action` trait：`#[derive(gpui::Action)]`、`#[derive(gpui_kit::Action)]`、`gpui_kit::actions!`。原因是 `gpui-kit` 的巨集來自 `gpui-pre-macros`，展開時會把 `gpui::` 路徑改寫成 `gpui_kit::`，而 `gpui_kit::*` 就是 `gpui::*`。測試在 `crates/bbs-app/src/main.rs`。
+- `gpui::TaskExt` 要自己 `use`，`detach_and_log_err` 才叫得到；`gpui_kit` 的範例用 `use gpui_kit::*` 所以看不出來。
+
+注意事項：
+
+- `gpui-macros 0.3.0` 用了 `str::trim_prefix`，在 rustc 1.99.1 是不穩定功能，編譯失敗；rustc 1.100.1 可以。`gpui` 沒有宣告 `rust-version`，所以 cargo 不會事先警告。repo 用 `rust-toolchain.toml` 鎖 `1.100.1`。
+- 鎖檔裡有 `gpui-fast-*` 系列，那是 `gpui-kit` 的選用相依，Windows 上實際不會編譯。
+- 相依總數約 474 個 crate（`cargo tree -e normal`，去重複）。
+
+## V-08 gpui-kit 夠做本專案的周邊介面嗎？
+
+結論：未驗
+
+## V-09 單一執行個體做得到嗎？
+
+結論：未驗
+
+## V-10 開發體驗如何？
+
+結論：未驗
+
+### 編譯時間
+
+機器：AMD Ryzen 7 9800X3D（8 核 16 緒）、64 GB RAM。rustc 1.100.1，dev profile，相依已先下載好（不含下載時間）。
+
+| 項目 | 時間 | 備註 |
+| --- | --- | --- |
+| 第一次全量編譯 `cargo build --workspace` | 332 秒（5 分 31 秒） | 2026-12-14，`cargo clean` 之後，空視窗階段 |
+| 增量編譯（改 `bbs-app/src/main.rs`） | 約 4 秒 | 同一天 |
+
+`target/debug/bbs-app.exe` 大小：59,226,112 bytes（約 56 MB，dev 版）。
+
+dev profile 把 `gpui`、`gpui_platform`、`gpui_renderer_wgpu`、`ttf-parser` 設成 `opt-level = 3`。Windows 上 `gpui_platform_windows` 用的是 `gpui_renderer_d3d11`，`gpui_renderer_wgpu` 不在 Windows 的相依樹裡，所以那一條目前沒有作用。量 V-04 前要決定要不要把 `gpui_renderer_d3d11`、`gpui_platform_windows` 也加進去。
+
+## V-11 資源用量多少？
+
+結論：未驗

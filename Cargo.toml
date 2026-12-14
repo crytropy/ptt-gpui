@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = ["crates/bbs-net", "crates/bbs-codec", "crates/bbs-screen", "crates/bbs-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/crytropy/ptt-gpui"
+publish = false
+
+[workspace.dependencies]
+gpui = "=0.3.0"
+gpui-kit = "=1.0.0"
+
+[profile.dev.package.gpui]
+opt-level = 3
+
+[profile.dev.package.gpui_platform]
+opt-level = 3
+
+[profile.dev.package.gpui_renderer_wgpu]
+opt-level = 3
+
+[profile.dev.package.ttf-parser]
+opt-level = 3
