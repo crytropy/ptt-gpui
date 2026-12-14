@@ -6,10 +6,11 @@
 //! no WHATWG Big5 code are skipped.
 
 use std::io::Write;
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use bbs_net::recording::{Recording, decode_hex};
+use bbs_net::recording::{PTT_ADDRESS, Recording, decode_hex};
 use bbs_net::{ConnectOptions, Endpoint, connect};
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::terminal::{self, EnterAlternateScreen, LeaveAlternateScreen};
@@ -22,9 +23,13 @@ usage:
       Big5 code are skipped.
       With --record, downstream bytes and their times are written to FILE. Keys are never recorded.
       Press F10 to quit.
-  ptt-record mask IN OUT [--text TEXT]... [--hex HEX]...
+  ptt-record scan FILE
+      Lists the IP addresses and your user ID shown in the recording FILE, then prints
+      the mask command that hides them. PTT's own address 140.112.172.11 is left alone.
+  ptt-record mask IN OUT [--text TEXT [--ignore-case]]... [--hex HEX]...
       Copies the recording IN to OUT with every TEXT (ASCII) or HEX (raw bytes, e.g. Big5)
       replaced by the same number of 'x' bytes. Times and other bytes are kept.
+      --ignore-case after a --text also matches it in other ASCII case (noir3068, Noir3068).
       Only whole Big5 characters outside telnet commands are matched; give Chinese as --hex.";
 
 fn main() -> ExitCode {
@@ -32,6 +37,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("connect") => run_connect(&args[1..]),
         Some("mask") => run_mask(&args[1..]),
+        Some("scan") => run_scan(&args[1..]),
         _ => Err(USAGE.to_owned()),
     };
     match result {
@@ -170,13 +176,27 @@ fn key_bytes(key: KeyEvent) -> Option<Vec<u8>> {
     Some(bytes.to_vec())
 }
 
-fn run_mask(args: &[String]) -> Result<(), String> {
-    let (Some(input), Some(output)) = (args.first(), args.get(1)) else {
-        return Err(USAGE.to_owned());
-    };
-    let mut patterns: Vec<(String, Vec<u8>)> = Vec::new();
-    let mut rest = args[2..].iter();
+#[derive(Debug, PartialEq, Eq)]
+struct Pattern {
+    label: String,
+    bytes: Vec<u8>,
+    ignore_case: bool,
+}
+
+/// Reads `--text TEXT [--ignore-case]` and `--hex HEX` options.
+fn parse_patterns(args: &[String]) -> Result<Vec<Pattern>, String> {
+    let mut patterns: Vec<Pattern> = Vec::new();
+    let mut last_was_text = false;
+    let mut rest = args.iter();
     while let Some(flag) = rest.next() {
+        if flag == "--ignore-case" {
+            match patterns.last_mut() {
+                Some(pattern) if last_was_text => pattern.ignore_case = true,
+                _ => return Err(format!("--ignore-case must follow --text TEXT\n{USAGE}")),
+            }
+            last_was_text = false;
+            continue;
+        }
         let value = rest
             .next()
             .ok_or_else(|| format!("{flag} needs a value\n{USAGE}"))?;
@@ -190,19 +210,211 @@ fn run_mask(args: &[String]) -> Result<(), String> {
             "--hex" => parse_hex(value).ok_or_else(|| format!("bad hex: {value}"))?,
             _ => return Err(format!("unknown option {flag}\n{USAGE}")),
         };
-        patterns.push((value.clone(), bytes));
+        last_was_text = flag == "--text";
+        patterns.push(Pattern {
+            label: value.clone(),
+            bytes,
+            ignore_case: false,
+        });
     }
+    Ok(patterns)
+}
+
+fn run_mask(args: &[String]) -> Result<(), String> {
+    let (Some(input), Some(output)) = (args.first(), args.get(1)) else {
+        return Err(USAGE.to_owned());
+    };
+    let patterns = parse_patterns(&args[2..])?;
     if patterns.is_empty() {
         return Err(format!("nothing to mask\n{USAGE}"));
     }
-    let text = std::fs::read_to_string(input).map_err(|error| format!("{input}: {error}"))?;
-    let mut recording = Recording::parse(&text).map_err(|error| format!("{input}: {error}"))?;
-    for (label, bytes) in &patterns {
-        let count = recording.mask(bytes);
-        eprintln!("{label}: {count} masked");
+    let mut recording = read_recording(input)?;
+    for pattern in &patterns {
+        let count = if pattern.ignore_case {
+            recording.mask_ignore_ascii_case(&pattern.bytes)
+        } else {
+            recording.mask(&pattern.bytes)
+        };
+        eprintln!("{}: {count} masked", pattern.label);
     }
     create_parent_dir(Path::new(output))?;
     std::fs::write(output, recording.to_text()).map_err(|error| format!("{output}: {error}"))
+}
+
+fn read_recording(path: &str) -> Result<Recording, String> {
+    let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
+    Recording::parse(&text).map_err(|error| format!("{path}: {error}"))
+}
+
+fn run_scan(args: &[String]) -> Result<(), String> {
+    let [input] = args else {
+        return Err(USAGE.to_owned());
+    };
+    let recording = read_recording(input)?;
+    let mut decoder = encoding_rs::BIG5.new_decoder();
+    let screen = screen_text(&decode_screen(&mut decoder, &recording.downstream_data()));
+
+    println!("IP addresses:");
+    let foreign = recording.foreign_ipv4();
+    for address in recording.ipv4() {
+        if address == PTT_ADDRESS {
+            println!("  {address}  (PTT's own, not masked)");
+        } else {
+            println!("  {address}");
+        }
+    }
+
+    let mut ids: Vec<String> = Vec::new();
+    for (place, found) in [
+        ("main-menu status line", status_line_ids(&screen)),
+        ("login prompt echo", login_echo_ids(&screen)),
+    ] {
+        println!("User ID from the {place}:");
+        if found.is_empty() {
+            println!("  (none found)");
+        }
+        for id in found {
+            let note = if is_masked(&id) {
+                "  (already masked)"
+            } else {
+                ""
+            };
+            println!("  {id}{note}");
+            if !ids.iter().any(|seen| seen.eq_ignore_ascii_case(&id)) {
+                ids.push(id);
+            }
+        }
+    }
+
+    println!();
+    match mask_command(Path::new(input), &ids, &foreign) {
+        Some(command) => {
+            println!("Mask with:");
+            println!("{command}");
+            println!("Chinese text (nicknames) still needs --hex with its Big5 bytes.");
+        }
+        None => println!("Nothing left to mask."),
+    }
+    Ok(())
+}
+
+/// Decoded screen text without terminal escape sequences.
+fn screen_text(decoded: &str) -> String {
+    let mut text = String::with_capacity(decoded.len());
+    let mut chars = decoded.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\x1b' {
+            text.push(c);
+            continue;
+        }
+        if chars.next_if_eq(&'[').is_some() {
+            // CSI: parameter and intermediate bytes, then one final byte.
+            for c in chars.by_ref() {
+                if ('\x40'..='\x7e').contains(&c) {
+                    break;
+                }
+            }
+        } else {
+            chars.next();
+        }
+    }
+    text
+}
+
+/// A PTT user ID: a letter, then letters or digits, 2 to 12 long.
+fn is_user_id(word: &str) -> bool {
+    (2..=12).contains(&word.len())
+        && word.starts_with(|c: char| c.is_ascii_alphabetic())
+        && word.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+fn is_masked(id: &str) -> bool {
+    id.bytes().all(|byte| byte == b'x')
+}
+
+/// IDs from PTT's bottom status line, `... 0:31 | Noir3068 | 線上22276人 ...`.
+fn status_line_ids(screen: &str) -> Vec<String> {
+    let mut ids: Vec<String> = Vec::new();
+    for (index, _) in screen.match_indices('|') {
+        let rest = &screen[index + 1..];
+        let Some((field, after)) = rest.split_once('|') else {
+            continue;
+        };
+        let id = field.trim_matches(' ');
+        if is_user_id(id) && after.trim_start().starts_with("線上") && !ids.contains(&id.to_owned())
+        {
+            ids.push(id.to_owned());
+        }
+    }
+    ids
+}
+
+/// IDs echoed after the login prompt, with backspaces applied.
+fn login_echo_ids(screen: &str) -> Vec<String> {
+    const PROMPT: &str = "請輸入代號";
+    const PASSWORD: &str = "請輸入您的密碼";
+    let mut ids: Vec<String> = Vec::new();
+    for (index, _) in screen.match_indices(PROMPT) {
+        let after = &screen[index + PROMPT.len()..];
+        let typed = after.split(PASSWORD).next().unwrap_or(after);
+        let mut line: Vec<char> = Vec::new();
+        for c in typed.chars() {
+            match c {
+                '\x08' => {
+                    line.pop();
+                }
+                c if c.is_control() => {}
+                c => line.push(c),
+            }
+        }
+        let tail: String = line
+            .iter()
+            .rev()
+            .take_while(|c| c.is_ascii_alphanumeric())
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        if is_user_id(&tail) && !ids.contains(&tail) {
+            ids.push(tail);
+        }
+    }
+    ids
+}
+
+/// The `ptt-record mask` command that masks `ids` (any case) and `addresses`
+/// in `input`, writing `<stem>.masked.rec` beside it. `None` if nothing is left.
+fn mask_command(input: &Path, ids: &[String], addresses: &[Ipv4Addr]) -> Option<String> {
+    let mut options: Vec<String> = Vec::new();
+    for id in ids.iter().filter(|id| !is_masked(id)) {
+        options.push(format!("--text {} --ignore-case", quote(id)));
+    }
+    for address in addresses {
+        options.push(format!("--text {address}"));
+    }
+    if options.is_empty() {
+        return None;
+    }
+    // Built as text so the folder keeps the separator the user typed.
+    let input_text = input.to_string_lossy();
+    let name = input.file_name().unwrap_or_default().to_string_lossy();
+    let stem = input.file_stem().unwrap_or_default().to_string_lossy();
+    let folder = input_text.strip_suffix(name.as_ref()).unwrap_or_default();
+    let output = format!("{folder}{stem}.masked.rec");
+    Some(format!(
+        "cargo run -p bbs-net --features cli --bin ptt-record -- mask {} {} {}",
+        quote(&input_text),
+        quote(&output),
+        options.join(" ")
+    ))
+}
+
+fn quote(value: &str) -> String {
+    if value.contains(' ') {
+        format!("\"{value}\"")
+    } else {
+        value.to_owned()
+    }
 }
 
 /// Creates the folder a file will be written into, so `recordings\x.rec` works on a fresh clone.
@@ -253,5 +465,98 @@ mod tests {
     #[test]
     fn characters_without_a_big5_code_are_skipped() {
         assert_eq!(key_bytes(key('😀')), None);
+    }
+
+    fn strings(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    #[test]
+    fn ignore_case_applies_to_the_text_before_it() {
+        let patterns = parse_patterns(&strings(&[
+            "--text",
+            "noir3068",
+            "--ignore-case",
+            "--hex",
+            "a4 fd",
+        ]))
+        .unwrap();
+        assert_eq!(
+            patterns,
+            vec![
+                Pattern {
+                    label: "noir3068".into(),
+                    bytes: b"noir3068".to_vec(),
+                    ignore_case: true
+                },
+                Pattern {
+                    label: "a4 fd".into(),
+                    bytes: vec![0xa4, 0xfd],
+                    ignore_case: false
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn ignore_case_needs_a_text_before_it() {
+        assert!(parse_patterns(&strings(&["--ignore-case"])).is_err());
+        assert!(parse_patterns(&strings(&["--hex", "a4fd", "--ignore-case"])).is_err());
+    }
+
+    #[test]
+    fn screen_text_drops_escape_sequences() {
+        assert_eq!(
+            screen_text("a\x1b[1;31mb\x1b[?2026hc\x1b[Kd\x1b7e"),
+            "abcde"
+        );
+    }
+
+    #[test]
+    fn user_id_is_read_from_the_main_menu_status_line() {
+        let screen = screen_text(
+            "主選單 \x1b[1;33;45m [ 牡羊時 ]   \x1b[0;30;47m 12/15 週二 0:31 | \
+             \x1b[1;31mNoir3068\x1b[0;30;47m | 線上\x1b[1;31m22276\x1b[0;30;47m人",
+        );
+        assert_eq!(status_line_ids(&screen), vec!["Noir3068"]);
+    }
+
+    #[test]
+    fn art_between_bars_is_not_a_user_id() {
+        assert!(status_line_ids("| th |   |  o  │  | 看板 |").is_empty());
+    }
+
+    #[test]
+    fn user_id_is_read_from_the_login_echo_after_backspaces() {
+        let screen = screen_text(
+            "請輸入代號，或以 guest 參觀，或以 new 註冊: \x1b[7m   \x08\x08\x08\
+             Nx\x08 \x08oir3068\x1b[m\x1b[22;1H\x1b[K\x1b[m請輸入您的密碼: ",
+        );
+        assert_eq!(login_echo_ids(&screen), vec!["Noir3068"]);
+    }
+
+    #[test]
+    fn mask_command_masks_each_value_into_a_sibling_file() {
+        let command = mask_command(
+            Path::new("recordings/my login.rec"),
+            &strings(&["Noir3068"]),
+            &[Ipv4Addr::new(203, 0, 113, 7)],
+        );
+        assert_eq!(
+            command.as_deref(),
+            Some(
+                "cargo run -p bbs-net --features cli --bin ptt-record -- mask \
+                 \"recordings/my login.rec\" \"recordings/my login.masked.rec\" \
+                 --text Noir3068 --ignore-case --text 203.0.113.7"
+            )
+        );
+    }
+
+    #[test]
+    fn already_masked_ids_need_no_mask_command() {
+        assert_eq!(
+            mask_command(Path::new("a.masked.rec"), &strings(&["xxxxxxxx"]), &[]),
+            None
+        );
     }
 }
