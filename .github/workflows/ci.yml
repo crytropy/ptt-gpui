@@ -43,5 +43,8 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
+      - name: Clippy (ptt-record, cli feature)
+        run: cargo clippy --locked -p bbs-net --all-targets --features cli -- -D warnings
+
       - name: Test
         run: cargo test --locked --workspace
