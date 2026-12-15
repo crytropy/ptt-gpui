@@ -1,0 +1,16 @@
+﻿Windows 10.0.26100.0, GPU: Microsoft Hyper-V Video
+Set resolution to 1920x1080, the largest the runner has: result 0 (0 is success)
+Screen is {Width=1920, Height=1080}
+background 100%: exit 0, 31 samples, foreground lost in 0, 0 foreground changes, most visible windows 0, 31 of 31 keys arrived
+background 125%: exit 0, 40 samples, foreground lost in 0, 0 foreground changes, most visible windows 0, 40 of 40 keys arrived
+background 150%: exit 0, 51 samples, foreground lost in 0, 0 foreground changes, most visible windows 0, 51 of 51 keys arrived
+background 200%: exit 0, 85 samples, foreground lost in 0, 0 foreground changes, most visible windows 0, 85 of 85 keys arrived
+Set display scale to 100%: min 0 current 0 max 3, set result 0
+control, bbs-app.exe started normally: foreground lost in 109187 of 109193 samples, 2 foreground changes, most visible windows 2
+bbs-app.exe on screen at 96 dpi against background 100%: sizes {Width=960, Height=720} and {Width=960, Height=720}, middle {Width=960, Height=720}: 0 of 691200 pixels differ, largest channel difference 0, 145774 pixels are not black
+Set display scale to 125%: min 0 current 0 max 3, set result 0
+control, bbs-app.exe started normally: foreground lost in 108454 of 108460 samples, 2 foreground changes, most visible windows 2
+bbs-app.exe on screen at 120 dpi against background 125%: sizes {Width=1200, Height=900} and {Width=1200, Height=900}, middle {Width=1200, Height=900}: 0 of 1080000 pixels differ, largest channel difference 0, 239052 pixels are not black
+Set display scale to 150%: min 0 current 1 max 3, set result 0
+control, bbs-app.exe started normally: foreground lost in 110941 of 110947 samples, 3 foreground changes, most visible windows 2
+bbs-app.exe on screen at 144 dpi against background 150%: sizes {Width=1440, Height=1008} and {Width=1440, Height=1080}, middle {Width=1440, Height=1008}: 3 of 1451520 pixels differ, largest channel difference 1, 304572 pixels are not black
