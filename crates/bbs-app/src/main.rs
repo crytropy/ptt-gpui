@@ -1,6 +1,7 @@
+use bbs_app::{bundled_font, fake_page::fake_page, main_window::MainWindow};
 use gpui::{
-    App, AppContext, Bounds, Context, IntoElement, KeyBinding, Render, Styled, TaskExt,
-    TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, rgb, size,
+    App, AppContext, Bounds, KeyBinding, TaskExt, TitlebarOptions, WindowBounds, WindowOptions, px,
+    size,
 };
 
 gpui_kit::actions!(bbs_app, [Quit]);
@@ -8,15 +9,6 @@ gpui_kit::actions!(bbs_app, [Quit]);
 const APP_TITLE: &str = "ptt-gpui";
 const INITIAL_WINDOW_WIDTH: f32 = 960.0;
 const INITIAL_WINDOW_HEIGHT: f32 = 640.0;
-const BACKGROUND_BLACK: u32 = 0x000000;
-
-struct MainWindow;
-
-impl Render for MainWindow {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().bg(rgb(BACKGROUND_BLACK))
-    }
-}
 
 fn main_window_options(cx: &App) -> WindowOptions {
     WindowOptions {
@@ -47,12 +39,16 @@ fn main() {
         .with_assets(gpui_kit::assets::Assets)
         .run(|cx| {
             gpui_kit::init(cx);
+            bundled_font::install(cx).expect("the bundled font loads");
             cx.on_action(|_: &Quit, cx| cx.quit());
             cx.bind_keys([KeyBinding::new("ctrl-q", Quit, None)]);
             quit_when_last_window_closes(cx);
             let options = main_window_options(cx);
-            gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| MainWindow))
-                .detach_and_log_err(cx);
+            gpui_kit::open_window(options, cx, |_, cx| {
+                let page = cx.new(|_| fake_page());
+                cx.new(|_| MainWindow::new(page))
+            })
+            .detach_and_log_err(cx);
         });
 }
 
