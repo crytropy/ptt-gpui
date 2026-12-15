@@ -15,6 +15,7 @@ const BACKGROUNDS_AFTER_BLACK: [[u8; 4]; 7] = [
     [0, 0x80, 0x80, 255],
     [0xc0, 0xc0, 0xc0, 255],
 ];
+const ROWS_STARTING_WITH_TWO_WIDE_CHARACTERS_AND_A_BLANK: [u32; 5] = [11, 12, 13, 14, 16];
 
 struct Screenshot {
     scale: &'static str,
@@ -150,7 +151,22 @@ fn colored_cells_start_and_end_exactly_on_the_grid() {
 }
 
 #[test]
-fn a_full_width_character_stays_inside_its_two_cells() {
+fn a_full_width_character_leaves_the_blank_cell_after_it_empty() {
+    for page in fake_page_at_every_scale("blank-after-wide") {
+        for row in ROWS_STARTING_WITH_TWO_WIDE_CHARACTERS_AND_A_BLANK {
+            assert!(page.has_ink(row, 2..3), "left half in row {row}");
+            assert!(page.has_ink(row, 3..4), "right half in row {row}");
+            assert!(
+                !page.has_ink(row, 4..5),
+                "ink spills into the blank cell of row {row} at scale {}",
+                page.scale
+            );
+        }
+    }
+}
+
+#[test]
+fn a_full_width_character_and_the_letter_after_it_fill_their_own_cells() {
     for page in fake_page_at_every_scale("text") {
         for first in (9..69).step_by(4) {
             assert!(page.has_ink(11, first..first + 1), "left half at {first}");

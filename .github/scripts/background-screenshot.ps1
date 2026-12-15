@@ -1,12 +1,10 @@
-# Evidence for V-01 and V-02 on a throwaway Windows desktop (the CI runner).
-# It changes the display resolution and scale and sends keystrokes, so do not run it on your own PC.
-# ASCII only: Windows PowerShell reads files without a BOM as ANSI.
 param(
     [Parameter(Mandatory)] [string] $Screenshot,
     [Parameter(Mandatory)] [string] $App,
     [Parameter(Mandatory)] [string] $Out
 )
 $ErrorActionPreference = 'Stop'
+if (-not $env:GITHUB_ACTIONS) { throw 'this changes the display resolution and scale and types keys, so it runs only on a CI runner' }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;
@@ -15,7 +13,46 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
+public class Comparison {
+    public Size Left, Right, Compared;
+    public int DifferentPixels, LargestChannelDifference, LitPixels;
+
+    public override string ToString() {
+        return "sizes " + Left + " and " + Right + ", middle " + Compared + ": " + DifferentPixels + " of " + Compared.Width * Compared.Height + " pixels differ, largest channel difference " + LargestChannelDifference + ", " + LitPixels + " pixels are not black";
+    }
+}
+
 public static class Desktop {
+    const int PerMonitorAwareV2 = -4;
+    const uint EventSystemForeground = 3;
+    const uint WinEventOutOfContext = 0;
+
+    const int CurrentDisplaySettings = -1;
+    const int CouldNotReadDisplaySettings = -100;
+    const int DevModeSize = 220;
+    const int DevModeSizeOffset = 68;
+    const int DevModeFieldsOffset = 72;
+    const int DevModeWidthOffset = 172;
+    const int DevModeHeightOffset = 176;
+    const int DevModeWidthField = 0x80000;
+    const int DevModeHeightField = 0x100000;
+
+    const uint OnlyActivePaths = 2;
+    const int DisplayPathSize = 72;
+    const int DisplayModeSize = 64;
+    const int AdapterLowOffset = 0;
+    const int AdapterHighOffset = 4;
+    const int SourceIdOffset = 8;
+    const int GetScaleRequest = -3;
+    const int SetScaleRequest = -4;
+    const int LowestStepField = 5;
+    const int CurrentStepField = 6;
+    const int HighestStepField = 7;
+
+    const int AlwaysOnTop = -1;
+    const uint KeepSize = 0x0001;
+    const uint DoNotActivate = 0x0010;
+
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
     [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
     delegate bool EnumProc(IntPtr window, IntPtr data);
@@ -42,40 +79,37 @@ public static class Desktop {
     static readonly ForegroundProc OnForeground = delegate { ForegroundChanges++; };
     public static int ForegroundChanges;
 
-    // Windows queues every foreground change for this thread, so none falls between two samples.
-    public static bool CountForegroundChanges() {
-        return SetWinEventHook(3, 3, IntPtr.Zero, OnForeground, 0, 0, 0) != IntPtr.Zero;
+    public static bool QueueEveryForegroundChange() {
+        return SetWinEventHook(EventSystemForeground, EventSystemForeground, IntPtr.Zero, OnForeground, 0, 0, WinEventOutOfContext) != IntPtr.Zero;
     }
 
-    public static void UsePhysicalPixels() { SetThreadDpiAwarenessContext(new IntPtr(-4)); }
+    public static void UsePhysicalPixels() { SetThreadDpiAwarenessContext(new IntPtr(PerMonitorAwareV2)); }
 
-    // DEVMODEW: dmSize at 68, dmFields at 72, dmPelsWidth at 172, dmPelsHeight at 176.
     public static int SetResolution(int width, int height) {
-        byte[] mode = new byte[220];
-        BitConverter.GetBytes((ushort)220).CopyTo(mode, 68);
-        if (!EnumDisplaySettingsW(null, -1, mode)) return -100;
-        BitConverter.GetBytes(0x180000).CopyTo(mode, 72);
-        BitConverter.GetBytes(width).CopyTo(mode, 172);
-        BitConverter.GetBytes(height).CopyTo(mode, 176);
+        byte[] mode = new byte[DevModeSize];
+        BitConverter.GetBytes((ushort)DevModeSize).CopyTo(mode, DevModeSizeOffset);
+        if (!EnumDisplaySettingsW(null, CurrentDisplaySettings, mode)) return CouldNotReadDisplaySettings;
+        BitConverter.GetBytes(DevModeWidthField | DevModeHeightField).CopyTo(mode, DevModeFieldsOffset);
+        BitConverter.GetBytes(width).CopyTo(mode, DevModeWidthOffset);
+        BitConverter.GetBytes(height).CopyTo(mode, DevModeHeightOffset);
         return ChangeDisplaySettingsW(mode, 0);
     }
 
-    // Device info types -3 (get) and -4 (set) are what the Settings app uses for the scale slider.
-    // Step 0 is 100%, 1 is 125%, 2 is 150%.
-    public static string SetScaleStep(int step) {
+    static void Require(string call, int result) {
+        if (result != 0) throw new InvalidOperationException(call + " returned " + result);
+    }
+
+    public static string SetScaleToStepsAboveLowest(int steps) {
         uint paths, modes;
-        int result = GetDisplayConfigBufferSizes(2, out paths, out modes);
-        if (result != 0) return "GetDisplayConfigBufferSizes " + result;
-        byte[] path = new byte[paths * 72], mode = new byte[modes * 64];
-        result = QueryDisplayConfig(2, ref paths, path, ref modes, mode, IntPtr.Zero);
-        if (result != 0) return "QueryDisplayConfig " + result;
-        int low = BitConverter.ToInt32(path, 0), high = BitConverter.ToInt32(path, 4), id = BitConverter.ToInt32(path, 8);
-        int[] get = { -3, 32, low, high, id, 0, 0, 0 };
-        result = DisplayConfigGetDeviceInfo(get);
-        if (result != 0) return "DisplayConfigGetDeviceInfo " + result;
-        int[] set = { -4, 24, low, high, id, get[5] + step };
-        result = DisplayConfigSetDeviceInfo(set);
-        return "min " + get[5] + " current " + get[6] + " max " + get[7] + ", set result " + result;
+        Require("GetDisplayConfigBufferSizes", GetDisplayConfigBufferSizes(OnlyActivePaths, out paths, out modes));
+        byte[] path = new byte[paths * DisplayPathSize], mode = new byte[modes * DisplayModeSize];
+        Require("QueryDisplayConfig", QueryDisplayConfig(OnlyActivePaths, ref paths, path, ref modes, mode, IntPtr.Zero));
+        int low = BitConverter.ToInt32(path, AdapterLowOffset), high = BitConverter.ToInt32(path, AdapterHighOffset), id = BitConverter.ToInt32(path, SourceIdOffset);
+        int[] get = { GetScaleRequest, 8 * sizeof(int), low, high, id, 0, 0, 0 };
+        Require("DisplayConfigGetDeviceInfo", DisplayConfigGetDeviceInfo(get));
+        int[] set = { SetScaleRequest, 6 * sizeof(int), low, high, id, get[LowestStepField] + steps };
+        Require("DisplayConfigSetDeviceInfo", DisplayConfigSetDeviceInfo(set));
+        return "lowest step " + get[LowestStepField] + ", was " + get[CurrentStepField] + ", highest " + get[HighestStepField];
     }
 
     public static IntPtr[] VisibleWindows(int process) {
@@ -89,7 +123,7 @@ public static class Desktop {
         return found.ToArray();
     }
 
-    public static void PinToCorner(IntPtr window) { SetWindowPos(window, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0010); }
+    public static void PinToCorner(IntPtr window) { SetWindowPos(window, new IntPtr(AlwaysOnTop), 0, 0, 0, 0, KeepSize | DoNotActivate); }
 
     public static Bitmap CaptureClient(IntPtr window) {
         RECT client; POINT origin = new POINT();
@@ -115,18 +149,18 @@ public static class Desktop {
         return image.Clone(new Rectangle(corner, size), PixelFormat.Format32bppArgb);
     }
 
-    public static string Compare(Bitmap left, Bitmap right) {
-        Size common = new Size(Math.Min(left.Width, right.Width), Math.Min(left.Height, right.Height));
-        byte[] a = Pixels(Middle(left, common)), b = Pixels(Middle(right, common));
-        int different = 0, largest = 0, lit = 0;
+    public static Comparison Compare(Bitmap left, Bitmap right) {
+        Comparison found = new Comparison { Left = left.Size, Right = right.Size };
+        found.Compared = new Size(Math.Min(left.Width, right.Width), Math.Min(left.Height, right.Height));
+        byte[] a = Pixels(Middle(left, found.Compared)), b = Pixels(Middle(right, found.Compared));
         for (int i = 0; i < a.Length; i += 4) {
             int most = 0;
             for (int channel = 0; channel < 3; channel++) most = Math.Max(most, Math.Abs(a[i + channel] - b[i + channel]));
-            if (most > 0) different++;
-            if (a[i] + a[i + 1] + a[i + 2] > 0) lit++;
-            largest = Math.Max(largest, most);
+            if (most > 0) found.DifferentPixels++;
+            if (a[i] + a[i + 1] + a[i + 2] > 0) found.LitPixels++;
+            found.LargestChannelDifference = Math.Max(found.LargestChannelDifference, most);
         }
-        return "sizes " + left.Size + " and " + right.Size + ", middle " + common + ": " + different + " of " + a.Length / 4 + " pixels differ, largest channel difference " + largest + ", " + lit + " pixels are not black";
+        return found;
     }
 }
 '@
@@ -136,10 +170,14 @@ $Out = (Resolve-Path $Out).Path
 $Screenshot = (Resolve-Path $Screenshot).Path
 $App = (Resolve-Path $App).Path
 $evidence = Join-Path $Out 'evidence.txt'
+$failed = $false
 function Note([string] $line) { Write-Host $line; Add-Content -Encoding UTF8 $evidence $line }
+function Fail([string] $line) { Note "FAILED: $line"; $script:failed = $true }
 
 Note "Windows $([Environment]::OSVersion.Version), GPU: $((Get-CimInstance Win32_VideoController).Name -join ', ')"
-Note "Set resolution to 1920x1080, the largest the runner has: result $([Desktop]::SetResolution(1920, 1080)) (0 is success)"
+$largestRunnerResolution = New-Object System.Drawing.Size 1920, 1080
+$result = [Desktop]::SetResolution($largestRunnerResolution.Width, $largestRunnerResolution.Height)
+if ($result -ne 0) { Fail "setting the resolution to $largestRunnerResolution returned $result" }
 Start-Sleep 2
 Note "Screen is $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Size)"
 
@@ -147,7 +185,7 @@ $form = New-Object System.Windows.Forms.Form -Property @{ Text = 'person at work
 $typed = New-Object System.Windows.Forms.TextBox -Property @{ Multiline = $true; Dock = 'Fill' }
 $form.Controls.Add($typed)
 $form.Show()
-if (-not [Desktop]::CountForegroundChanges()) { throw 'could not watch foreground changes' }
+if (-not [Desktop]::QueueEveryForegroundChange()) { throw 'could not watch foreground changes' }
 
 function Focus-Typist {
     $form.TopMost = $true
@@ -159,8 +197,7 @@ function Focus-Typist {
     [Desktop]::ForegroundChanges = 0
 }
 
-# Types into the form for as long as the process runs and watches who has the foreground.
-function Watch-WhileTyping([System.Diagnostics.Process] $process, [int] $milliseconds) {
+function Watch-ForegroundWhileTyping([System.Diagnostics.Process] $process, [int] $milliseconds) {
     $seen = @{ Sent = 0; Samples = 0; ForegroundLost = 0; VisibleWindows = 0 }
     $clock = [Diagnostics.Stopwatch]::StartNew()
     while (-not $process.HasExited -and $clock.ElapsedMilliseconds -lt $milliseconds) {
@@ -180,7 +217,6 @@ function Watch-WhileTyping([System.Diagnostics.Process] $process, [int] $millise
     $seen
 }
 
-$failed = $false
 foreach ($scale in '1', '1.25', '1.5', '2') {
     $percent = [int](100 * [double]$scale)
     Focus-Typist
@@ -188,36 +224,50 @@ foreach ($scale in '1', '1.25', '1.5', '2') {
     $log = Join-Path $Out "background-$percent.log"
     $process = Start-Process $Screenshot -ArgumentList '--scale', $scale, "`"$Out\background-$percent.png`"" -NoNewWindow -PassThru -RedirectStandardError $log
     $null = $process.Handle
-    $seen = Watch-WhileTyping $process 60000
-    if (-not $process.HasExited) { $process.Kill(); Note "background ${percent}%: timed out"; $failed = $true; continue }
+    $seen = Watch-ForegroundWhileTyping $process 60000
+    if (-not $process.HasExited) { $process.Kill(); Fail "background ${percent}%: timed out"; continue }
     Note "background ${percent}%: exit $($process.ExitCode), $($seen.Samples) samples, foreground lost in $($seen.ForegroundLost), $($seen.ForegroundChanges) foreground changes, most visible windows $($seen.VisibleWindows), $($seen.Arrived) of $($seen.Sent) keys arrived"
     if ($process.ExitCode -ne 0) { Get-Content $log | ForEach-Object { Note "  $_" } }
-    if ($process.ExitCode -ne 0 -or $seen.ForegroundLost -gt 0 -or $seen.ForegroundChanges -gt 0 -or $seen.VisibleWindows -gt 0 -or $seen.Arrived -ne $seen.Sent) { $failed = $true }
+    if ($process.ExitCode -ne 0 -or $seen.ForegroundLost -gt 0 -or $seen.ForegroundChanges -gt 0 -or $seen.VisibleWindows -gt 0 -or $seen.Arrived -ne $seen.Sent) { Fail "background ${percent}% failed or disturbed the desktop" }
 }
 
-# The 150% window is taller than the screen, so Windows shortens it; the grid in its middle still fits.
-# At 200% the grid itself does not fit.
-foreach ($step in 0, 1, 2) {
-    $percent = 100 + 25 * $step
-    Note "Set display scale to ${percent}%: $([Desktop]::SetScaleStep($step))"
+$unscaledDpi = 96
+$mostRoundingDifference = 1
+$mostRoundedPixels = 16
+$comparableScales = @(
+    @{ Percent = 100; StepsAboveLowest = 0; GridWidth = 800; GridHeight = 624 }
+    @{ Percent = 125; StepsAboveLowest = 1; GridWidth = 1040; GridHeight = 816 }
+    @{ Percent = 150; StepsAboveLowest = 2; GridWidth = 1200; GridHeight = 912 }
+)
+foreach ($scale in $comparableScales) {
+    $percent = $scale.Percent
+    try { Note "Set display scale to ${percent}%: $([Desktop]::SetScaleToStepsAboveLowest($scale.StepsAboveLowest))" }
+    catch { Fail "setting the display scale to ${percent}%: $_"; continue }
     Start-Sleep 3
     Focus-Typist
     $process = Start-Process $App -PassThru
-    $seen = Watch-WhileTyping $process 5000
+    $seen = Watch-ForegroundWhileTyping $process 5000
     Note "control, bbs-app.exe started normally: foreground lost in $($seen.ForegroundLost) of $($seen.Samples) samples, $($seen.ForegroundChanges) foreground changes, most visible windows $($seen.VisibleWindows)"
-    if ($seen.ForegroundChanges -eq 0) { Note 'the foreground watch missed a normal start'; $failed = $true }
+    if ($seen.ForegroundChanges -eq 0) { Fail 'the foreground watch missed a normal start' }
     $process.Refresh()
     $window = $process.MainWindowHandle
-    if ($window -eq [IntPtr]::Zero) { Note "bbs-app.exe has no window at ${percent}%"; $failed = $true; continue }
+    if ($window -eq [IntPtr]::Zero) { Fail "bbs-app.exe has no window at ${percent}%"; continue }
     $form.Hide()
     [Desktop]::PinToCorner($window)
     Start-Sleep 2
-    $desktop = [Desktop]::CaptureClient($window)
-    $desktop.Save("$Out\desktop-$percent.png", [System.Drawing.Imaging.ImageFormat]::Png)
+    $onScreen = [Desktop]::CaptureClient($window)
+    $onScreen.Save("$Out\desktop-$percent.png", [System.Drawing.Imaging.ImageFormat]::Png)
     $background = New-Object System.Drawing.Bitmap "$Out\background-$percent.png"
-    Note "bbs-app.exe on screen at $([Desktop]::GetDpiForWindow($window)) dpi against background ${percent}%: $([Desktop]::Compare($desktop, $background))"
+    $dpi = [Desktop]::GetDpiForWindow($window)
+    $comparison = [Desktop]::Compare($onScreen, $background)
+    Note "bbs-app.exe on screen at $dpi dpi against background ${percent}%: $comparison"
+    if ($dpi -ne $unscaledDpi * $percent / 100) { Fail "bbs-app.exe is at $dpi dpi, not at ${percent}%" }
+    if ($comparison.Compared.Width -lt $scale.GridWidth -or $comparison.Compared.Height -lt $scale.GridHeight) { Fail "the compared part at ${percent}% does not hold the whole grid" }
+    if ($comparison.LitPixels -eq 0) { Fail "bbs-app.exe is all black on screen at ${percent}%" }
+    if ($comparison.LargestChannelDifference -gt $mostRoundingDifference -or $comparison.DifferentPixels -gt $mostRoundedPixels) { Fail "the background screenshot at ${percent}% is not what bbs-app.exe shows" }
     $process.Kill()
     $process.WaitForExit()
     $form.Show()
 }
-if ($failed) { throw 'a background screenshot failed or disturbed the desktop; see evidence.txt' }
+Note "SKIPPED: 200% is not compared, its 1600x1224 grid does not fit the $largestRunnerResolution screen"
+if ($failed) { throw 'a check failed; see the FAILED lines in evidence.txt' }

@@ -100,7 +100,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # Draws the fake page in the background and compares it with bbs-app.exe on the runner's desktop.
   screenshots:
     runs-on: windows-latest
     needs: windows-exe
@@ -120,7 +119,7 @@ jobs:
           name: bbs-app-windows
           path: shipped
 
-      - name: Take screenshots
+      - name: Draw the fake page in the background and compare it with bbs-app.exe on the desktop
         shell: powershell
         run: .github/scripts/background-screenshot.ps1 -Screenshot target/debug/ptt-screenshot.exe -App shipped/bbs-app.exe -Out screenshots
 

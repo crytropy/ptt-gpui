@@ -117,7 +117,7 @@ fn carriage_return_and_line_feed_each_move_one_way() {
 }
 
 #[test]
-fn a_line_feed_on_the_last_row_scrolls_the_page_up() {
+fn a_line_feed_on_the_last_row_scrolls_every_row_up() {
     assert_snapshot(
         b"gone\r\nkept\x1b[24;1Hlast\r\nnew",
         &[
@@ -170,7 +170,7 @@ fn a_wide_character_that_does_not_fit_moves_to_the_next_row() {
 }
 
 #[test]
-fn wrapping_on_the_last_row_scrolls_the_page_up() {
+fn wrapping_on_the_last_row_scrolls_every_row_up() {
     assert_snapshot(
         b"\x1b[24;80Hab",
         &[
@@ -217,7 +217,7 @@ fn erasing_in_a_line_covers_the_cursor_cell_and_leaves_the_cursor_alone() {
 }
 
 #[test]
-fn erasing_in_the_page_covers_the_cursor_cell_and_leaves_the_cursor_alone() {
+fn erasing_in_the_screen_model_covers_the_cursor_cell_and_leaves_the_cursor_alone() {
     let three_rows = b"abc\r\ndef\r\nghi\x1b[2;2H";
     let erased_by = |sequence: &[u8]| snapshot_of_packets(&[three_rows, sequence]);
 

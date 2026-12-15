@@ -25,7 +25,6 @@ windows = { version = "0.62", optional = true, features = [
 ] }
 
 [features]
-# Only ptt-screenshot needs this; bbs-app.exe must not carry gpui's test-support.
 screenshot = [
     "dep:anyhow",
     "dep:gpui_platform",
