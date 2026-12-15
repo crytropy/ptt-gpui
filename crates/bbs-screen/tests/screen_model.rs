@@ -1,4 +1,4 @@
-use bbs_screen::{COLUMNS, Color, Glyph, Position, ROWS, ScreenModel, Style};
+use bbs_screen::{COLUMNS, Color, Glyph, Position, ROWS, ScreenEvent, ScreenModel, Style};
 
 fn at(row: usize, column: usize) -> Position {
     Position { row, column }
@@ -150,4 +150,27 @@ fn reverse_swaps_the_colors_after_bold_brightens_the_foreground() {
     };
     assert_eq!(style.visible_foreground(), Color::Blue);
     assert_eq!(style.visible_background(), Color::BrightRed);
+}
+
+#[test]
+fn a_snapshot_shows_each_half_of_a_wide_character_in_its_own_color() {
+    let mut model = ScreenModel::new();
+
+    model.apply(ScreenEvent::PrintNarrow {
+        character: 'a',
+        style: Style::default(),
+    });
+    model.apply(ScreenEvent::PrintWide {
+        character: '中',
+        left_style: foreground(Color::Red),
+        right_style: Style {
+            background: Color::BrightBlue,
+            ..foreground(Color::Green)
+        },
+    });
+
+    assert_eq!(
+        model.snapshot(),
+        "cursor 0,3\n00 text    |a中|\n00 fg      |wrg|\n00 bg      |kkB|\n"
+    );
 }

@@ -66,17 +66,19 @@ pub struct Style {
 
 impl Default for Style {
     fn default() -> Self {
-        Self {
-            foreground: Color::White,
-            background: DEFAULT_BACKGROUND,
-            bold: false,
-            reverse: false,
-            blink: false,
-        }
+        Self::DEFAULT
     }
 }
 
 impl Style {
+    pub(crate) const DEFAULT: Style = Style {
+        foreground: Color::White,
+        background: DEFAULT_BACKGROUND,
+        bold: false,
+        reverse: false,
+        blink: false,
+    };
+
     pub fn visible_foreground(self) -> Color {
         if self.reverse {
             self.background
