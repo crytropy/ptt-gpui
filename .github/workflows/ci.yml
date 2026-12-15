@@ -13,71 +13,17 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install toolchain from rust-toolchain.toml
         run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Format
-        run: cargo fmt --all --check
-
-      - name: Dependencies come only from crates.io
+      - name: Run scripts/check.sh
         shell: bash
-        run: |
-          if grep -n 'source = "git+' Cargo.lock; then
-            echo "::error::Cargo.lock has git dependencies; record the reason in docs/validation-report.md (V-07)"
-            exit 1
-          fi
-
-      - name: Core crates do not depend on GPUI
-        shell: bash
-        run: |
-          for crate in bbs-net bbs-codec bbs-screen; do
-            if cargo tree --locked -p "$crate" -e normal,build,dev --prefix none | grep -iE '^gpui'; then
-              echo "::error::$crate depends on GPUI"
-              exit 1
-            fi
-          done
-
-      - name: Crates log through tracing
-        shell: bash
-        run: |
-          deps=$(cargo tree --locked --workspace --all-features --depth 1 -e normal,build,dev --prefix none)
-          if grep -E '^log v' <<< "$deps"; then
-            echo "::error::Use tracing instead of the log crate (docs/spec.md)"
-            exit 1
-          fi
-
-      - name: bbs-app ships without GPUI test-support
-        shell: bash
-        run: |
-          gpui_features() {
-            cargo tree --locked --target x86_64-pc-windows-msvc --prefix none -f '{p} [{f}]' "$@" | grep '^gpui'
-          }
-          if ! gpui_features -p bbs-app --features screenshot | grep -q test-support; then
-            echo "::error::This check no longer sees test-support where it is on"
-            exit 1
-          fi
-          if gpui_features --workspace -e normal,build,dev | grep test-support; then
-            echo "::error::test-support belongs to the screenshot feature only"
-            exit 1
-          fi
-
-      - name: Clippy
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
-
-      - name: Clippy (ptt-record, cli feature)
-        run: cargo clippy --locked -p bbs-net --all-targets --features cli -- -D warnings
-
-      - name: Clippy (ptt-screenshot, screenshot feature)
-        run: cargo clippy --locked -p bbs-app --all-targets --features screenshot -- -D warnings
-
-      - name: Test
-        run: cargo test --locked --workspace
-
-      - name: Test (ptt-screenshot, screenshot feature)
-        run: cargo test --locked -p bbs-app --features screenshot --test screenshot
+        run: scripts/check.sh
 
   # Development happens on macOS; this is the build to try by hand on Windows.
   windows-exe:
