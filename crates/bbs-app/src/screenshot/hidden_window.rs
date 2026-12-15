@@ -64,7 +64,10 @@ async fn capture_hidden_window(
     let handle = window.update(cx, |_, window, _| win32_handle(window))??;
     let wanted = (
         (INITIAL_WIDTH * scale_factor).round() as i32,
-        (INITIAL_HEIGHT * scale_factor).round() as i32,
+        std::env::var("PROBE_HEIGHT")
+            .map_or((INITIAL_HEIGHT * scale_factor).round() as i32, |height| {
+                height.parse().unwrap()
+            }),
     );
     set_scale_factor(handle, scale_factor)?;
     set_client_size(handle, wanted)?;
