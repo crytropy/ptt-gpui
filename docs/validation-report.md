@@ -8,11 +8,54 @@
 
 ## V-01 能不能不搶焦點地測試和截圖？
 
-結論：未驗
+結論：**可以但要繞路**（第一輪就過；在 CI 的 Windows runner 上驗的，還沒有真人在自己的桌面上試過）
+
+### 第一輪（2026-12-15，#6）
+
+一個指令把假**頁面**存成 PNG：
+
+```
+cargo run -p bbs-app --features screenshot --bin ptt-screenshot -- --scale 1.25 out.png
+```
+
+要繞的路：
+
+- GPUI 0.3.0 在 Windows 沒有離屏算圖器（`current_headless_renderer()` 回 `Ok(None)`），`HeadlessAppContext` 在 Windows 拍不到。改成開一個真的視窗，`show: false`、`focus: false`，再叫 `Window::render_to_image()`。視窗從頭到尾沒有顯示。
+- `render_to_image()` 要開 GPUI 的 `test-support`。它只掛在 `bbs-app` 的 `screenshot` 功能底下，預設不開；CI 用 `cargo tree` 檢查整個 workspace 的 GPUI 都沒有帶到，所以正式的 `bbs-app.exe` 沒有。
+- 藏起來的視窗不會套用 `window_bounds`，大小是系統給的，要自己用 `SetWindowPos` 設。加上 `SWP_NOSENDCHANGING`，視窗才可以比螢幕大。
+- 要拍別的縮放比例，就送一個 `WM_DPICHANGED` 給視窗，跟視窗被拖到另一台螢幕時收到的訊息一樣。
+- 要用 `AsyncApp::update_window` 畫。用 `WindowHandle<MainWindow>::update` 的話，根 view 已經被借走，`Window::draw` 會 panic（`cannot update ... while it is already being updated`）。
+
+macOS 用 `HeadlessAppContext` 拍，只給開發時看。
+
+焦點：CI 一邊截圖，一邊對另一個視窗打字，同時記錄系統的前景視窗切換事件。四種縮放都是前景切換 0 次、看得見的視窗 0 個、打的字全部收到。對照組是正常開 `bbs-app.exe`，同一套方法每次都抓得到焦點被搶走。
+
+跟實機視窗對照：把 CI 編的正式版 `bbs-app.exe` 開在 runner 的桌面上，真的改系統縮放比例，再從螢幕擷取。
+
+| 縮放 | 差異 |
+| --- | --- |
+| 100% | 沒有，691,200 個像素全部一樣 |
+| 125% | 沒有，1,080,000 個像素全部一樣 |
+| 150% | 3 個像素，每個只差 1（滿分 255）。runner 的螢幕最高 1080，視窗被系統壓矮，所以只比中間 1440 × 1008；**格子畫面**整塊都在裡面。差的像素都在反鋸齒的弧線和斜線邊上，可能是**格子畫面**在視窗裡的高度不一樣造成的，沒有再查 |
+| 200% | 沒比，runner 的螢幕放不下 |
+
+左右是 125% 的背景截圖和螢幕擷取：
+
+| 背景截圖 | 螢幕擷取 |
+| --- | --- |
+| ![背景截圖 125%](validation/v01-round1-windows-125-background.png) | ![螢幕擷取 125%](validation/v01-round1-windows-125-desktop.png) |
+
+完整輸出在 [v01-round1-windows-evidence.txt](validation/v01-round1-windows-evidence.txt)。CI 每次都會重跑，圖在 `fake-page-screenshots` 這個 artifact。
+
+還沒驗到的：
+
+- 真人在自己的 Windows 11 桌面上一邊做事一邊截圖。runner 上打字的是腳本，也沒有試輸入法或全螢幕程式。
+- 真的顯示卡。runner 是 Windows Server（10.0.26100），用的是微軟的軟體算圖（Microsoft Basic Render Driver）。
+- 沒有互動桌面的環境（例如 SSH 登入、服務）。GPUI 的原始碼寫這種情況開不了視窗，沒有實際試。
 
 ## V-02 中文字型和格子對得齊嗎？
 
-結論：未驗（等 #6 在 Windows 上截圖判定）
+結論：**可以**（第一輪就過；依據是 CI 的 Windows runner 上的截圖，還沒看過真的顯示卡畫的）
 
 ### 第一輪（2026-12-15，#5）
 
@@ -29,9 +72,26 @@
 
 - `paint_quad` 的圓角邊框，圓角半徑接近整個矩形時，弧線會變短，跟直線接不起來。`╭╮╰╯` 改用 `PathBuilder` 畫，就沒有縫了。
 
-目前看到的：在 macOS 用離屏算圖看過 100%、125%、150%、200% 四種縮放，框線無縫、全形剛好 2 格、沒有字被裁切或重疊。Windows 用的是 DirectWrite 和另一個算圖器，還沒看過。
+目前看到的：在 macOS 用離屏算圖看過 100%、125%、150%、200% 四種縮放，框線無縫、全形剛好 2 格、沒有字被裁切或重疊。
 
 ![macOS 125% 離屏算圖](validation/v02-round1-macos-125.png)
+
+Windows 的判定（2026-12-15，#6）：做法沒有改，用 V-01 的方法在 Windows 上拍 100%、125%、150%、200%，放大看過。
+
+- 框線無縫：單線、雙線、混合、圓角的框都接得起來。測試也檢查每個格子交界的兩邊，線都在同樣的像素上。
+- 全形剛好 2 格：底色的左右邊界剛好落在格線上，全形字的筆畫沒有跑到隔壁格。
+- 沒有字被裁切或重疊：`g j p q y` 的尾巴、`龜鬱籲`、注音、假名、只有半形寬的符號都完整。
+- 雙色字左右半格各自上色，斷在正中間。
+
+這些檢查在 `crates/bbs-app/tests/screenshot.rs`，CI 每次在 Windows 上跑四種縮放。Windows 的文字用 ClearType 次像素算圖，筆畫邊緣帶一點顏色，這是正常的。
+
+假**頁面**是直接寫進**畫面模型**的，沒有經過 Big5-UAO 解碼。規格要 V-02 直接在 Big5-UAO 路線上驗，所以接上解碼、重播錄製檔後要再看一次圖。
+
+| 100% | 150% |
+| --- | --- |
+| ![Windows 100%](validation/v02-round1-windows-100.png) | ![Windows 150%](validation/v02-round1-windows-150.png) |
+
+![Windows 200%](validation/v02-round1-windows-200.png)
 
 ## V-03 中文輸入法能用嗎？
 
