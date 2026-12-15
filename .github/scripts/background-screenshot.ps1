@@ -110,9 +110,14 @@ public static class Desktop {
         return bytes;
     }
 
+    static Bitmap Middle(Bitmap image, Size size) {
+        Point corner = new Point((image.Width - size.Width) / 2, (image.Height - size.Height) / 2);
+        return image.Clone(new Rectangle(corner, size), PixelFormat.Format32bppArgb);
+    }
+
     public static string Compare(Bitmap left, Bitmap right) {
-        if (left.Size != right.Size) return "sizes differ: " + left.Size + " and " + right.Size;
-        byte[] a = Pixels(left), b = Pixels(right);
+        Size common = new Size(Math.Min(left.Width, right.Width), Math.Min(left.Height, right.Height));
+        byte[] a = Pixels(Middle(left, common)), b = Pixels(Middle(right, common));
         int different = 0, largest = 0, lit = 0;
         for (int i = 0; i < a.Length; i += 4) {
             int most = 0;
@@ -121,7 +126,7 @@ public static class Desktop {
             if (a[i] + a[i + 1] + a[i + 2] > 0) lit++;
             largest = Math.Max(largest, most);
         }
-        return left.Size + ": " + different + " of " + a.Length / 4 + " pixels differ, largest channel difference " + largest + ", " + lit + " pixels are not black";
+        return "sizes " + left.Size + " and " + right.Size + ", middle " + common + ": " + different + " of " + a.Length / 4 + " pixels differ, largest channel difference " + largest + ", " + lit + " pixels are not black";
     }
 }
 '@
@@ -134,11 +139,7 @@ $evidence = Join-Path $Out 'evidence.txt'
 function Note([string] $line) { Write-Host $line; Add-Content -Encoding UTF8 $evidence $line }
 
 Note "Windows $([Environment]::OSVersion.Version), GPU: $((Get-CimInstance Win32_VideoController).Name -join ', ')"
-foreach ($resolution in @(2560, 1600), @(2560, 1440), @(1920, 1200), @(1920, 1080)) {
-    $result = [Desktop]::SetResolution($resolution[0], $resolution[1])
-    Note "Set resolution to $($resolution -join 'x'): result $result (0 is success)"
-    if ($result -eq 0) { break }
-}
+Note "Set resolution to 1920x1080, the largest the runner has: result $([Desktop]::SetResolution(1920, 1080)) (0 is success)"
 Start-Sleep 2
 Note "Screen is $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Size)"
 
@@ -194,7 +195,9 @@ foreach ($scale in '1', '1.25', '1.5', '2') {
     if ($process.ExitCode -ne 0 -or $seen.ForegroundLost -gt 0 -or $seen.ForegroundChanges -gt 0 -or $seen.VisibleWindows -gt 0 -or $seen.Arrived -ne $seen.Sent) { $failed = $true }
 }
 
-foreach ($step in 0, 1, 2, 4) {
+# The 150% window is taller than the screen, so Windows shortens it; the grid in its middle still fits.
+# At 200% the grid itself does not fit.
+foreach ($step in 0, 1, 2) {
     $percent = 100 + 25 * $step
     Note "Set display scale to ${percent}%: $([Desktop]::SetScaleStep($step))"
     Start-Sleep 3
