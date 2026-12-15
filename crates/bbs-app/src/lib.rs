@@ -4,3 +4,5 @@ pub mod grid_element;
 pub mod main_window;
 pub mod paint_plan;
 pub mod palette;
+#[cfg(feature = "screenshot")]
+pub mod screenshot;

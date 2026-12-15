@@ -49,14 +49,35 @@ jobs:
             exit 1
           fi
 
+      - name: bbs-app ships without GPUI test-support
+        shell: bash
+        run: |
+          gpui_features() {
+            cargo tree --locked --target x86_64-pc-windows-msvc --prefix none -f '{p} [{f}]' "$@" | grep '^gpui'
+          }
+          if ! gpui_features -p bbs-app --features screenshot | grep -q test-support; then
+            echo "::error::This check no longer sees test-support where it is on"
+            exit 1
+          fi
+          if gpui_features --workspace -e normal,build,dev | grep test-support; then
+            echo "::error::test-support belongs to the screenshot feature only"
+            exit 1
+          fi
+
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: Clippy (ptt-record, cli feature)
         run: cargo clippy --locked -p bbs-net --all-targets --features cli -- -D warnings
 
+      - name: Clippy (ptt-screenshot, screenshot feature)
+        run: cargo clippy --locked -p bbs-app --all-targets --features screenshot -- -D warnings
+
       - name: Test
         run: cargo test --locked --workspace
+
+      - name: Test (ptt-screenshot, screenshot feature)
+        run: cargo test --locked -p bbs-app --features screenshot --test screenshot
 
   # Development happens on macOS; this is the build to try by hand on Windows.
   windows-exe:
@@ -76,5 +97,37 @@ jobs:
         with:
           name: bbs-app-windows
           path: target/release/bbs-app.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  # Draws the fake page in the background and compares it with bbs-app.exe on the runner's desktop.
+  screenshots:
+    runs-on: windows-latest
+    needs: windows-exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build ptt-screenshot
+        run: cargo build --locked -p bbs-app --features screenshot --bin ptt-screenshot
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: bbs-app-windows
+          path: shipped
+
+      - name: Take screenshots
+        shell: powershell
+        run: .github/scripts/background-screenshot.ps1 -Screenshot target/debug/ptt-screenshot.exe -App shipped/bbs-app.exe -Out screenshots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fake-page-screenshots
+          path: screenshots
           if-no-files-found: error
           retention-days: 14
