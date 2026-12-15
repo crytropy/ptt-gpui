@@ -1,0 +1,3 @@
+{
+  "claudeMdExcludes": ["**/dev/CLAUDE.md", "**/dev/index-home/CLAUDE.md"]
+}

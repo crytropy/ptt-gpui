@@ -40,6 +40,15 @@ jobs:
             fi
           done
 
+      - name: Crates log through tracing
+        shell: bash
+        run: |
+          deps=$(cargo tree --locked --workspace --all-features --depth 1 -e normal,build,dev --prefix none)
+          if grep -E '^log v' <<< "$deps"; then
+            echo "::error::Use tracing instead of the log crate (docs/spec.md)"
+            exit 1
+          fi
+
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
