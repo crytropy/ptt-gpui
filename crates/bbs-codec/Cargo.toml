@@ -7,3 +7,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+bbs-screen = { path = "../bbs-screen" }
+
+[dev-dependencies]
+uao-rs = "=0.1.0"

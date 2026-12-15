@@ -1,7 +1,8 @@
-use crate::Style;
+use crate::{EraseRange, ScreenEvent, Style, snapshot};
 
 pub const COLUMNS: usize = 80;
 pub const ROWS: usize = 24;
+const TAB_WIDTH: usize = 8;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Position {
@@ -22,12 +23,20 @@ pub struct Cell {
     pub style: Style,
 }
 
-const BLANK: Glyph = Glyph::Narrow(' ');
+impl Cell {
+    pub(crate) const BLANK: Cell = Cell {
+        glyph: Glyph::Narrow(' '),
+        style: Style::DEFAULT,
+    };
+}
+
+const BLANK_ROW: [Cell; COLUMNS] = [Cell::BLANK; COLUMNS];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScreenModel {
     rows: [[Cell; COLUMNS]; ROWS],
     cursor: Position,
+    wrap_pending: bool,
 }
 
 impl Default for ScreenModel {
@@ -38,13 +47,10 @@ impl Default for ScreenModel {
 
 impl ScreenModel {
     pub fn new() -> Self {
-        let blank_cell = Cell {
-            glyph: BLANK,
-            style: Style::default(),
-        };
         Self {
-            rows: [[blank_cell; COLUMNS]; ROWS],
+            rows: [BLANK_ROW; ROWS],
             cursor: Position::default(),
+            wrap_pending: false,
         }
     }
 
@@ -62,6 +68,48 @@ impl ScreenModel {
             "the cursor is outside the grid"
         );
         self.cursor = position;
+        self.wrap_pending = false;
+    }
+
+    pub fn snapshot(&self) -> String {
+        snapshot::snapshot(self)
+    }
+
+    pub fn apply(&mut self, event: ScreenEvent) {
+        let Position { row, column } = self.cursor;
+        match event {
+            ScreenEvent::PrintNarrow { character, style } => {
+                self.make_room(1);
+                self.put_narrow(self.cursor, character, style);
+                self.advance(1);
+            }
+            ScreenEvent::PrintWide {
+                character,
+                left_style,
+                right_style,
+            } => {
+                self.make_room(2);
+                self.put_wide(self.cursor, character, left_style, right_style);
+                self.advance(2);
+            }
+            ScreenEvent::MoveTo(target) => self.move_to(target.row, target.column),
+            ScreenEvent::MoveUp(count) => self.move_to(row.saturating_sub(count), column),
+            ScreenEvent::MoveDown(count) => self.move_to(row.saturating_add(count), column),
+            ScreenEvent::MoveRight(count) => self.move_to(row, column.saturating_add(count)),
+            ScreenEvent::MoveLeft(count) => self.move_to(row, column.saturating_sub(count)),
+            ScreenEvent::CarriageReturn => self.move_to(row, 0),
+            ScreenEvent::LineFeed => self.line_feed(),
+            ScreenEvent::Tab => self.move_to(row, (column / TAB_WIDTH + 1) * TAB_WIDTH),
+            ScreenEvent::EraseInLine(range) => self.erase_in_row(range),
+            ScreenEvent::EraseInScreen(range) => {
+                match range {
+                    EraseRange::CursorToEnd => self.rows[row + 1..].fill(BLANK_ROW),
+                    EraseRange::StartToCursor => self.rows[..row].fill(BLANK_ROW),
+                    EraseRange::Everything => self.rows.fill(BLANK_ROW),
+                }
+                self.erase_in_row(range);
+            }
+        }
     }
 
     pub fn put_narrow(&mut self, position: Position, character: char, style: Style) {
@@ -87,13 +135,58 @@ impl ScreenModel {
         self.put(right, Glyph::WideRight(character), right_style);
     }
 
+    fn move_to(&mut self, row: usize, column: usize) {
+        self.set_cursor(Position {
+            row: row.min(ROWS - 1),
+            column: column.min(COLUMNS - 1),
+        });
+    }
+
+    fn make_room(&mut self, width: usize) {
+        if self.wrap_pending || self.cursor.column + width > COLUMNS {
+            self.line_feed();
+            self.move_to(self.cursor.row, 0);
+        }
+    }
+
+    fn advance(&mut self, width: usize) {
+        let column = self.cursor.column + width;
+        self.move_to(self.cursor.row, column);
+        self.wrap_pending = column == COLUMNS;
+    }
+
+    fn line_feed(&mut self) {
+        let Position { row, column } = self.cursor;
+        if row == ROWS - 1 {
+            self.rows.rotate_left(1);
+            self.rows[ROWS - 1] = BLANK_ROW;
+        }
+        self.move_to(row + 1, column);
+    }
+
+    fn erase_in_row(&mut self, range: EraseRange) {
+        let Position { row, column } = self.cursor;
+        let columns = match range {
+            EraseRange::CursorToEnd => column..COLUMNS,
+            EraseRange::StartToCursor => 0..column + 1,
+            EraseRange::Everything => 0..COLUMNS,
+        };
+        for column in columns {
+            self.put(
+                Position { row, column },
+                Cell::BLANK.glyph,
+                Cell::BLANK.style,
+            );
+        }
+    }
+
     fn put(&mut self, position: Position, glyph: Glyph, style: Style) {
         let row = &mut self.rows[position.row];
         let column = position.column;
         match row[column].glyph {
             Glyph::Narrow(_) => {}
-            Glyph::WideLeft(_) => row[column + 1].glyph = BLANK,
-            Glyph::WideRight(_) => row[column - 1].glyph = BLANK,
+            Glyph::WideLeft(_) => row[column + 1].glyph = Cell::BLANK.glyph,
+            Glyph::WideRight(_) => row[column - 1].glyph = Cell::BLANK.glyph,
         }
         row[column] = Cell { glyph, style };
     }
