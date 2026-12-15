@@ -37,6 +37,16 @@ public static class Desktop {
     [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(int[] packet);
     [DllImport("user32.dll")] static extern int DisplayConfigSetDeviceInfo(int[] packet);
 
+    delegate void ForegroundProc(IntPtr hook, uint kind, IntPtr window, int target, int child, uint thread, uint time);
+    [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint first, uint last, IntPtr module, ForegroundProc callback, uint process, uint thread, uint flags);
+    static readonly ForegroundProc OnForeground = delegate { ForegroundChanges++; };
+    public static int ForegroundChanges;
+
+    // Windows queues every foreground change for this thread, so none falls between two samples.
+    public static bool CountForegroundChanges() {
+        return SetWinEventHook(3, 3, IntPtr.Zero, OnForeground, 0, 0, 0) != IntPtr.Zero;
+    }
+
     public static void UsePhysicalPixels() { SetThreadDpiAwarenessContext(new IntPtr(-4)); }
 
     // DEVMODEW: dmSize at 68, dmFields at 72, dmPelsWidth at 172, dmPelsHeight at 176.
@@ -124,7 +134,11 @@ $evidence = Join-Path $Out 'evidence.txt'
 function Note([string] $line) { Write-Host $line; Add-Content -Encoding UTF8 $evidence $line }
 
 Note "Windows $([Environment]::OSVersion.Version), GPU: $((Get-CimInstance Win32_VideoController).Name -join ', ')"
-Note "Set resolution to 1920x1080: result $([Desktop]::SetResolution(1920, 1080)) (0 is success)"
+foreach ($resolution in @(2560, 1600), @(2560, 1440), @(1920, 1200), @(1920, 1080)) {
+    $result = [Desktop]::SetResolution($resolution[0], $resolution[1])
+    Note "Set resolution to $($resolution -join 'x'): result $result (0 is success)"
+    if ($result -eq 0) { break }
+}
 Start-Sleep 2
 Note "Screen is $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Size)"
 
@@ -132,6 +146,7 @@ $form = New-Object System.Windows.Forms.Form -Property @{ Text = 'person at work
 $typed = New-Object System.Windows.Forms.TextBox -Property @{ Multiline = $true; Dock = 'Fill' }
 $form.Controls.Add($typed)
 $form.Show()
+if (-not [Desktop]::CountForegroundChanges()) { throw 'could not watch foreground changes' }
 
 function Focus-Typist {
     $form.TopMost = $true
@@ -140,6 +155,7 @@ function Focus-Typist {
     $typed.Focus() | Out-Null
     [System.Windows.Forms.Application]::DoEvents()
     $typed.Clear()
+    [Desktop]::ForegroundChanges = 0
 }
 
 # Types into the form for as long as the process runs and watches who has the foreground.
@@ -159,6 +175,7 @@ function Watch-WhileTyping([System.Diagnostics.Process] $process, [int] $millise
     }
     [System.Windows.Forms.Application]::DoEvents()
     $seen.Arrived = $typed.Text.Length
+    $seen.ForegroundChanges = [Desktop]::ForegroundChanges
     $seen
 }
 
@@ -172,19 +189,20 @@ foreach ($scale in '1', '1.25', '1.5', '2') {
     $null = $process.Handle
     $seen = Watch-WhileTyping $process 60000
     if (-not $process.HasExited) { $process.Kill(); Note "background ${percent}%: timed out"; $failed = $true; continue }
-    Note "background ${percent}%: exit $($process.ExitCode), $($seen.Samples) samples, foreground lost in $($seen.ForegroundLost), most visible windows $($seen.VisibleWindows), $($seen.Arrived) of $($seen.Sent) keys arrived"
+    Note "background ${percent}%: exit $($process.ExitCode), $($seen.Samples) samples, foreground lost in $($seen.ForegroundLost), $($seen.ForegroundChanges) foreground changes, most visible windows $($seen.VisibleWindows), $($seen.Arrived) of $($seen.Sent) keys arrived"
     if ($process.ExitCode -ne 0) { Get-Content $log | ForEach-Object { Note "  $_" } }
-    if ($process.ExitCode -ne 0 -or $seen.ForegroundLost -gt 0 -or $seen.VisibleWindows -gt 0 -or $seen.Arrived -ne $seen.Sent) { $failed = $true }
+    if ($process.ExitCode -ne 0 -or $seen.ForegroundLost -gt 0 -or $seen.ForegroundChanges -gt 0 -or $seen.VisibleWindows -gt 0 -or $seen.Arrived -ne $seen.Sent) { $failed = $true }
 }
 
-foreach ($step in 0, 1, 2) {
+foreach ($step in 0, 1, 2, 4) {
     $percent = 100 + 25 * $step
     Note "Set display scale to ${percent}%: $([Desktop]::SetScaleStep($step))"
     Start-Sleep 3
     Focus-Typist
     $process = Start-Process $App -PassThru
     $seen = Watch-WhileTyping $process 5000
-    Note "control, bbs-app.exe started normally: foreground lost in $($seen.ForegroundLost) of $($seen.Samples) samples, most visible windows $($seen.VisibleWindows)"
+    Note "control, bbs-app.exe started normally: foreground lost in $($seen.ForegroundLost) of $($seen.Samples) samples, $($seen.ForegroundChanges) foreground changes, most visible windows $($seen.VisibleWindows)"
+    if ($seen.ForegroundChanges -eq 0) { Note 'the foreground watch missed a normal start'; $failed = $true }
     $process.Refresh()
     $window = $process.MainWindowHandle
     if ($window -eq [IntPtr]::Zero) { Note "bbs-app.exe has no window at ${percent}%"; $failed = $true; continue }
