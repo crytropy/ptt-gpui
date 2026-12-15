@@ -68,7 +68,7 @@ async fn capture_hidden_window(
     );
     set_scale_factor(handle, scale_factor)?;
     set_client_size(handle, wanted)?;
-    let image = window.update(cx, |_, window, cx| {
+    let image = cx.update_window(window.into(), |_, window, cx| {
         window.draw(cx).clear(cx);
         window.render_to_image()
     })??;
