@@ -8,6 +8,18 @@ Development happens on macOS; the product targets Windows 11.
 - `#[cfg(windows)]` code is not compiled on macOS. CI runs on Windows and is the check for it.
 - To try a build on Windows, download the `bbs-app-windows` artifact from the CI run: `gh run download <run-id> -n bbs-app-windows`.
 
+## Working folders
+
+This repo skips `~/dev/CLAUDE.md` and `index-home` (`.claude/settings.json`); these are the parts that still apply:
+
+- Reports and handoff notes go in `~/dev/_temp/`, which survives a reboot.
+- herdr worktrees live in `~/dev/_worktrees/<repo>/<branch>`. Work only in your own; the others belong to other sessions.
+- Keep `~/dev/*-secrets` closed.
+
+## Dependabot
+
+The user merges Dependabot PRs by hand. Before that, report on each: who publishes it, breaking changes in a major version, CI result, and any CI step that got much slower.
+
 ## Agent skills
 
 ### Issue tracker
