@@ -178,8 +178,6 @@ Note "Windows $([Environment]::OSVersion.Version), GPU: $((Get-CimInstance Win32
 $largestRunnerResolution = New-Object System.Drawing.Size 1920, 1080
 $result = [Desktop]::SetResolution($largestRunnerResolution.Width, $largestRunnerResolution.Height)
 if ($result -ne 0) { Fail "setting the resolution to $largestRunnerResolution returned $result" }
-$result = [Desktop]::SetResolution(1234, 567)
-if ($result -ne 0) { Fail "PLANTED: setting the resolution to 1234x567 returned $result" }
 Start-Sleep 2
 Note "Screen is $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Size)"
 
@@ -238,8 +236,7 @@ $mostRoundingDifference = 1
 $mostRoundedPixels = 16
 $comparableScales = @(
     @{ Percent = 100; StepsAboveLowest = 0; GridWidth = 800; GridHeight = 624 }
-    @{ Percent = 125; StepsAboveLowest = 0; GridWidth = 1040; GridHeight = 816 }
-    @{ Percent = 125; StepsAboveLowest = 99; GridWidth = 1040; GridHeight = 816 }
+    @{ Percent = 125; StepsAboveLowest = 1; GridWidth = 1040; GridHeight = 816 }
     @{ Percent = 150; StepsAboveLowest = 2; GridWidth = 1200; GridHeight = 912 }
 )
 foreach ($scale in $comparableScales) {
@@ -261,21 +258,6 @@ foreach ($scale in $comparableScales) {
     $onScreen = [Desktop]::CaptureClient($window)
     $onScreen.Save("$Out\desktop-$percent.png", [System.Drawing.Imaging.ImageFormat]::Png)
     $background = New-Object System.Drawing.Bitmap "$Out\background-$percent.png"
-    if ($percent -eq 100) {
-        $original = $background
-        $background = New-Object System.Drawing.Bitmap $original.Width, $original.Height
-        $graphics = [System.Drawing.Graphics]::FromImage($background)
-        $graphics.Clear([System.Drawing.Color]::Black)
-        $graphics.DrawImageUnscaled($original, 1, 0)
-        $graphics.Dispose()
-        Note 'PLANTED: the 100% background is shifted right by one pixel'
-    }
-    if ($percent -eq 150) {
-        $env:PROBE_HEIGHT = "$($onScreen.Height)"
-        & $Screenshot --scale 1.5 "$Out\probe-150.png"
-        $probe = New-Object System.Drawing.Bitmap "$Out\probe-150.png"
-        Note "PROBE: hidden window as tall as the one on screen: $([Desktop]::Compare($onScreen, $probe))"
-    }
     $dpi = [Desktop]::GetDpiForWindow($window)
     $comparison = [Desktop]::Compare($onScreen, $background)
     Note "bbs-app.exe on screen at $dpi dpi against background ${percent}%: $comparison"
