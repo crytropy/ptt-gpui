@@ -1,7 +1,7 @@
 mod connected_glyphs;
 mod metrics;
 
-use bbs_screen::{COLUMNS, Cell, Color, Glyph, Position, ROWS, ScreenModel};
+use bbs_screen::{COLUMNS, Cell, Color, DEFAULT_BACKGROUND, Glyph, Position, ROWS, ScreenModel};
 
 use connected_glyphs::shapes_for;
 pub use metrics::CellMetrics;
@@ -22,9 +22,23 @@ pub enum RoundedCorner {
     BottomRight,
 }
 
+impl RoundedCorner {
+    pub fn is_right(self) -> bool {
+        matches!(self, Self::TopRight | Self::BottomRight)
+    }
+
+    pub fn is_bottom(self) -> bool {
+        matches!(self, Self::BottomLeft | Self::BottomRight)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Shape {
     Rect(PixelRect),
+    Shade {
+        rect: PixelRect,
+        quarters: u8,
+    },
     RoundedCorner {
         rect: PixelRect,
         corner: RoundedCorner,
@@ -100,7 +114,7 @@ impl PaintPlan {
 
     fn close_background(&mut self, background: Option<(PixelRect, Color)>) {
         self.backgrounds
-            .extend(background.filter(|(_, color)| *color != Color::Black));
+            .extend(background.filter(|(_, color)| *color != DEFAULT_BACKGROUND));
     }
 
     fn add_glyphs(&mut self, model: &ScreenModel, metrics: CellMetrics, row: usize) {

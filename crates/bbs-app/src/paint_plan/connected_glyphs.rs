@@ -10,6 +10,7 @@ pub(super) fn shapes_for(character: char, cell: PixelRect, stroke: i32) -> Optio
     }
     block(character, cell)
         .map(Shape::Rect)
+        .or_else(|| shade(character, cell))
         .or_else(|| rounded_corner(character, cell, stroke))
         .or_else(|| triangle(character, cell))
         .map(|shape| vec![shape])
@@ -134,6 +135,16 @@ fn block(character: char, cell: PixelRect) -> Option<PixelRect> {
     })
 }
 
+fn shade(character: char, rect: PixelRect) -> Option<Shape> {
+    let quarters = match character {
+        '░' => 1,
+        '▒' => 2,
+        '▓' => 3,
+        _ => return None,
+    };
+    Some(Shape::Shade { rect, quarters })
+}
+
 fn rounded_corner(character: char, cell: PixelRect, stroke: i32) -> Option<Shape> {
     let corner = match character {
         '╭' => RoundedCorner::TopLeft,
@@ -144,17 +155,15 @@ fn rounded_corner(character: char, cell: PixelRect, stroke: i32) -> Option<Shape
     };
     let line_left = lane_edges(cell.width, stroke)[CENTER_LANE];
     let line_top = lane_edges(cell.height, stroke)[CENTER_LANE];
-    let (x, width) = match corner {
-        RoundedCorner::TopLeft | RoundedCorner::BottomLeft => {
-            (cell.x + line_left, cell.width - line_left)
-        }
-        RoundedCorner::TopRight | RoundedCorner::BottomRight => (cell.x, line_left + stroke),
+    let (x, width) = if corner.is_right() {
+        (cell.x, line_left + stroke)
+    } else {
+        (cell.x + line_left, cell.width - line_left)
     };
-    let (y, height) = match corner {
-        RoundedCorner::TopLeft | RoundedCorner::TopRight => {
-            (cell.y + line_top, cell.height - line_top)
-        }
-        RoundedCorner::BottomLeft | RoundedCorner::BottomRight => (cell.y, line_top + stroke),
+    let (y, height) = if corner.is_bottom() {
+        (cell.y, line_top + stroke)
+    } else {
+        (cell.y + line_top, cell.height - line_top)
     };
     Some(Shape::RoundedCorner {
         rect: PixelRect {

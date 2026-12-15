@@ -53,6 +53,8 @@ impl Color {
     }
 }
 
+pub const DEFAULT_BACKGROUND: Color = Color::Black;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Style {
     pub foreground: Color,
@@ -66,7 +68,7 @@ impl Default for Style {
     fn default() -> Self {
         Self {
             foreground: Color::White,
-            background: Color::Black,
+            background: DEFAULT_BACKGROUND,
             bold: false,
             reverse: false,
             blink: false,

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use bbs_screen::{COLUMNS, Color, ROWS, ScreenModel};
+use bbs_screen::{Color, DEFAULT_BACKGROUND, ScreenModel};
 use gpui::{
     App, Bounds, ContentMask, Element, ElementId, Entity, Font, FontFeatures, FontId,
     GlobalElementId, Hsla, InspectorElementId, LayoutId, PathBuilder, Pixels, Point, ShapedGlyph,
@@ -44,12 +44,12 @@ impl Element for GridElement {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, CellMetrics) {
-        let metrics = cell_metrics(window);
+        let metrics = CellMetrics::for_scale_factor(window.scale_factor());
         let to_logical = |device: i32| px(device as f32 / window.scale_factor());
         let style = Style {
             size: size(
-                to_logical(metrics.cell_width * COLUMNS as i32).into(),
-                to_logical(metrics.line_height * ROWS as i32).into(),
+                to_logical(metrics.grid_width()).into(),
+                to_logical(metrics.grid_height()).into(),
             ),
             flex_shrink: 0.0,
             ..Style::default()
@@ -84,7 +84,7 @@ impl Element for GridElement {
             scale_factor: window.scale_factor(),
             font_size: px(metrics.font_size() as f32 / window.scale_factor()),
         };
-        window.paint_quad(fill(bounds, hsla(Color::Black)));
+        window.paint_quad(fill(bounds, hsla(DEFAULT_BACKGROUND)));
         for (rect, color) in &plan.backgrounds {
             window.paint_quad(fill(painter.bounds(*rect), hsla(*color)));
         }
@@ -129,6 +129,10 @@ impl GridPainter {
         let color = hsla(painted.color);
         window.with_content_mask(self.mask(painted.clip), |window| match &painted.shape {
             Shape::Rect(rect) => window.paint_quad(fill(self.bounds(*rect), color)),
+            Shape::Shade { rect, quarters } => window.paint_quad(fill(
+                self.bounds(*rect),
+                color.opacity(f32::from(*quarters) / 4.0),
+            )),
             Shape::RoundedCorner {
                 rect,
                 corner,
@@ -146,14 +150,17 @@ impl GridPainter {
         color: Hsla,
         window: &mut Window,
     ) {
-        let on_right = matches!(corner, RoundedCorner::TopRight | RoundedCorner::BottomRight);
-        let on_bottom = matches!(
-            corner,
-            RoundedCorner::BottomLeft | RoundedCorner::BottomRight
-        );
         let from_corner = |x: f32, y: f32| {
-            let x = if on_right { rect.width as f32 - x } else { x };
-            let y = if on_bottom { rect.height as f32 - y } else { y };
+            let x = if corner.is_right() {
+                rect.width as f32 - x
+            } else {
+                x
+            };
+            let y = if corner.is_bottom() {
+                rect.height as f32 - y
+            } else {
+                y
+            };
             self.point(rect.x, rect.y) + point(px(x / self.scale_factor), px(y / self.scale_factor))
         };
         let (width, height, stroke) = (rect.width as f32, rect.height as f32, stroke as f32);
@@ -221,6 +228,7 @@ impl GridPainter {
         window.with_content_mask(self.mask(run.clip), |window| {
             for (order, (font_id, glyph)) in glyphs.iter().enumerate() {
                 let Some(placed) = placed_by_index.get(&glyph.index) else {
+                    tracing::error!("a shaped glyph at byte {} belongs to no cell", glyph.index);
                     continue;
                 };
                 let glyph_end = glyphs
@@ -231,7 +239,7 @@ impl GridPainter {
                 if let Err(error) =
                     window.paint_glyph(origin, *font_id, glyph.id, self.font_size, color)
                 {
-                    log::error!("could not paint {:?}: {error:#}", placed.character);
+                    tracing::error!("could not paint {:?}: {error:#}", placed.character);
                 }
             }
         });
@@ -241,7 +249,7 @@ impl GridPainter {
 fn paint_filled_path(builder: PathBuilder, color: Hsla, window: &mut Window) {
     match builder.build() {
         Ok(path) => window.paint_path(path, color),
-        Err(error) => log::error!("could not build a glyph path: {error:#}"),
+        Err(error) => tracing::error!("could not build a glyph path: {error:#}"),
     }
 }
 
@@ -250,21 +258,6 @@ fn grid_font() -> Font {
         features: FontFeatures::disable_ligatures(),
         ..font(bundled_font::FAMILY)
     }
-}
-
-fn grid_font_id(window: &Window) -> FontId {
-    window.text_system().resolve_font(&grid_font())
-}
-
-fn cell_metrics(window: &Window) -> CellMetrics {
-    let font_id = grid_font_id(window);
-    let one_em = px(1.0);
-    let text_system = window.text_system();
-    CellMetrics::for_scale_factor(
-        window.scale_factor(),
-        f32::from(text_system.ascent(font_id, one_em)).abs(),
-        f32::from(text_system.descent(font_id, one_em)).abs(),
-    )
 }
 
 fn hsla(color: Color) -> Hsla {

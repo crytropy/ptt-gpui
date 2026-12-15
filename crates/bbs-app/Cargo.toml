@@ -10,7 +10,8 @@ publish.workspace = true
 bbs-screen = { path = "../bbs-screen" }
 gpui.workspace = true
 gpui-kit.workspace = true
-log = "0.4"
+tracing = "0.1"
+tracing-subscriber = "0.3"
 
 [dev-dependencies]
 ttf-parser = "0.25.1"

@@ -1,4 +1,5 @@
-use bbs_app::paint_plan::{CellMetrics, PaintPlan, PixelRect, Shape};
+use bbs_app::main_window::{INITIAL_HEIGHT, INITIAL_WIDTH};
+use bbs_app::paint_plan::{CellMetrics, PaintPlan, PixelRect, RoundedCorner, Shape};
 use bbs_screen::{Color, Position, ScreenModel, Style};
 
 const METRICS: CellMetrics = CellMetrics {
@@ -307,6 +308,88 @@ fn single_and_double_lines_meet() {
 }
 
 #[test]
+fn double_verticals_meet_single_horizontals() {
+    let mut model = ScreenModel::new();
+    for (row, text) in ["╓╥╖", "╟╫╢", "╙╨╜"].into_iter().enumerate() {
+        put_wide_text(&mut model, at(row, 0), text, Style::default());
+    }
+
+    let plan = PaintPlan::new(&model, TINY_METRICS);
+
+    assert_eq!(
+        filled_pixels(&plan, 18, 15),
+        [
+            "..................",
+            "..................",
+            ".###############..",
+            ".#.#...#.#...#.#..",
+            ".#.#...#.#...#.#..",
+            ".#.#...#.#...#.#..",
+            ".#.#...#.#...#.#..",
+            ".#.###########.#..",
+            ".#.#...#.#...#.#..",
+            ".#.#...#.#...#.#..",
+            ".#.#...#.#...#.#..",
+            ".#.#...#.#...#.#..",
+            ".###############..",
+            "..................",
+            "..................",
+        ]
+    );
+}
+
+#[test]
+fn rounded_corners_end_on_the_same_pixels_as_straight_lines() {
+    let cases = [
+        ('╭', RoundedCorner::TopLeft, rect(9, 12, 11, 13)),
+        ('╮', RoundedCorner::TopRight, rect(0, 12, 10, 13)),
+        ('╰', RoundedCorner::BottomLeft, rect(9, 0, 11, 13)),
+        ('╯', RoundedCorner::BottomRight, rect(0, 0, 10, 13)),
+    ];
+    for (character, corner, expected) in cases {
+        let mut model = ScreenModel::new();
+        model.put_wide(at(0, 0), character, Style::default(), Style::default());
+
+        let plan = PaintPlan::new(&model, METRICS);
+
+        assert_eq!(plan.shapes.len(), 1, "{character}");
+        assert_eq!(
+            plan.shapes[0].shape,
+            Shape::RoundedCorner {
+                rect: expected,
+                corner,
+                stroke: 1
+            },
+            "{character}"
+        );
+    }
+}
+
+#[test]
+fn diagonals_run_from_corner_to_corner() {
+    let rising = Shape::Polygon(vec![(19, 0), (20, 0), (20, 1), (1, 25), (0, 25), (0, 24)]);
+    let falling = Shape::Polygon(vec![(0, 0), (1, 0), (20, 24), (20, 25), (19, 25), (0, 1)]);
+    let cases = [
+        ('╱', vec![rising.clone()]),
+        ('╲', vec![falling.clone()]),
+        ('╳', vec![rising, falling]),
+    ];
+    for (character, expected) in cases {
+        let mut model = ScreenModel::new();
+        model.put_wide(at(0, 0), character, Style::default(), Style::default());
+
+        let plan = PaintPlan::new(&model, METRICS);
+
+        let shapes: Vec<_> = plan
+            .shapes
+            .into_iter()
+            .map(|painted| painted.shape)
+            .collect();
+        assert_eq!(shapes, expected, "{character}");
+    }
+}
+
+#[test]
 fn block_characters_fill_their_share_of_the_cell() {
     let cases = [
         ('█', rect(0, 0, 20, 25)),
@@ -328,6 +411,41 @@ fn block_characters_fill_their_share_of_the_cell() {
 }
 
 #[test]
+fn shade_characters_cover_both_cells() {
+    for (character, quarters) in [('░', 1), ('▒', 2), ('▓', 3)] {
+        let mut model = ScreenModel::new();
+        model.put_wide(at(0, 0), character, Style::default(), Style::default());
+
+        let plan = PaintPlan::new(&model, METRICS);
+
+        assert_eq!(plan.shapes.len(), 1, "{character}");
+        assert_eq!(
+            plan.shapes[0].shape,
+            Shape::Shade {
+                rect: rect(0, 0, 20, 25),
+                quarters
+            },
+            "{character}"
+        );
+    }
+}
+
+#[test]
+fn the_grid_fits_the_first_window_with_room_for_a_title_bar() {
+    const TITLE_BAR_AND_BORDERS: f32 = 48.0;
+    for scale_factor in [1.0, 1.25, 1.5, 1.75, 2.0] {
+        let metrics = CellMetrics::for_scale_factor(scale_factor);
+        let width = metrics.grid_width() as f32 / scale_factor;
+        let height = metrics.grid_height() as f32 / scale_factor;
+        assert!(width <= INITIAL_WIDTH, "{width} at {scale_factor}");
+        assert!(
+            height + TITLE_BAR_AND_BORDERS <= INITIAL_HEIGHT,
+            "{height} at {scale_factor}"
+        );
+    }
+}
+
+#[test]
 fn triangles_reach_the_corners_of_the_cell() {
     let cases = [
         ('◢', [(20, 0), (20, 25), (0, 25)]),
@@ -341,6 +459,7 @@ fn triangles_reach_the_corners_of_the_cell() {
 
         let plan = PaintPlan::new(&model, METRICS);
 
+        assert_eq!(plan.shapes.len(), 1, "{character}");
         assert_eq!(
             plan.shapes[0].shape,
             Shape::Polygon(expected.to_vec()),
@@ -352,17 +471,22 @@ fn triangles_reach_the_corners_of_the_cell() {
 #[test]
 fn the_cell_is_a_whole_number_of_device_pixels_at_every_windows_scale() {
     let cases = [
-        (1.0, 10, 25, 20),
-        (1.25, 13, 32, 26),
-        (1.5, 15, 36, 29),
-        (2.0, 20, 48, 39),
+        (1.0, 10, 26, 20, 1),
+        (1.25, 13, 34, 26, 1),
+        (1.5, 15, 38, 29, 1),
+        (2.0, 20, 51, 39, 2),
     ];
-    for (scale_factor, cell_width, line_height, baseline) in cases {
-        let metrics = CellMetrics::for_scale_factor(scale_factor, 0.965, 0.215);
+    for (scale_factor, cell_width, line_height, baseline, stroke) in cases {
+        let metrics = CellMetrics::for_scale_factor(scale_factor);
 
         assert_eq!(
-            (metrics.cell_width, metrics.line_height, metrics.baseline),
-            (cell_width, line_height, baseline),
+            (
+                metrics.cell_width,
+                metrics.line_height,
+                metrics.baseline,
+                metrics.stroke
+            ),
+            (cell_width, line_height, baseline, stroke),
             "at {scale_factor}"
         );
         assert_eq!(metrics.font_size(), cell_width * 2, "at {scale_factor}");

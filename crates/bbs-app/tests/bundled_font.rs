@@ -38,6 +38,35 @@ fn the_family_name_is_the_one_the_app_asks_for() {
 }
 
 #[test]
+fn the_line_height_constants_are_the_ones_in_the_font() {
+    let face = face();
+    assert_eq!((face.ascender(), face.descender()), (965, -285));
+    assert_eq!(bundled_font::ASCENT_PER_EM, 0.965);
+    assert_eq!(bundled_font::DESCENT_PER_EM, 0.285);
+}
+
+#[test]
+fn fake_page_text_fits_between_the_top_and_bottom_of_its_line() {
+    let face = face();
+    let (narrow, wide) = characters_on_the_fake_page();
+    let drawn_by_the_font = narrow
+        .into_iter()
+        .chain(wide)
+        .filter(|character| !('\u{2500}'..='\u{259f}').contains(character));
+    for character in drawn_by_the_font {
+        let glyph = face.glyph_index(character).unwrap();
+        if let Some(ink) = face.glyph_bounding_box(glyph) {
+            assert!(
+                ink.y_max <= 965 && ink.y_min >= -285,
+                "{character:?} spans {}..{}",
+                ink.y_min,
+                ink.y_max
+            );
+        }
+    }
+}
+
+#[test]
 fn every_ascii_character_is_half_an_em_wide_and_a_chinese_character_is_one_em() {
     let face = face();
     assert_eq!(face.units_per_em(), 1000);

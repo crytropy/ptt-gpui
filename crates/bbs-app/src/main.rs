@@ -1,4 +1,8 @@
-use bbs_app::{bundled_font, fake_page::fake_page, main_window::MainWindow};
+use bbs_app::{
+    bundled_font,
+    fake_page::fake_page,
+    main_window::{INITIAL_HEIGHT, INITIAL_WIDTH, MainWindow},
+};
 use gpui::{
     App, AppContext, Bounds, KeyBinding, TaskExt, TitlebarOptions, WindowBounds, WindowOptions, px,
     size,
@@ -7,8 +11,6 @@ use gpui::{
 gpui_kit::actions!(bbs_app, [Quit]);
 
 const APP_TITLE: &str = "ptt-gpui";
-const INITIAL_WINDOW_WIDTH: f32 = 960.0;
-const INITIAL_WINDOW_HEIGHT: f32 = 640.0;
 
 fn main_window_options(cx: &App) -> WindowOptions {
     WindowOptions {
@@ -18,7 +20,7 @@ fn main_window_options(cx: &App) -> WindowOptions {
         }),
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None,
-            size(px(INITIAL_WINDOW_WIDTH), px(INITIAL_WINDOW_HEIGHT)),
+            size(px(INITIAL_WIDTH), px(INITIAL_HEIGHT)),
             cx,
         ))),
         ..Default::default()
@@ -35,6 +37,7 @@ fn quit_when_last_window_closes(cx: &mut App) {
 }
 
 fn main() {
+    tracing_subscriber::fmt().init();
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(|cx| {
@@ -45,8 +48,8 @@ fn main() {
             quit_when_last_window_closes(cx);
             let options = main_window_options(cx);
             gpui_kit::open_window(options, cx, |_, cx| {
-                let page = cx.new(|_| fake_page());
-                cx.new(|_| MainWindow::new(page))
+                let model = cx.new(|_| fake_page());
+                cx.new(|_| MainWindow::new(model))
             })
             .detach_and_log_err(cx);
         });
