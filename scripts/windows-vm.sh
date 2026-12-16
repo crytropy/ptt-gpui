@@ -32,5 +32,7 @@ if (\$LASTEXITCODE) { 'This commit is not on GitHub yet: push it first.'; exit 1
 $command
 exit \$LASTEXITCODE
 "
-encoded=$(iconv -f utf-8 -t utf-16le <<< "$script" | base64 | tr -d '\n')
-prlctl exec "$vm" --current-user powershell -NoProfile -OutputFormat Text -EncodedCommand "$encoded"
+run_standard_input='[Console]::InputEncoding = [Text.Encoding]::UTF8
+& ([ScriptBlock]::Create([Console]::In.ReadToEnd()))'
+encoded=$(iconv -f utf-8 -t utf-16le <<< "$run_standard_input" | base64 | tr -d '\n')
+prlctl exec "$vm" --current-user powershell -NoProfile -OutputFormat Text -EncodedCommand "$encoded" <<< "$script"
