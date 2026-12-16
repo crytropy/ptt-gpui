@@ -28,8 +28,8 @@ foreach (\$wait in 5, 15, 0) {
   Start-Sleep \$wait
 }
 if (\$LASTEXITCODE) { 'The Windows machine cannot reach GitHub.'; exit 1 }
-Get-Process bbs-app -ErrorAction SilentlyContinue | Where-Object Path -like "\$clone\\*" | ForEach-Object {
-  "bbs-app.exe (process \$(\$_.Id)) has been open from this clone since \$(\$_.StartTime.ToString('yyyy-MM-dd HH:mm')). If cargo cannot replace it, pass a command that sets CARGO_TARGET_DIR."
+Get-Process bbs-app -ErrorAction SilentlyContinue | Where-Object Path -like (Join-Path \$clone '*') | ForEach-Object {
+  'bbs-app.exe (process {0}) has been open from this clone since {1:yyyy-MM-dd HH:mm}. If cargo cannot replace it, pass a command that sets CARGO_TARGET_DIR.' -f \$_.Id, \$_.StartTime
 }
 git checkout -q --detach $commit
 if (\$LASTEXITCODE) { 'This commit is not on GitHub yet: push it first.'; exit 1 }
