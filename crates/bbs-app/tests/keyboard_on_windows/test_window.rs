@@ -11,7 +11,7 @@ use gpui::{
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+    GetFocus, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput, SetKeyboardState, VIRTUAL_KEY,
     VK_CAPITAL, VK_CONTROL, VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_MENU, VK_NEXT, VK_PRIOR,
     VK_RIGHT, VK_UP,
@@ -41,8 +41,11 @@ impl TestWindow {
         build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
     ) -> Self {
         let window = Self::open(true, cx, build).await;
-        wait_until("window in front", cx, |_| {
-            window.is_in_front() || unsafe { SetForegroundWindow(window.0) }.as_bool()
+        wait_until("window in front with the keyboard", cx, |_| {
+            if !window.is_in_front() {
+                let _ = unsafe { SetForegroundWindow(window.0) };
+            }
+            window.is_in_front() && unsafe { GetFocus() } == window.0
         })
         .await;
         window
