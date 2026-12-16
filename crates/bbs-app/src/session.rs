@@ -27,17 +27,33 @@ pub struct Session {
     options: ConnectOptions,
     model: Entity<ScreenModel>,
     status: ConnectionStatus,
+    line: LineThatHangsUpOnDrop,
+}
+
+struct LineThatHangsUpOnDrop {
     outgoing: Outgoing,
     _incoming: Task<()>,
+}
+
+impl LineThatHangsUpOnDrop {
+    fn open(
+        options: &ConnectOptions,
+        model: &Entity<ScreenModel>,
+        cx: &mut Context<Session>,
+    ) -> Self {
+        let connection = connect(options.clone());
+        Self {
+            outgoing: connection.outgoing.clone(),
+            _incoming: follow(connection, model.clone(), cx),
+        }
+    }
 }
 
 impl Session {
     pub fn start(options: ConnectOptions, cx: &mut Context<Self>) -> Self {
         let model = cx.new(|_| ScreenModel::new());
-        let connection = connect(options.clone());
         Self {
-            outgoing: connection.outgoing.clone(),
-            _incoming: follow(connection, model.clone(), cx),
+            line: LineThatHangsUpOnDrop::open(&options, &model, cx),
             options,
             model,
             status: ConnectionStatus::Connecting,
@@ -53,8 +69,8 @@ impl Session {
     }
 
     pub fn send(&self, bytes: Vec<u8>) {
-        if self.status == ConnectionStatus::Connected {
-            let _ = self.outgoing.send(bytes);
+        if self.status == ConnectionStatus::Connected && self.line.outgoing.send(bytes).is_err() {
+            tracing::error!("could not send keys: the connection is already closed");
         }
     }
 
@@ -66,9 +82,7 @@ impl Session {
             *model = ScreenModel::new();
             cx.notify();
         });
-        let connection = connect(self.options.clone());
-        self.outgoing = connection.outgoing.clone();
-        self._incoming = follow(connection, self.model.clone(), cx);
+        self.line = LineThatHangsUpOnDrop::open(&self.options, &self.model, cx);
         self.set_status(ConnectionStatus::Connecting, cx);
     }
 
