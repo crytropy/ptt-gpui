@@ -120,7 +120,7 @@ cargo run -p bbs-net --features replay --bin ptt-replay -- --at 13260 recordings
 cargo run -p bbs-app --features screenshot --bin ptt-screenshot -- --scale 1.25 --replay recordings/ptt-login.masked.rec --at 5316 login.png
 ```
 
-- `--at <毫秒>`：跟 `ptt-replay` 的一樣。不給就重播到最後。每種**頁面**的毫秒在 `crates/bbs-net/tests/replay.rs`。
+- `--at <毫秒>`：跟 `ptt-replay` 的一樣。不給就重播到最後。每種**頁面**的毫秒在 `crates/bbs-net/src/test_support/recorded_page.rs`。
 - `--scale <倍數>`：縮放比例，不給就是 1。
 - 不給 `--replay` 就畫假**頁面**。
 

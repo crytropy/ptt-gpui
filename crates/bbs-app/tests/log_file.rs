@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use bbs_app::log_file;
 use bbs_app::session::{ConnectionStatus, Session};
 use bbs_net::recording::{Chunk, Recording};
-use bbs_net::test_support::FakeServer;
-use bbs_net::{ConnectOptions, Endpoint, connect};
+use bbs_net::test_support::{FakeServer, endpoint_at};
+use bbs_net::{ConnectOptions, connect};
 use gpui::{AppContext, Entity, TestAppContext};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -81,10 +81,7 @@ fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppCo
     let page = wait_for_status(&session, ConnectionStatus::Disconnected, cx);
     assert!(page.contains("private-mail"));
 
-    let refusing = Endpoint::insecure_for_tests(
-        &format!("ws://{}/bbs", site_refusing_with("private-mail")),
-        Endpoint::ptt().origin(),
-    );
+    let refusing = endpoint_at(site_refusing_with("private-mail"));
     let session = cx.new(|cx| Session::start(ConnectOptions::new(refusing), cx));
     wait_for_status(&session, ConnectionStatus::Unreachable, cx);
 

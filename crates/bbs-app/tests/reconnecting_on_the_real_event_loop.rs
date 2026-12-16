@@ -7,9 +7,9 @@ use std::time::{Duration, Instant};
 use bbs_app::bundled_font;
 use bbs_app::live_window::LiveWindow;
 use bbs_app::session::{ConnectionStatus, Session};
+use bbs_net::ConnectOptions;
 use bbs_net::recording::{Chunk, Recording};
-use bbs_net::test_support::FakeServer;
-use bbs_net::{ConnectOptions, Endpoint};
+use bbs_net::test_support::{FakeServer, RecordedPage, endpoint_at, login_recording};
 use gpui::{
     AnyWindowHandle, AppContext, Application, AsyncApp, Bounds, Entity, WindowBounds,
     WindowOptions, point, px, size,
@@ -21,8 +21,6 @@ const LONGEST_ACCEPTABLE_FREEZE: Duration = Duration::from_millis(500);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 const STEP_TIMEOUT: Duration = Duration::from_secs(20);
 const WHOLE_TEST_TIMEOUT: Duration = Duration::from_secs(240);
-const LOGIN: Duration = Duration::from_millis(5316);
-const LOGIN_PAGE: &str = include_str!("../../bbs-net/tests/snapshots/ptt-login/login.txt");
 
 #[cfg(windows)]
 fn application() -> Application {
@@ -35,25 +33,19 @@ fn application() -> Application {
 }
 
 fn login_page() -> Recording {
-    let recording =
-        Recording::parse(include_str!("../../../recordings/ptt-login.masked.rec")).unwrap();
     Recording {
-        chunks: recording
-            .chunks
-            .into_iter()
-            .take_while(|chunk| chunk.at <= LOGIN)
+        chunks: login_recording()
+            .chunks_until(RecordedPage::LOGIN.at)
             .map(|chunk| Chunk {
                 at: Duration::ZERO,
-                ..chunk
+                bytes: chunk.bytes.clone(),
             })
             .collect(),
     }
 }
 
 fn site_at(address: SocketAddr) -> ConnectOptions {
-    let endpoint =
-        Endpoint::insecure_for_tests(&format!("ws://{address}/bbs"), Endpoint::ptt().origin());
-    ConnectOptions::new(endpoint).connect_timeout(CONNECT_TIMEOUT)
+    ConnectOptions::new(endpoint_at(address)).connect_timeout(CONNECT_TIMEOUT)
 }
 
 fn watch_for_freezes(cx: &AsyncApp) -> Rc<Cell<Duration>> {
@@ -132,11 +124,12 @@ async fn draw_until(
 
 async fn reconnect_again_and_again(cx: &mut AsyncApp) -> Duration {
     let site = FakeServer::start(login_page());
+    let expected = RecordedPage::LOGIN.snapshot();
     let (session, window) = open_hidden_window(ConnectOptions::new(site.endpoint()), cx).await;
     let mut longest_freeze_once_open = None;
     for round in 1..=ROUNDS {
         draw_until("login page", &session, window, cx, |status, page| {
-            status == ConnectionStatus::Connected && page == LOGIN_PAGE
+            status == ConnectionStatus::Connected && page == expected
         })
         .await;
         assert_eq!(site.connection_count(), round);

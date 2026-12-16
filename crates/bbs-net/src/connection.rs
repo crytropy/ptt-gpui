@@ -35,6 +35,7 @@ impl ConnectOptions {
         }
     }
 
+    #[cfg(feature = "test-support")]
     pub fn connect_timeout(mut self, timeout: Duration) -> Self {
         self.connect_timeout = timeout;
         self

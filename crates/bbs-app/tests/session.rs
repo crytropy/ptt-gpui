@@ -1,13 +1,12 @@
 use std::cell::Cell;
-use std::net::SocketAddr;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use bbs_app::live_window::{LiveWindow, RECONNECT_BUTTON};
 use bbs_app::session::{ConnectionStatus, Session};
+use bbs_net::ConnectOptions;
 use bbs_net::recording::{Chunk, Recording};
-use bbs_net::test_support::FakeServer;
-use bbs_net::{ConnectOptions, Endpoint};
+use bbs_net::test_support::{FakeServer, RecordedPage, endpoint_at, login_recording};
 use gpui::{
     AnyView, AppContext, Context, Entity, IntoElement, Modifiers, ParentElement, Render, Styled,
     TestAppContext, VisualTestContext, Window, div,
@@ -18,11 +17,6 @@ const LONG_ENOUGH_TO_NOTICE_UNWANTED_ACTIVITY: Duration = Duration::from_millis(
 const IAC: u8 = 255;
 const DO: u8 = 253;
 const NAWS: u8 = 31;
-
-const LOGIN: Duration = Duration::from_millis(5316);
-const LOGIN_PAGE: &str = include_str!("../../bbs-net/tests/snapshots/ptt-login/login.txt");
-const MAIN_MENU: Duration = Duration::from_millis(13260);
-const MAIN_MENU_PAGE: &str = include_str!("../../bbs-net/tests/snapshots/ptt-login/main-menu.txt");
 
 struct CountsRenders {
     content: AnyView,
@@ -132,33 +126,26 @@ fn site_sending(chunks: &[(u64, &[u8])]) -> FakeServer {
     })
 }
 
-fn site_at(address: SocketAddr) -> Endpoint {
-    Endpoint::insecure_for_tests(&format!("ws://{address}/bbs"), Endpoint::ptt().origin())
-}
-
-fn recorded_login() -> Recording {
-    Recording::parse(include_str!("../../../recordings/ptt-login.masked.rec")).unwrap()
-}
-
 #[gpui::test]
 fn the_grid_shows_each_page_as_it_is_replayed(cx: &mut TestAppContext) {
-    let chunks = recorded_login()
-        .chunks
-        .into_iter()
-        .take_while(|chunk| chunk.at <= MAIN_MENU)
+    let (login, main_menu) = (RecordedPage::LOGIN, RecordedPage::MAIN_MENU);
+    let chunks = login_recording()
+        .chunks_until(main_menu.at)
         .map(|chunk| Chunk {
-            at: if chunk.at <= LOGIN {
+            at: if chunk.at <= login.at {
                 Duration::ZERO
             } else {
                 Duration::from_millis(500)
             },
-            ..chunk
+            bytes: chunk.bytes.clone(),
         })
         .collect();
     let site = FakeServer::start(Recording { chunks });
     let mut client = Client::open(ConnectOptions::new(site.endpoint()), cx);
-    client.wait_until("login page", |client| client.page() == LOGIN_PAGE);
-    client.wait_until("main menu", |client| client.page() == MAIN_MENU_PAGE);
+    for page in [login, main_menu] {
+        let expected = page.snapshot();
+        client.wait_until(page.name, |client| client.page() == expected);
+    }
     assert_eq!(client.status(), ConnectionStatus::Connected);
 }
 
@@ -198,7 +185,7 @@ fn an_unreachable_site_is_shown(cx: &mut TestAppContext) {
         .unwrap()
         .local_addr()
         .unwrap();
-    let mut client = Client::open(ConnectOptions::new(site_at(nobody_listens_here)), cx);
+    let mut client = Client::open(ConnectOptions::new(endpoint_at(nobody_listens_here)), cx);
     client.wait_for_status(ConnectionStatus::Unreachable);
     assert!(client.offers_to_reconnect());
 }
@@ -206,7 +193,7 @@ fn an_unreachable_site_is_shown(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_site_that_never_answers_is_given_up(cx: &mut TestAppContext) {
     let silent_site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let options = ConnectOptions::new(site_at(silent_site.local_addr().unwrap()))
+    let options = ConnectOptions::new(endpoint_at(silent_site.local_addr().unwrap()))
         .connect_timeout(Duration::from_millis(500));
     let mut client = Client::open(options, cx);
     assert_eq!(client.status(), ConnectionStatus::Connecting);

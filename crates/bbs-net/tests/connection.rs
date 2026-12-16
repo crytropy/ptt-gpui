@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use bbs_net::recording::{Chunk, Recording};
-use bbs_net::test_support::{FakeServer, receive_until};
+use bbs_net::test_support::{FakeServer, endpoint_at, receive_until};
 use bbs_net::{ConnectOptions, Endpoint, NetError, connect};
 
 const IAC: u8 = 255;
@@ -183,11 +183,7 @@ fn established_is_never_signalled_when_the_site_is_unreachable() {
         .unwrap()
         .local_addr()
         .unwrap();
-    let endpoint = Endpoint::insecure_for_tests(
-        &format!("ws://{nobody_listens_here}/bbs"),
-        Endpoint::ptt().origin(),
-    );
-    let connection = connect(ConnectOptions::new(endpoint));
+    let connection = connect(ConnectOptions::new(endpoint_at(nobody_listens_here)));
     assert!(connection.established.blocking_recv().is_err());
     assert!(matches!(
         connection.worker.join().unwrap(),
@@ -198,10 +194,7 @@ fn established_is_never_signalled_when_the_site_is_unreachable() {
 #[test]
 fn connecting_gives_up_on_a_site_that_never_answers() {
     let silent_site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let endpoint = Endpoint::insecure_for_tests(
-        &format!("ws://{}/bbs", silent_site.local_addr().unwrap()),
-        Endpoint::ptt().origin(),
-    );
+    let endpoint = endpoint_at(silent_site.local_addr().unwrap());
     let connection =
         connect(ConnectOptions::new(endpoint).connect_timeout(Duration::from_millis(100)));
     assert!(connection.established.blocking_recv().is_err());

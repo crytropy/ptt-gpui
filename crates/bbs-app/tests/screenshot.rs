@@ -2,6 +2,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
+use bbs_net::test_support::{RecordedPage, login_recording_path};
 use image::RgbaImage;
 
 const BLACK: [u8; 4] = [0, 0, 0, 255];
@@ -196,11 +197,6 @@ fn a_full_width_character_and_the_letter_after_it_fill_their_own_cells() {
     }
 }
 
-const LOGIN_RECORDING: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../recordings/ptt-login.masked.rec"
-);
-
 const ROUNDING: u8 = 1;
 
 #[derive(Clone, Copy)]
@@ -253,12 +249,8 @@ fn pcman_color(letter: char, bold: bool) -> [u8; 4] {
     [red, green, blue, 255]
 }
 
-fn snapshot_cells(name: &str) -> Vec<Vec<SnapshotCell>> {
-    let path = format!(
-        "{}/../bbs-net/tests/snapshots/ptt-login/{name}.txt",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let snapshot = std::fs::read_to_string(path).unwrap();
+fn snapshot_cells(page: RecordedPage) -> Vec<Vec<SnapshotCell>> {
+    let snapshot = page.snapshot();
     let layer = |row: usize, name: &str| {
         let content = snapshot
             .lines()
@@ -304,15 +296,21 @@ fn snapshot_cells(name: &str) -> Vec<Vec<SnapshotCell>> {
         .collect()
 }
 
-fn recorded_page_at_every_scale(test: &str, millis: &str) -> Vec<Screenshot> {
-    at_every_scale(test, &["--replay", LOGIN_RECORDING, "--at", millis])
+fn recorded_page_at_every_scale(test: &str, page: RecordedPage) -> Vec<Screenshot> {
+    let recording = login_recording_path();
+    let millis = page.at.as_millis().to_string();
+    at_every_scale(
+        test,
+        &["--replay", recording.to_str().unwrap(), "--at", &millis],
+    )
 }
 
 #[track_caller]
-fn assert_every_cell_shows_only_the_colors_in_its_snapshot(name: &str, millis: &str) {
-    let cells = snapshot_cells(name);
+fn assert_every_cell_shows_only_the_colors_in_its_snapshot(recorded: RecordedPage) {
+    let name = recorded.name;
+    let cells = snapshot_cells(recorded);
     let mut wrong = Vec::new();
-    for page in recorded_page_at_every_scale(name, millis) {
+    for page in recorded_page_at_every_scale(name, recorded) {
         for (row, column) in (0..24).flat_map(|row| (0..80).map(move |column| (row, column))) {
             let cell = cells[row as usize][column as usize];
             if let Some(stray) = page.pixels(row, column).find(|pixel| !cell.allows(*pixel)) {
@@ -328,24 +326,24 @@ fn assert_every_cell_shows_only_the_colors_in_its_snapshot(name: &str, millis: &
 
 #[test]
 fn the_replayed_login_page_has_the_colors_in_its_snapshot() {
-    assert_every_cell_shows_only_the_colors_in_its_snapshot("login", "5316");
+    assert_every_cell_shows_only_the_colors_in_its_snapshot(RecordedPage::LOGIN);
 }
 
 #[test]
 fn the_replayed_board_list_has_the_colors_in_its_snapshot() {
-    assert_every_cell_shows_only_the_colors_in_its_snapshot("board-list", "14493");
+    assert_every_cell_shows_only_the_colors_in_its_snapshot(RecordedPage::BOARD_LIST);
 }
 
 #[test]
 fn the_replayed_pages_with_two_colored_characters_have_the_colors_in_their_snapshots() {
-    assert_every_cell_shows_only_the_colors_in_its_snapshot("main-menu", "13260");
-    assert_every_cell_shows_only_the_colors_in_its_snapshot("gossiping-entry-art", "15336");
-    assert_every_cell_shows_only_the_colors_in_its_snapshot("c-chat-entry-art", "25788");
+    assert_every_cell_shows_only_the_colors_in_its_snapshot(RecordedPage::MAIN_MENU);
+    assert_every_cell_shows_only_the_colors_in_its_snapshot(RecordedPage::GOSSIPING_ENTRY_ART);
+    assert_every_cell_shows_only_the_colors_in_its_snapshot(RecordedPage::C_CHAT_ENTRY_ART);
 }
 
 #[test]
 fn both_halves_of_a_replayed_two_colored_chinese_character_have_ink() {
-    let cells = snapshot_cells("main-menu");
+    let cells = snapshot_cells(RecordedPage::MAIN_MENU);
     let two_colored: Vec<(u32, u32)> = (0..24)
         .flat_map(|row| (0..79).map(move |column| (row, column)))
         .filter(|(row, column)| {
@@ -360,7 +358,7 @@ fn both_halves_of_a_replayed_two_colored_chinese_character_have_ink() {
         .map(|(row, column)| cells[*row as usize][*column as usize].character)
         .collect();
     assert_eq!(characters, "寂寞");
-    for page in recorded_page_at_every_scale("two-colored-characters", "13260") {
+    for page in recorded_page_at_every_scale("two-colored-characters", RecordedPage::MAIN_MENU) {
         for (row, column) in &two_colored {
             assert!(page.has_ink(*row, *column..column + 1), "left half");
             assert!(page.has_ink(*row, column + 1..column + 2), "right half");
@@ -377,12 +375,19 @@ fn a_recording_that_cannot_be_read_is_named_in_the_error() {
 
 #[test]
 fn a_bad_request_prints_the_usage_and_fails() {
+    let recording = login_recording_path();
     for arguments in [
         &[][..],
         &["--scale", "big", "out.png"],
         &["--unknown"],
         &["--at", "5316", "out.png"],
-        &["--replay", LOGIN_RECORDING, "--at", "later", "out.png"],
+        &[
+            "--replay",
+            recording.to_str().unwrap(),
+            "--at",
+            "later",
+            "out.png",
+        ],
     ] {
         let output = screenshot_command(arguments);
         assert!(!output.status.success());

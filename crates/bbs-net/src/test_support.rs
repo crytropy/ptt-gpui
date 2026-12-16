@@ -1,3 +1,5 @@
+mod recorded_page;
+
 use std::net::SocketAddr;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -14,6 +16,12 @@ use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
 use crate::endpoint::Endpoint;
 use crate::recording::Recording;
 use crate::worker::{Frame, spawn_on_own_runtime};
+
+pub use recorded_page::{RecordedPage, login_recording, login_recording_path};
+
+pub fn endpoint_at(address: SocketAddr) -> Endpoint {
+    Endpoint::insecure_for_tests(&format!("ws://{address}/bbs"), Endpoint::ptt().origin())
+}
 
 #[derive(Default)]
 struct Observed {
@@ -52,13 +60,9 @@ impl FakeServer {
         }
     }
 
-    pub fn url(&self) -> String {
-        format!("ws://{}/bbs", self.address)
-    }
-
     /// An unencrypted endpoint for this server, sending PTT's real Origin.
     pub fn endpoint(&self) -> Endpoint {
-        Endpoint::insecure_for_tests(&self.url(), Endpoint::ptt().origin())
+        endpoint_at(self.address)
     }
 
     pub fn request_header(&self, name: &str) -> Option<String> {

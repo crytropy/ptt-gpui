@@ -1,8 +1,8 @@
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use bbs_net::recording::{Chunk, Recording};
 use bbs_net::replay::{replay, replay_until};
+use bbs_net::test_support::{RecordedPage, login_recording};
 
 fn recording(chunks: &[(u64, &[u8])]) -> Recording {
     Recording {
@@ -53,11 +53,6 @@ fn replaying_reports_each_unsupported_control_sequence_once() {
     );
 }
 
-fn login_recording() -> Recording {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../recordings/ptt-login.masked.rec");
-    Recording::parse(&std::fs::read_to_string(path).unwrap()).unwrap()
-}
-
 #[test]
 fn the_login_recording_has_only_the_sequences_left_unsupported_on_purpose() {
     let bell = "^G";
@@ -84,74 +79,61 @@ fn the_login_recording_has_only_the_sequences_left_unsupported_on_purpose() {
 }
 
 #[track_caller]
-fn assert_page(name: &str, millis: u64) {
-    let path: PathBuf = [
-        env!("CARGO_MANIFEST_DIR"),
-        "tests",
-        "snapshots",
-        "ptt-login",
-        &format!("{name}.txt"),
-    ]
-    .iter()
-    .collect();
-    let expected = std::fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-    let snapshot = replay_until(&login_recording(), Duration::from_millis(millis))
-        .model
-        .snapshot();
+fn assert_page(page: RecordedPage) {
+    let snapshot = replay_until(&login_recording(), page.at).model.snapshot();
     assert!(
-        snapshot == expected,
-        "{name} at {millis} ms is not what {} says:\n{snapshot}",
-        path.display()
+        snapshot == page.snapshot(),
+        "{page:?} is not what {} says:\n{snapshot}",
+        page.snapshot_path().display()
     );
 }
 
 #[test]
 fn the_login_page_matches_its_snapshot() {
-    assert_page("login", 5316);
+    assert_page(RecordedPage::LOGIN);
 }
 
 #[test]
 fn the_press_any_key_page_matches_its_snapshot() {
-    assert_page("press-any-key", 12618);
+    assert_page(RecordedPage::PRESS_ANY_KEY);
 }
 
 #[test]
 fn the_main_menu_page_matches_its_snapshot() {
-    assert_page("main-menu", 13260);
+    assert_page(RecordedPage::MAIN_MENU);
 }
 
 #[test]
 fn the_board_list_page_matches_its_snapshot() {
-    assert_page("board-list", 14493);
+    assert_page(RecordedPage::BOARD_LIST);
 }
 
 #[test]
 fn the_gossiping_entry_art_page_matches_its_snapshot() {
-    assert_page("gossiping-entry-art", 15336);
+    assert_page(RecordedPage::GOSSIPING_ENTRY_ART);
 }
 
 #[test]
 fn the_gossiping_article_list_page_matches_its_snapshot() {
-    assert_page("gossiping-article-list", 16200);
+    assert_page(RecordedPage::GOSSIPING_ARTICLE_LIST);
 }
 
 #[test]
 fn the_gossiping_article_page_matches_its_snapshot() {
-    assert_page("gossiping-article", 21369);
+    assert_page(RecordedPage::GOSSIPING_ARTICLE);
 }
 
 #[test]
 fn the_c_chat_entry_art_page_matches_its_snapshot() {
-    assert_page("c-chat-entry-art", 25788);
+    assert_page(RecordedPage::C_CHAT_ENTRY_ART);
 }
 
 #[test]
 fn the_c_chat_article_page_matches_its_snapshot() {
-    assert_page("c-chat-article", 28861);
+    assert_page(RecordedPage::C_CHAT_ARTICLE);
 }
 
 #[test]
 fn the_last_page_of_the_birthday_article_matches_its_snapshot() {
-    assert_page("birthday-article-last-page", 42192);
+    assert_page(RecordedPage::BIRTHDAY_ARTICLE_LAST_PAGE);
 }
