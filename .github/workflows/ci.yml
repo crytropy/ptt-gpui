@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, issue-14-cursor-blink-zoom]
+    branches: [main]
   pull_request:
 
 env:
