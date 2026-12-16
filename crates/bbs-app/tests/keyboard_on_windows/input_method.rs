@@ -130,7 +130,7 @@ pub fn use_microsoft_bopomofo() -> bool {
 
 pub async fn bopomofo_writes_chinese_on_the_grid(cx: &mut AsyncApp) {
     let typing = TypingInto::open(true, b"\x1b[5;11H", cx).await;
-    typing.window.write_chinese(true, cx).await;
+    typing.window.write_chinese(cx).await;
 
     typing.window.type_at_once(&keys(&NI_HAO[..2]));
     typing
@@ -199,7 +199,7 @@ pub async fn bopomofo_writes_chinese_on_the_grid(cx: &mut AsyncApp) {
 
 pub async fn bopomofo_keeps_the_order_of_fast_typing(cx: &mut AsyncApp) {
     let typing = TypingInto::open(true, b"", cx).await;
-    typing.window.write_chinese(true, cx).await;
+    typing.window.write_chinese(cx).await;
     let mut typed = keys(&NI_HAO);
     typed.extend([(VK_RETURN, None), (VK_RETURN, None), (VK_UP, None)]);
     typed.extend([(VK_X, Some(VK_CONTROL))]);
@@ -237,7 +237,7 @@ pub async fn bopomofo_writes_chinese_in_a_component_library_field(cx: &mut Async
     .await;
     let trial = trial.read_with(cx, |trial, _| trial.clone()).unwrap();
     let field = trial.read_with(cx, |trial, _| trial.field().clone());
-    window.write_chinese(true, cx).await;
+    window.write_chinese(cx).await;
     window.type_at_once(&keys(&NI_HAO));
     wait_until("composition in the field", cx, |cx| {
         field.read_with(cx, |field, _| field.value().as_ref() == "你好")

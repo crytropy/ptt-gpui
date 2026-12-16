@@ -33,18 +33,7 @@ const TYPED: &[(VIRTUAL_KEY, Option<VIRTUAL_KEY>)] = &[
 ];
 const SENT: &[u8] = b"a\rB\x1b[Ac\x18ab\x1b[B \t\x03x\r";
 
-pub async fn fast_typing_keeps_its_order(cx: &mut AsyncApp) {
-    let (site, window) = window_on_a_busy_site(cx).await;
-    type_bursts(&site, &window, cx).await;
-}
-
-pub async fn english_typing_keeps_its_order_with_bopomofo(cx: &mut AsyncApp) {
-    let (site, window) = window_on_a_busy_site(cx).await;
-    window.write_chinese(false, cx).await;
-    type_bursts(&site, &window, cx).await;
-}
-
-async fn window_on_a_busy_site(cx: &mut AsyncApp) -> (FakeServer, TestWindow) {
+pub async fn english_typed_fast_keeps_its_order(cx: &mut AsyncApp) {
     let page: Vec<u8> = login_recording()
         .chunks_until(RecordedPage::MAIN_MENU.at)
         .filter(|chunk| chunk.at > RecordedPage::LOGIN.at)
@@ -56,10 +45,8 @@ async fn window_on_a_busy_site(cx: &mut AsyncApp) -> (FakeServer, TestWindow) {
         cx.new(|cx| LiveWindow::new(session, window, cx))
     })
     .await;
-    (site, window)
-}
+    window.write_english(cx).await;
 
-async fn type_bursts(site: &FakeServer, window: &TestWindow, cx: &mut AsyncApp) {
     let mut out_of_order = Vec::new();
     for burst in 1..=BURSTS {
         let already_sent = site.upstream().len();

@@ -28,6 +28,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 const TICK: Duration = Duration::from_millis(1);
 const STEP_TIMEOUT: Duration = Duration::from_secs(10);
+const LONG_ENOUGH_TO_LOAD_AN_INPUT_METHOD: Duration = Duration::from_millis(1000);
 const IS_DOWN: u8 = 0x80;
 const IS_TOGGLED_ON: u8 = 0x01;
 
@@ -94,24 +95,34 @@ impl TestWindow {
         }
     }
 
-    pub async fn write_chinese(&self, is_chinese: bool, cx: &mut AsyncApp) {
-        wait_until("input method", cx, |_| {
-            self.with_input_method(|context| unsafe { ImmGetOpenStatus(context).as_bool() })
-        })
-        .await;
-        let wanted = if is_chinese {
-            IME_CMODE_NATIVE
-        } else {
-            IME_CMODE_ALPHANUMERIC
-        };
+    fn writes_with_an_input_method(&self) -> bool {
+        self.with_input_method(|context| unsafe { ImmGetOpenStatus(context).as_bool() })
+    }
+
+    pub async fn write_chinese(&self, cx: &mut AsyncApp) {
+        wait_until("input method", cx, |_| self.writes_with_an_input_method()).await;
+        self.switch_input_method_to(IME_CMODE_NATIVE, cx).await;
+    }
+
+    pub async fn write_english(&self, cx: &mut AsyncApp) {
+        cx.background_executor()
+            .timer(LONG_ENOUGH_TO_LOAD_AN_INPUT_METHOD)
+            .await;
+        if self.writes_with_an_input_method() {
+            self.switch_input_method_to(IME_CMODE_ALPHANUMERIC, cx)
+                .await;
+        }
+    }
+
+    async fn switch_input_method_to(&self, wanted: IME_CONVERSION_MODE, cx: &mut AsyncApp) {
+        self.with_input_method(|context| unsafe {
+            ImmSetConversionStatus(context, wanted, IME_SENTENCE_MODE::default()).unwrap();
+        });
         wait_until("switch of the input method", cx, |_| {
             self.with_input_method(|context| unsafe {
                 let mut mode = IME_CONVERSION_MODE::default();
                 ImmGetConversionStatus(context, Some(&mut mode), None).unwrap();
-                mode == wanted || {
-                    ImmSetConversionStatus(context, wanted, IME_SENTENCE_MODE::default()).unwrap();
-                    false
-                }
+                mode == wanted
             })
         })
         .await;
