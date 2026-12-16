@@ -34,18 +34,6 @@ fn wait_for_status(
     session.read_with(cx, |session, cx| session.model().read(cx).snapshot())
 }
 
-fn wait_for_text(session: &Entity<Session>, text: &str, cx: &mut TestAppContext) {
-    let deadline = Instant::now() + TIMEOUT;
-    while !session
-        .read_with(cx, |session, cx| session.model().read(cx).snapshot())
-        .contains(text)
-    {
-        assert!(Instant::now() < deadline, "never shows {text:?}");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(2));
-    }
-}
-
 fn without_timestamps(log: &str) -> String {
     log.lines()
         .map(|line| line.split_once(' ').expect("a timestamp comes first").1)
@@ -110,11 +98,13 @@ struct UsualPanicOutput {
 fn replace_the_usual_panic_hook() -> Arc<Mutex<UsualPanicOutput>> {
     let output = Arc::new(Mutex::new(UsualPanicOutput::default()));
     let written = output.clone();
+    let print_to_the_test_output = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
         *written.lock().unwrap() = UsualPanicOutput {
             message: panic.payload_as_str().unwrap().to_owned(),
             location: panic.location().unwrap().to_string(),
         };
+        print_to_the_test_output(panic);
     }));
     output
 }
@@ -144,7 +134,6 @@ fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppCo
     });
     let session = cx.new(|cx| Session::start(ConnectOptions::new(site.endpoint()), cx));
     wait_for_status(&session, ConnectionStatus::Connected, cx);
-    wait_for_text(&session, "private-mail", cx);
     site.hang_up();
     let page = wait_for_status(&session, ConnectionStatus::Disconnected, cx);
     assert!(page.contains("private-mail"));

@@ -19,13 +19,20 @@ script="
 \$env:CLAUDECODE = '1'
 \$env:CARGO_TERM_COLOR = 'never'
 \$clone = Join-Path \$env:TEMP 'ptt-gpui-agent'
-if (-not (Test-Path \$clone)) { git clone -q https://github.com/crytropy/ptt-gpui \$clone }
+if (-not (Test-Path \$clone)) { git init -q \$clone }
 Set-Location \$clone
-git fetch -q origin
+foreach (\$wait in 5, 15, 0) {
+  git fetch -q https://github.com/crytropy/ptt-gpui '+refs/heads/*:refs/remotes/origin/*'
+  if (-not \$LASTEXITCODE) { break }
+  Start-Sleep \$wait
+}
+if (\$LASTEXITCODE) { 'The Windows machine cannot reach GitHub.'; exit 1 }
 git checkout -q --detach $commit
 if (\$LASTEXITCODE) { 'This commit is not on GitHub yet: push it first.'; exit 1 }
 $command
 exit \$LASTEXITCODE
 "
-encoded=$(iconv -f utf-8 -t utf-16le <<< "$script" | base64 | tr -d '\n')
-prlctl exec "$vm" --current-user powershell -NoProfile -OutputFormat Text -EncodedCommand "$encoded"
+run_standard_input='[Console]::InputEncoding = [Text.Encoding]::UTF8
+& ([ScriptBlock]::Create([Console]::In.ReadToEnd()))'
+encoded=$(iconv -f utf-8 -t utf-16le <<< "$run_standard_input" | base64 | tr -d '\n')
+prlctl exec "$vm" --current-user powershell -NoProfile -OutputFormat Text -EncodedCommand "$encoded" <<< "$script"
