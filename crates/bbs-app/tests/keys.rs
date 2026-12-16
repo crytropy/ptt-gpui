@@ -87,6 +87,8 @@ fn keys_kept_for_the_program_and_the_system() {
         "shift-home",
         "f1",
         "f10",
+        "insert",
+        "delete",
         "shift-f10",
     ] {
         assert_eq!(bytes_for(key), None, "{key}");
