@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use crate::{EraseRange, ScreenEvent, Style, snapshot};
 
 pub const COLUMNS: usize = 80;
@@ -30,6 +32,7 @@ impl Cell {
     };
 }
 
+const WHOLE_GRID: RangeInclusive<usize> = 0..=ROWS - 1;
 const BLANK_ROW: [Cell; COLUMNS] = [Cell::BLANK; COLUMNS];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,6 +40,7 @@ pub struct ScreenModel {
     rows: [[Cell; COLUMNS]; ROWS],
     cursor: Position,
     wrap_pending: bool,
+    scroll_region: RangeInclusive<usize>,
 }
 
 impl Default for ScreenModel {
@@ -51,6 +55,7 @@ impl ScreenModel {
             rows: [BLANK_ROW; ROWS],
             cursor: Position::default(),
             wrap_pending: false,
+            scroll_region: WHOLE_GRID,
         }
     }
 
@@ -93,12 +98,14 @@ impl ScreenModel {
                 self.advance(2);
             }
             ScreenEvent::MoveTo(target) => self.move_to(target.row, target.column),
-            ScreenEvent::MoveUp(count) => self.move_to(row.saturating_sub(count), column),
-            ScreenEvent::MoveDown(count) => self.move_to(row.saturating_add(count), column),
+            ScreenEvent::MoveUp(count) => self.move_up(count),
+            ScreenEvent::MoveDown(count) => self.move_down(count),
             ScreenEvent::MoveRight(count) => self.move_to(row, column.saturating_add(count)),
             ScreenEvent::MoveLeft(count) => self.move_to(row, column.saturating_sub(count)),
             ScreenEvent::CarriageReturn => self.move_to(row, 0),
             ScreenEvent::LineFeed => self.line_feed(),
+            ScreenEvent::ReverseLineFeed => self.reverse_line_feed(),
+            ScreenEvent::SetScrollRegion { top, bottom } => self.set_scroll_region(top, bottom),
             ScreenEvent::Tab => self.move_to(row, (column / TAB_WIDTH + 1) * TAB_WIDTH),
             ScreenEvent::EraseInLine(range) => self.erase_in_row(range),
             ScreenEvent::EraseInScreen(range) => {
@@ -155,13 +162,44 @@ impl ScreenModel {
         self.wrap_pending = column == COLUMNS;
     }
 
-    fn line_feed(&mut self) {
+    fn move_up(&mut self, count: usize) {
         let Position { row, column } = self.cursor;
-        if row == ROWS - 1 {
-            self.rows.rotate_left(1);
-            self.rows[ROWS - 1] = BLANK_ROW;
+        let top = *self.scroll_region.start();
+        let highest = if row >= top { top } else { 0 };
+        self.move_to(row.saturating_sub(count).max(highest), column);
+    }
+
+    fn move_down(&mut self, count: usize) {
+        let Position { row, column } = self.cursor;
+        let bottom = *self.scroll_region.end();
+        let lowest = if row <= bottom { bottom } else { ROWS - 1 };
+        self.move_to(row.saturating_add(count).min(lowest), column);
+    }
+
+    fn line_feed(&mut self) {
+        let bottom = *self.scroll_region.end();
+        if self.cursor.row == bottom {
+            self.rows[self.scroll_region.clone()].rotate_left(1);
+            self.rows[bottom] = BLANK_ROW;
         }
-        self.move_to(row + 1, column);
+        self.move_down(1);
+    }
+
+    fn reverse_line_feed(&mut self) {
+        let top = *self.scroll_region.start();
+        if self.cursor.row == top {
+            self.rows[self.scroll_region.clone()].rotate_right(1);
+            self.rows[top] = BLANK_ROW;
+        }
+        self.move_up(1);
+    }
+
+    fn set_scroll_region(&mut self, top: usize, bottom: usize) {
+        let bottom = bottom.min(ROWS - 1);
+        if top < bottom {
+            self.scroll_region = top..=bottom;
+            self.move_to(0, 0);
+        }
     }
 
     fn erase_in_row(&mut self, range: EraseRange) {

@@ -18,6 +18,11 @@ pub enum ScreenEvent {
     MoveLeft(usize),
     CarriageReturn,
     LineFeed,
+    ReverseLineFeed,
+    SetScrollRegion {
+        top: usize,
+        bottom: usize,
+    },
     Tab,
     EraseInLine(EraseRange),
     EraseInScreen(EraseRange),

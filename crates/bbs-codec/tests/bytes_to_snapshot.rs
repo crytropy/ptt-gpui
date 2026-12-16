@@ -181,6 +181,116 @@ fn wrapping_on_the_last_row_scrolls_every_row_up() {
     );
 }
 
+const ROWS_A_TO_F: &[u8] = b"a\r\nb\r\nc\r\nd\r\ne\r\nf";
+
+#[track_caller]
+fn assert_rows_after(sequence: &[u8], cursor: &str, rows: &[&str]) {
+    let mut expected = format!("cursor {cursor}\n");
+    for (row, text) in rows.iter().enumerate() {
+        if !text.is_empty() {
+            expected.push_str(&format!("{row:02} text    |{text}|\n"));
+        }
+    }
+    assert_eq!(snapshot_of_packets(&[ROWS_A_TO_F, sequence]), expected);
+}
+
+#[test]
+fn a_line_feed_on_the_last_row_of_the_scroll_region_scrolls_only_the_region_up() {
+    assert_rows_after(
+        b"\x1b[2;4r\x1b[4;1H\nX",
+        "3,1",
+        &["a", "c", "d", "X", "e", "f"],
+    );
+    assert_rows_after(
+        b"\x1b[2;4r\x1b[4;1H\n\n\n\n",
+        "3,0",
+        &["a", "", "", "", "e", "f"],
+    );
+}
+
+#[test]
+fn a_line_feed_elsewhere_only_moves_the_cursor_while_a_scroll_region_is_set() {
+    assert_rows_after(
+        b"\x1b[2;4r\x1b[2;1H\n",
+        "2,0",
+        &["a", "b", "c", "d", "e", "f"],
+    );
+    assert_rows_after(
+        b"\x1b[2;4r\x1b[24;1H\n",
+        "23,0",
+        &["a", "b", "c", "d", "e", "f"],
+    );
+}
+
+#[test]
+fn wrapping_on_the_last_row_of_the_scroll_region_scrolls_only_the_region_up() {
+    assert_rows_after(
+        b"\x1b[2;4r\x1b[4;80HXY",
+        "3,1",
+        &["a", "c", &format!("d{}X", " ".repeat(78)), "Y", "e", "f"],
+    );
+}
+
+#[test]
+fn a_reverse_line_feed_on_the_first_row_of_the_scroll_region_scrolls_only_the_region_down() {
+    assert_rows_after(
+        b"\x1b[2;4r\x1b[2;3H\x1bM",
+        "1,2",
+        &["a", "", "b", "c", "e", "f"],
+    );
+    assert_rows_after(b"\x1b[H\x1bM", "0,0", &["", "a", "b", "c", "d", "e", "f"]);
+}
+
+#[test]
+fn a_reverse_line_feed_elsewhere_only_moves_the_cursor_up() {
+    assert_rows_after(
+        b"\x1b[2;4r\x1b[4;3H\x1bM",
+        "2,2",
+        &["a", "b", "c", "d", "e", "f"],
+    );
+    assert_rows_after(
+        b"\x1b[2;4r\x1b[1;3H\x1bM",
+        "0,2",
+        &["a", "b", "c", "d", "e", "f"],
+    );
+}
+
+#[test]
+fn setting_the_scroll_region_moves_the_cursor_to_the_top_left() {
+    let untouched = &["a", "b", "c", "d", "e", "f"];
+    assert_rows_after(b"\x1b[2;4r", "0,0", untouched);
+    assert_rows_after(b"\x1b[r", "0,0", untouched);
+}
+
+#[test]
+fn a_scroll_region_without_numbers_is_the_whole_grid_again() {
+    let scrolled = &["b", "c", "d", "e", "f"];
+    assert_rows_after(b"\x1b[2;4r\x1b[r\x1b[24;1H\n", "23,0", scrolled);
+    assert_rows_after(b"\x1b[2;4r\x1b[1;99r\x1b[24;1H\n", "23,0", scrolled);
+}
+
+#[test]
+fn a_scroll_region_of_less_than_two_rows_is_ignored() {
+    let scrolled = &["b", "c", "d", "e", "f"];
+    assert_rows_after(b"\x1b[3;3r", "5,1", &["a", "b", "c", "d", "e", "f"]);
+    assert_rows_after(b"\x1b[4;2r\x1b[24;1H\n", "23,0", scrolled);
+    assert_rows_after(b"\x1b[99;99r\x1b[24;1H\n", "23,0", scrolled);
+}
+
+#[test]
+fn moving_up_or_down_inside_the_scroll_region_stops_at_its_edges() {
+    let untouched = &["a", "b", "c", "d", "e", "f"];
+    assert_rows_after(b"\x1b[2;4r\x1b[3;1H\x1b[9A", "1,0", untouched);
+    assert_rows_after(b"\x1b[2;4r\x1b[3;1H\x1b[9B", "3,0", untouched);
+    assert_rows_after(b"\x1b[2;4r\x1b[1;1H\x1b[9A", "0,0", untouched);
+    assert_rows_after(b"\x1b[2;4r\x1b[6;1H\x1b[99B", "23,0", untouched);
+}
+
+#[test]
+fn an_escape_sequence_with_an_intermediate_byte_is_not_a_reverse_line_feed() {
+    assert_rows_after(b"\x1b[H\x1b(M", "0,0", &["a", "b", "c", "d", "e", "f"]);
+}
+
 #[test]
 fn unsupported_sequences_leave_no_trace() {
     assert_snapshot(
@@ -368,6 +478,7 @@ fn splitting_the_bytes_into_packets_anywhere_changes_nothing() {
         \x1b[3;10H\x1b[32m\x83\xf6\xc7\x55\x1b[K\x1b[2A\x1b[4D\x9d\xde\ttab\x08X\
         \x1b[31m\xa4\x1b[1;32;44m\xa4\xa4\x1b[m\x1b[33m\xe5\x1b[m\
         \x1b[?25l\x1b(B\x1b[6n\xa4\x1b[m\xff\xa4 \x1b[12\x18z\
+        \x1b[5;9r\x1b[9;1H\n\xa4\xa4\x1b[5;1H\x1bM\xa4\xe5\x1b[r\
         \x1b[24;79H\xa4\xa4\xa4\xe5\n\x1b[1K\x1b[91;107mend";
     let whole = snapshot_of_packets(&[page]);
 

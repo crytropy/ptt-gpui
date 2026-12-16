@@ -1,4 +1,4 @@
-use bbs_screen::{EraseRange, Position, ScreenEvent, Style};
+use bbs_screen::{EraseRange, Position, ROWS, ScreenEvent, Style};
 
 use crate::{big5_uao, style};
 
@@ -7,14 +7,22 @@ const CANCEL: u8 = 0x18;
 const SUBSTITUTE: u8 = 0x1A;
 const LONGEST_PARAMETERS: usize = 256;
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq, Eq)]
 enum State {
     #[default]
     Text,
-    Escape,
+    Escape {
+        has_intermediate: bool,
+    },
     Control {
         parameters: Vec<u8>,
     },
+}
+
+impl State {
+    const ESCAPE: State = State::Escape {
+        has_intermediate: false,
+    };
 }
 
 #[derive(Debug)]
@@ -52,7 +60,7 @@ impl Decoder {
 
     fn decode_text(&mut self, byte: u8, events: &mut Vec<ScreenEvent>) {
         if byte == ESCAPE {
-            self.state = State::Escape;
+            self.state = State::ESCAPE;
             return;
         }
         if let Some(lead) = &self.held_lead
@@ -84,7 +92,7 @@ impl Decoder {
         match (sequence, byte) {
             (_, ESCAPE) => {
                 self.give_up_held_lead(events);
-                self.state = State::Escape;
+                self.state = State::ESCAPE;
             }
             (_, CANCEL | SUBSTITUTE) => self.give_up_held_lead(events),
             (_, 0x80..) => {
@@ -96,12 +104,20 @@ impl Decoder {
                 events.extend(control_character(byte));
                 self.state = sequence;
             }
-            (State::Escape, b'[') => {
+            (State::ESCAPE, b'[') => {
                 self.state = State::Control {
                     parameters: Vec::new(),
                 };
             }
-            (State::Escape, 0x20..=0x2F) => self.state = State::Escape,
+            (State::Escape { .. }, 0x20..=0x2F) => {
+                self.state = State::Escape {
+                    has_intermediate: true,
+                };
+            }
+            (State::ESCAPE, b'M') => {
+                self.give_up_held_lead(events);
+                events.push(ScreenEvent::ReverseLineFeed);
+            }
             (State::Control { mut parameters }, 0x20..=0x3F) => {
                 if parameters.len() < LONGEST_PARAMETERS {
                     parameters.push(byte);
@@ -167,6 +183,13 @@ fn control_sequence(final_byte: u8, numbers: &[usize]) -> Option<ScreenEvent> {
             row: count(0) - 1,
             column: count(1) - 1,
         })),
+        b'r' => Some(ScreenEvent::SetScrollRegion {
+            top: count(0) - 1,
+            bottom: match numbers.get(1) {
+                None | Some(0) => ROWS - 1,
+                Some(bottom) => bottom - 1,
+            },
+        }),
         b'J' => erase_range(numbers).map(ScreenEvent::EraseInScreen),
         b'K' => erase_range(numbers).map(ScreenEvent::EraseInLine),
         _ => None,
