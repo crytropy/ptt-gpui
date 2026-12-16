@@ -90,8 +90,12 @@ async fn run(
     request.headers_mut().insert("Origin", origin);
 
     let connecting = tokio_tungstenite::connect_async(request);
-    let (socket, _) = tokio::time::timeout(options.connect_timeout, connecting)
-        .await
+    let mut sent_early = Vec::new();
+    let connected = tokio::select! {
+        connected = tokio::time::timeout(options.connect_timeout, connecting) => connected,
+        () = collect_until_hang_up(&mut outgoing_rx, &mut sent_early) => return Ok(()),
+    };
+    let (socket, _) = connected
         .map_err(|_| NetError::ConnectTimedOut)?
         .map_err(NetError::WebSocket)?;
     let _ = established_tx.send(());
@@ -104,6 +108,11 @@ async fn run(
     };
     let (mut sink, mut source) = socket.split();
     let mut filter = TelnetFilter::new();
+    if !sent_early.is_empty() {
+        sink.send(Message::Binary(escape_upstream(&sent_early).into()))
+            .await
+            .map_err(NetError::WebSocket)?;
+    }
 
     loop {
         tokio::select! {
@@ -145,6 +154,15 @@ async fn run(
                 }
             }
         }
+    }
+}
+
+async fn collect_until_hang_up(
+    outgoing_rx: &mut UnboundedReceiver<Vec<u8>>,
+    sent_early: &mut Vec<u8>,
+) {
+    while let Some(bytes) = outgoing_rx.recv().await {
+        sent_early.extend(bytes);
     }
 }
 

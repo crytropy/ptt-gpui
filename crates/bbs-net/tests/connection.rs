@@ -1,8 +1,10 @@
+use std::io::Read;
 use std::time::{Duration, Instant};
 
 use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{FakeServer, endpoint_at, receive_until};
-use bbs_net::{ConnectOptions, Endpoint, NetError, connect};
+use bbs_net::{ConnectOptions, Connection, Endpoint, NetError, connect};
+use tokio::sync::mpsc::unbounded_channel;
 
 const IAC: u8 = 255;
 const DO: u8 = 253;
@@ -202,6 +204,43 @@ fn connecting_gives_up_on_a_site_that_never_answers() {
         connection.worker.join().unwrap(),
         Err(NetError::ConnectTimedOut)
     ));
+}
+
+#[test]
+fn hanging_up_during_the_handshake_closes_the_socket_at_once() {
+    let hang_ups: [fn(Connection) -> Option<Connection>; 2] = [
+        |connection| {
+            drop(connection);
+            None
+        },
+        |mut connection| {
+            connection.outgoing.send(b"typed early".to_vec()).unwrap();
+            connection.outgoing = unbounded_channel().0;
+            Some(connection)
+        },
+    ];
+    for hang_up in hang_ups {
+        let silent_site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = endpoint_at(silent_site.local_addr().unwrap());
+        let connection = connect(ConnectOptions::new(endpoint));
+        let (mut visitor, _) = silent_site.accept().unwrap();
+        let _still_listening = hang_up(connection);
+        visitor.set_read_timeout(Some(TIMEOUT)).unwrap();
+        visitor
+            .read_to_end(&mut Vec::new())
+            .expect("the visitor leaves");
+    }
+}
+
+#[test]
+fn bytes_sent_during_the_handshake_arrive_in_order() {
+    let server = FakeServer::start(script(&[]));
+    let connection = connect(ConnectOptions::new(server.endpoint()));
+    for bytes in [b"one ", b"two ", b"end."] {
+        connection.outgoing.send(bytes.to_vec()).unwrap();
+    }
+    let upstream = server.wait_for_upstream(|bytes| bytes.ends_with(b"."), TIMEOUT);
+    assert_eq!(upstream, b"one two end.");
 }
 
 #[test]
