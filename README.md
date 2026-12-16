@@ -1,6 +1,8 @@
 # ptt-gpui
 
-打開 `bbs-app.exe` 就會連上 PTT。斷線時狀態列會顯示，要自己按「重新連線」。網路悄悄斷掉時狀態列可能還寫「已連線」，這時也可以按。加上 `--fake-page` 只顯示內建的假**頁面**，不連線。
+打開 `bbs-app.exe` 就會連上 PTT。斷線時狀態列會顯示，要自己按「重新連線」。網路悄悄斷掉時狀態列可能還寫「已連線」，這時也可以按。加上 `--fake-page` 只顯示內建的假**頁面**，不連線。加上 `--steady-cursor` 游標就不閃，兩個可以一起用；設定頁（#19）做好後改在那裡關。
+
+字級跟著視窗大小自動縮放，**格子畫面**一直是 80×24。
 
 ## 鍵盤
 
@@ -18,7 +20,7 @@
 | Shift+F10 | gpui-kit 的右鍵選單 |
 | 其他 Alt 組合（包括 Ctrl+Alt，但打得出字的 AltGr 會送）、其他 F1～F12（單獨按，或加 Shift、Ctrl）、Insert、Delete、Shift+Delete | 還沒有人用 |
 | Ctrl+Shift 加任何鍵、Ctrl+Insert、Shift+Insert | 還沒有人用（除錯版的 Ctrl+Shift+I 是 gpui-kit 的檢查器）；複製（#16）和貼上（#17）從這裡挑，不要拿 Ctrl+C、Ctrl+V |
-| Ctrl+數字、Ctrl+符號 | 還沒有人用；縮放（#14）要快捷鍵時從這裡挑 |
+| Ctrl+數字、Ctrl+符號 | 還沒有人用（縮放跟著視窗大小走，不需要快捷鍵） |
 | Ctrl+空白鍵、Enter、Backspace、Tab、Delete、方向鍵、Home、End、PgUp、PgDn | 還沒有人用（有些輸入法用 Ctrl+空白鍵開關，#13 要留意） |
 | Shift+方向鍵、Home、End、PgUp、PgDn | 還沒有人用 |
 

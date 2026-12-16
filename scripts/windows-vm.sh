@@ -6,7 +6,7 @@ vm=${WINDOWS_VM:-Windows 11}
 commit=$(git rev-parse HEAD)
 command=${1:-'cargo test --locked --workspace
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-cargo test --locked -p bbs-app --features screenshot --test log_file --test screenshot --test session'}
+cargo test --locked -p bbs-app --features screenshot --test blinking --test log_file --test screenshot --test session'}
 
 if [[ -n $(git status --porcelain) ]]; then
   echo 'Commit and push first: the Windows machine tests the pushed commit.' >&2

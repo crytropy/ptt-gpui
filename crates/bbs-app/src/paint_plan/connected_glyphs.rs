@@ -74,6 +74,7 @@ fn lane_edges(length: i32, stroke: i32) -> [i32; 6] {
         first + 3 * stroke,
         length,
     ]
+    .map(|edge| edge.min(length))
 }
 
 fn line_shapes(pattern: LinePattern, cell: PixelRect, stroke: i32) -> Vec<Shape> {

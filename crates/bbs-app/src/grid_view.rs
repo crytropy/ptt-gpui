@@ -1,20 +1,22 @@
-use std::ops::Range;
+use std::{ops::Range, time::Duration};
 
-use bbs_screen::{DEFAULT_BACKGROUND, ScreenModel};
+use bbs_screen::{DEFAULT_BACKGROUND, Position, ScreenModel};
 use gpui::{
     App, Bounds, Context, Entity, EntityInputHandler, FocusHandle, Focusable, InteractiveElement,
     IntoElement, KeyDownEvent, KeystrokeEvent, ParentElement, Pixels, Point, Render, Styled,
-    Subscription, UTF16Selection, Window, div, rgb,
+    Subscription, Task, UTF16Selection, Window, div, rgb,
 };
 
 use crate::{
     grid_element::GridElement,
     keys::{self, CharacterKey},
+    paint_plan::{Visible, has_blinking_text},
     palette::pcman_rgb,
 };
 
 pub const INITIAL_WIDTH: f32 = 960.0;
 pub const INITIAL_HEIGHT: f32 = 720.0;
+pub const BLINK_INTERVAL: Duration = Duration::from_millis(500);
 
 type TypedListener = Box<dyn Fn(Vec<u8>, &mut App)>;
 
@@ -23,13 +25,27 @@ pub struct GridView {
     focus: FocusHandle,
     on_typed: Option<TypedListener>,
     text_input_is_busy: bool,
+    cursor_blinks: bool,
+    last_cursor: Position,
+    blink: Blink,
     _sees_keys_before_shortcuts: Subscription,
+    _follows_the_page: Subscription,
+}
+
+enum Blink {
+    Idle,
+    Running { is_shown: bool, _timer: Task<()> },
+    Still(Visible),
 }
 
 impl GridView {
     pub fn new(model: Entity<ScreenModel>, cx: &mut Context<Self>) -> Self {
         let this = cx.weak_entity();
-        Self {
+        let mut view = Self {
+            last_cursor: model.read(cx).cursor(),
+            cursor_blinks: true,
+            blink: Blink::Idle,
+            _follows_the_page: cx.observe(&model, |this, _, cx| this.follow_page(cx)),
             model,
             focus: cx.focus_handle(),
             on_typed: None,
@@ -37,6 +53,68 @@ impl GridView {
             _sees_keys_before_shortcuts: cx.intercept_keystrokes(move |event, window, cx| {
                 let _ = this.update(cx, |this, cx| this.take_key(event, window, cx));
             }),
+        };
+        view.update_blinking(cx);
+        view
+    }
+
+    pub fn still(mut self, visible: Visible) -> Self {
+        self.blink = Blink::Still(visible);
+        self
+    }
+
+    pub fn set_cursor_blinks(&mut self, blinks: bool, cx: &mut Context<Self>) {
+        self.cursor_blinks = blinks;
+        self.update_blinking(cx);
+        cx.notify();
+    }
+
+    pub fn visible(&self) -> Visible {
+        match self.blink {
+            Blink::Idle => Visible::EVERYTHING,
+            Blink::Running { is_shown, .. } => Visible {
+                cursor: is_shown || !self.cursor_blinks,
+                blinking_text: is_shown,
+            },
+            Blink::Still(visible) => visible,
+        }
+    }
+
+    fn follow_page(&mut self, cx: &mut Context<Self>) {
+        let cursor = self.model.read(cx).cursor();
+        let has_moved = std::mem::replace(&mut self.last_cursor, cursor) != cursor;
+        if has_moved && self.cursor_blinks && matches!(self.blink, Blink::Running { .. }) {
+            self.blink = Blink::Idle;
+        }
+        self.update_blinking(cx);
+        cx.notify();
+    }
+
+    fn update_blinking(&mut self, cx: &mut Context<Self>) {
+        let something_blinks = self.cursor_blinks || has_blinking_text(self.model.read(cx));
+        match self.blink {
+            Blink::Idle if something_blinks => {
+                self.blink = Blink::Running {
+                    is_shown: true,
+                    _timer: cx.spawn(async move |this, cx| {
+                        loop {
+                            cx.background_executor().timer(BLINK_INTERVAL).await;
+                            if this.update(cx, Self::blink).is_err() {
+                                break;
+                            }
+                        }
+                    }),
+                };
+            }
+            Blink::Running { .. } if !something_blinks => self.blink = Blink::Idle,
+            _ => {}
+        }
+    }
+
+    fn blink(&mut self, cx: &mut Context<Self>) {
+        if let Blink::Running { is_shown, .. } = &mut self.blink {
+            *is_shown = !*is_shown;
+            cx.notify();
         }
     }
 
@@ -88,11 +166,12 @@ impl Render for GridView {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::take_character))
             .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
             .bg(rgb(pcman_rgb(DEFAULT_BACKGROUND)))
-            .child(GridElement::new(self.model.clone(), cx.entity()))
+            .child(GridElement::new(
+                self.model.clone(),
+                cx.entity(),
+                self.visible(),
+            ))
     }
 }
 

@@ -1,7 +1,6 @@
 use std::{cell::RefCell, rc::Rc};
 
 use anyhow::{Context, Result, anyhow, ensure};
-use bbs_screen::ScreenModel;
 use gpui::{
     AppContext, AsyncApp, Bounds, QuitMode, TitlebarOptions, Window, WindowBounds, WindowOptions,
     point, px, size,
@@ -16,19 +15,20 @@ use windows::Win32::{
     },
 };
 
+use super::Shot;
 use crate::{
     bundled_font,
     grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
 };
 
-pub fn capture(model: ScreenModel, scale_factor: f32) -> Result<RgbaImage> {
+pub fn capture(shot: Shot) -> Result<RgbaImage> {
     let outcome = Rc::new(RefCell::new(None));
     let finished = outcome.clone();
     gpui_platform::application()
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             cx.spawn(async move |cx| {
-                let image = capture_hidden_window(model, scale_factor, cx).await;
+                let image = capture_hidden_window(shot, cx).await;
                 finished.replace(Some(image));
                 cx.update(|cx| cx.quit());
             })
@@ -37,11 +37,13 @@ pub fn capture(model: ScreenModel, scale_factor: f32) -> Result<RgbaImage> {
     outcome.take().context("GPUI quit before the capture")?
 }
 
-async fn capture_hidden_window(
-    model: ScreenModel,
-    scale_factor: f32,
-    cx: &mut AsyncApp,
-) -> Result<RgbaImage> {
+async fn capture_hidden_window(shot: Shot, cx: &mut AsyncApp) -> Result<RgbaImage> {
+    let Shot {
+        model,
+        visible,
+        scale_factor,
+        size: (width, height),
+    } = shot;
     cx.update(|cx| bundled_font::install(cx))?;
     let options = WindowOptions {
         show: false,
@@ -55,17 +57,14 @@ async fn capture_hidden_window(
     };
     let window = cx
         .update(|cx| {
-            cx.open_window(options, |_, cx| {
+            cx.open_window(options, move |_, cx| {
                 let model = cx.new(|_| model);
-                cx.new(|cx| GridView::new(model, cx))
+                cx.new(|cx| GridView::new(model, cx).still(visible))
             })
         })
         .await?;
     let handle = window.update(cx, |_, window, _| win32_handle(window))??;
-    let wanted = (
-        (INITIAL_WIDTH * scale_factor).round() as i32,
-        (INITIAL_HEIGHT * scale_factor).round() as i32,
-    );
+    let wanted = (width as i32, height as i32);
     set_scale_factor(handle, scale_factor)?;
     set_client_size(handle, wanted)?;
     let image = cx.update_window(window.into(), |_, window, cx| {

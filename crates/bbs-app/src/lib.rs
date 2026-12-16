@@ -1,6 +1,7 @@
 pub mod bundled_font;
 pub mod fake_page;
 pub mod grid_element;
+pub mod grid_placement;
 pub mod grid_view;
 pub mod keys;
 pub mod launch;

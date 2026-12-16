@@ -4,15 +4,15 @@ use bbs_app::{
     bundled_font,
     fake_page::fake_page,
     grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
-    launch::{self, LaunchMode},
+    launch::{self, Launch, LaunchMode},
     live_window::LiveWindow,
     log_file,
     session::Session,
 };
 use bbs_net::{ConnectOptions, Endpoint};
 use gpui::{
-    App, AppContext, Bounds, Entity, Render, TitlebarOptions, Window, WindowBounds, WindowOptions,
-    px, size,
+    App, AppContext, Bounds, Context, Entity, Render, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, px, size,
 };
 use gpui_kit::component::{Theme, ThemeMode};
 
@@ -56,19 +56,19 @@ fn open_window<V: Render>(
 }
 
 fn main() -> ExitCode {
-    let mode = match launch::parse(std::env::args_os().skip(1)) {
-        Ok(mode) => mode,
+    let launch = match launch::parse(std::env::args_os().skip(1)) {
+        Ok(launch) => launch,
         Err(usage) => {
             eprintln!("{usage}");
             return ExitCode::FAILURE;
         }
     };
     log_file::start();
-    run(mode);
+    run(launch);
     ExitCode::SUCCESS
 }
 
-fn run(mode: LaunchMode) {
+fn run(launch: Launch) {
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
@@ -76,15 +76,22 @@ fn run(mode: LaunchMode) {
             Theme::change(ThemeMode::Dark, None, cx);
             bundled_font::install(cx).expect("the bundled font loads");
             quit_when_last_window_closes(cx);
-            match mode {
-                LaunchMode::FakePage => open_window(cx, |_, cx| {
+            let set_up = move |grid: &mut GridView, cx: &mut Context<GridView>| {
+                grid.set_cursor_blinks(launch.cursor_blinks, cx);
+            };
+            match launch.mode {
+                LaunchMode::FakePage => open_window(cx, move |_, cx| {
                     let model = cx.new(|_| fake_page());
-                    cx.new(|cx| GridView::new(model, cx))
+                    let grid = cx.new(|cx| GridView::new(model, cx));
+                    grid.update(cx, set_up);
+                    grid
                 }),
-                LaunchMode::Connected => open_window(cx, |window, cx| {
+                LaunchMode::Connected => open_window(cx, move |window, cx| {
                     let options = ConnectOptions::new(Endpoint::ptt());
                     let session = cx.new(|cx| Session::start(options, cx));
-                    cx.new(|cx| LiveWindow::new(session, window, cx))
+                    let live = cx.new(|cx| LiveWindow::new(session, window, cx));
+                    live.read(cx).grid().clone().update(cx, set_up);
+                    live
                 }),
             }
         });

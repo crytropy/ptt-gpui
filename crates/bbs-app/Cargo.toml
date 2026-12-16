@@ -44,6 +44,10 @@ path = "src/bin/ptt-screenshot.rs"
 required-features = ["screenshot"]
 
 [[test]]
+name = "blinking"
+required-features = ["screenshot"]
+
+[[test]]
 name = "screenshot"
 required-features = ["screenshot"]
 

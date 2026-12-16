@@ -34,6 +34,10 @@ impl LiveWindow {
         Self { session, grid }
     }
 
+    pub fn grid(&self) -> &Entity<GridView> {
+        &self.grid
+    }
+
     fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let status = self.session.read(cx).status();
         StatusBar::new()
