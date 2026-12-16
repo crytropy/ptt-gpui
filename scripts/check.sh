@@ -118,6 +118,6 @@ fi
 
 step 'Test'
 cargo test --locked --workspace
-cargo test --locked -p bbs-app --features screenshot --test log_file --test screenshot --test session
+cargo test-screenshots
 
 step 'All checks passed'

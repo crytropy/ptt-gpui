@@ -5,16 +5,16 @@ use gpui::{
 use gpui_kit::component::{
     Sizable,
     button::{Button, ButtonVariants},
-    status_bar::StatusBar,
 };
 
 use crate::{
-    bundled_font,
     grid_view::GridView,
     session::{ConnectionStatus, Session},
+    status_bar::status_bar,
 };
 
 pub const RECONNECT_BUTTON: &str = "reconnect";
+pub const NOT_SENT_NOTICE: &str = "not-sent";
 
 pub struct LiveWindow {
     session: Entity<Session>,
@@ -30,17 +30,31 @@ impl LiveWindow {
             GridView::new(model, cx)
                 .on_typed(move |bytes, cx| session.update(cx, |session, _| session.send(bytes)))
         });
+        cx.observe(&grid, |_, _, cx| cx.notify()).detach();
         window.focus(&grid.focus_handle(cx), cx);
         Self { session, grid }
     }
 
+    pub fn grid(&self) -> &Entity<GridView> {
+        &self.grid
+    }
+
+    pub fn reconnect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.grid.update(cx, |grid, cx| grid.start_over(window, cx));
+        self.session.update(cx, |session, cx| session.reconnect(cx));
+    }
+
     fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let status = self.session.read(cx).status();
-        StatusBar::new()
-            .h_8()
-            .flex_shrink_0()
-            .font_family(bundled_font::FAMILY)
-            .left(status_text(status))
+        let notice = self.grid.read(cx).not_sent_notice();
+        status_bar(status_text(status))
+            .when_some(notice, |bar, notice| {
+                bar.left(
+                    div()
+                        .debug_selector(|| NOT_SENT_NOTICE.to_owned())
+                        .child(notice),
+                )
+            })
             .when(status.can_reconnect(), |bar| {
                 bar.right(
                     Button::new(RECONNECT_BUTTON)
@@ -48,9 +62,7 @@ impl LiveWindow {
                         .small()
                         .label("重新連線")
                         .debug_selector(|| RECONNECT_BUTTON.to_owned())
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.session.update(cx, |session, cx| session.reconnect(cx));
-                        })),
+                        .on_click(cx.listener(|this, _, window, cx| this.reconnect(window, cx))),
                 )
             })
     }

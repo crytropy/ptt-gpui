@@ -4,10 +4,11 @@ use bbs_app::{
     bundled_font,
     fake_page::fake_page,
     grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
-    launch::{self, LaunchMode},
+    launch::{self, Launch, LaunchMode},
     live_window::LiveWindow,
     log_file,
     session::Session,
+    typing_trial::TypingTrial,
 };
 use bbs_net::{ConnectOptions, Endpoint};
 use gpui::{
@@ -56,19 +57,19 @@ fn open_window<V: Render>(
 }
 
 fn main() -> ExitCode {
-    let mode = match launch::parse(std::env::args_os().skip(1)) {
-        Ok(mode) => mode,
+    let launch = match launch::parse(std::env::args_os().skip(1)) {
+        Ok(launch) => launch,
         Err(usage) => {
             eprintln!("{usage}");
             return ExitCode::FAILURE;
         }
     };
     log_file::start();
-    run(mode);
+    run(launch);
     ExitCode::SUCCESS
 }
 
-fn run(mode: LaunchMode) {
+fn run(launch: Launch) {
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
@@ -76,15 +77,31 @@ fn run(mode: LaunchMode) {
             Theme::change(ThemeMode::Dark, None, cx);
             bundled_font::install(cx).expect("the bundled font loads");
             quit_when_last_window_closes(cx);
-            match mode {
-                LaunchMode::FakePage => open_window(cx, |_, cx| {
+            let follow_the_cursor_setting = move |grid: &Entity<GridView>, cx: &mut App| {
+                grid.update(cx, |grid, cx| {
+                    grid.set_cursor_blinks(launch.cursor_blinks, cx);
+                });
+            };
+            match launch.mode {
+                LaunchMode::FakePage => open_window(cx, move |_, cx| {
                     let model = cx.new(|_| fake_page());
-                    cx.new(|cx| GridView::new(model, cx))
+                    let grid = cx.new(|cx| GridView::new(model, cx));
+                    follow_the_cursor_setting(&grid, cx);
+                    grid
                 }),
-                LaunchMode::Connected => open_window(cx, |window, cx| {
+                LaunchMode::TypingTrial => open_window(cx, move |window, cx| {
+                    let trial = cx.new(|cx| TypingTrial::new(window, cx));
+                    let grid = trial.read(cx).grid().clone();
+                    follow_the_cursor_setting(&grid, cx);
+                    trial
+                }),
+                LaunchMode::Connected => open_window(cx, move |window, cx| {
                     let options = ConnectOptions::new(Endpoint::ptt());
                     let session = cx.new(|cx| Session::start(options, cx));
-                    cx.new(|cx| LiveWindow::new(session, window, cx))
+                    let live = cx.new(|cx| LiveWindow::new(session, window, cx));
+                    let grid = live.read(cx).grid().clone();
+                    follow_the_cursor_setting(&grid, cx);
+                    live
                 }),
             }
         });

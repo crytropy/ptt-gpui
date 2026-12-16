@@ -1,5 +1,7 @@
+mod input_method;
 mod keyboard;
 mod scrolling;
+mod typing_trial;
 
 use std::cell::Cell;
 use std::io::Read;
@@ -26,6 +28,7 @@ const DO: u8 = 253;
 const NAWS: u8 = 31;
 
 struct CountsRenders {
+    live: Entity<LiveWindow>,
     content: AnyView,
     renders: Rc<Cell<usize>>,
 }
@@ -38,6 +41,7 @@ impl Render for CountsRenders {
 }
 
 struct Client<'a> {
+    live: Entity<LiveWindow>,
     session: Entity<Session>,
     renders: Rc<Cell<usize>>,
     cx: &'a mut VisualTestContext,
@@ -49,17 +53,19 @@ impl<'a> Client<'a> {
         cx.update(gpui_kit::init);
         let session = cx.new(|cx| Session::start(options, cx));
         let renders = Rc::new(Cell::new(0));
-        let (_, cx) = cx.add_window_view({
+        let (window, cx) = cx.add_window_view({
             let (session, renders) = (session.clone(), renders.clone());
             move |window, cx| {
                 let live = cx.new(|cx| LiveWindow::new(session, window, cx));
                 CountsRenders {
+                    live: live.clone(),
                     content: cx.new(|cx| Root::new(live, window, cx)).into(),
                     renders,
                 }
             }
         });
         Self {
+            live: window.read_with(cx, |window, _| window.live.clone()),
             session,
             renders,
             cx,

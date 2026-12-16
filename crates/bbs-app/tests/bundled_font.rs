@@ -45,25 +45,44 @@ fn the_line_height_constants_are_the_ones_in_the_font() {
     assert_eq!(bundled_font::DESCENT_PER_EM, 0.285);
 }
 
+const CUT_BY_LESS_THAN_A_FORTIETH_OF_THE_FONT_SIZE: &str =
+    "ÀÁÂÃÅÈÉÊÌÍÎÑÒÓÔÕÙÚÛÝǘǚǜỲ\u{212b}\u{e0b9}\u{e0bb}\u{e0bd}\u{e0bf}";
+
 #[test]
-fn fake_page_text_fits_between_the_top_and_bottom_of_its_line() {
+fn every_character_a_site_can_send_fits_its_cells_except_a_few_accented_capitals() {
     let face = face();
-    let (narrow, wide) = characters_on_the_fake_page();
-    let drawn_by_the_font = narrow
-        .into_iter()
-        .chain(wide)
-        .filter(|character| !('\u{2500}'..='\u{259f}').contains(character));
+    let drawn_by_the_font = (' '..='\u{ffff}')
+        .filter(|character| bbs_codec::encode(&character.to_string()).is_ok())
+        .filter(|character| !('\u{2500}'..='\u{259f}').contains(character))
+        .filter(|character| !"◢◣◤◥".contains(*character));
+    let mut checked = 0;
+    let mut cut = String::new();
     for character in drawn_by_the_font {
-        let glyph = face.glyph_index(character).unwrap();
-        if let Some(ink) = face.glyph_bounding_box(glyph) {
-            assert!(
-                ink.y_max <= 965 && ink.y_min >= -285,
-                "{character:?} spans {}..{}",
-                ink.y_min,
-                ink.y_max
-            );
+        let Some(glyph) = face.glyph_index(character) else {
+            continue;
+        };
+        let Some(ink) = face.glyph_bounding_box(glyph) else {
+            continue;
+        };
+        checked += 1;
+        let cells = if character.is_ascii() { 500 } else { 1000 };
+        let centering = (cells - face.glyph_hor_advance(glyph).unwrap() as i16) / 2;
+        let outside = [
+            -(ink.x_min + centering),
+            ink.x_max + centering - cells,
+            ink.y_max - 965,
+            -285 - ink.y_min,
+        ]
+        .into_iter()
+        .max()
+        .unwrap();
+        if outside > 0 {
+            cut.push(character);
         }
+        assert!(outside < 25, "{character:?} is cut by {outside}");
     }
+    assert!(checked > 19_000, "only {checked} characters");
+    assert_eq!(cut, CUT_BY_LESS_THAN_A_FORTIETH_OF_THE_FONT_SIZE);
 }
 
 #[test]

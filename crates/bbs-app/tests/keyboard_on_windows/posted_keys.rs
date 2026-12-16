@@ -91,9 +91,9 @@ pub async fn keys_reach_the_site(cx: &mut AsyncApp) {
     }
     assert_sent(&window, &site, &keys, cx).await;
 
-    unsafe { SendMessageW(window.0, WM_PAINT, None, None) };
-    let input_method = unsafe { ImmGetContext(window.0) };
-    assert!(input_method.is_invalid(), "the input method is still on");
+    unsafe { SendMessageW(window.win32, WM_PAINT, None, None) };
+    let input_method = unsafe { ImmGetContext(window.win32) };
+    assert!(!input_method.is_invalid(), "the input method is off");
 
     println!("{} keys sent the right bytes", keys.len());
 }

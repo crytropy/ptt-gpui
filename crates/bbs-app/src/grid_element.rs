@@ -1,16 +1,17 @@
 use std::collections::HashMap;
 
-use bbs_screen::{Color, DEFAULT_BACKGROUND, ScreenModel};
+use bbs_screen::{Color, DEFAULT_BACKGROUND};
 use gpui::{
     App, Bounds, ContentMask, Element, ElementId, ElementInputHandler, Entity, Focusable, Font,
     FontFeatures, FontId, GlobalElementId, Hsla, InspectorElementId, LayoutId, PathBuilder, Pixels,
-    Point, ShapedGlyph, Style, TextRun as GpuiTextRun, Window, fill, font, point, px, rgb, size,
+    ShapedGlyph, Style, TextRun as GpuiTextRun, Window, fill, font, point, px, relative, rgb, size,
 };
 
 use crate::bundled_font;
+use crate::grid_placement::GridPlacement;
 use crate::grid_view::GridView;
 use crate::paint_plan::{
-    CellMetrics, PaintPlan, PaintedShape, PixelRect, PlacedCharacter, RoundedCorner, Shape, TextRun,
+    PaintPlan, PaintedShape, PixelRect, PlacedCharacter, RoundedCorner, Shape, TextRun, Visible,
 };
 use crate::palette::pcman_rgb;
 
@@ -18,19 +19,22 @@ const CIRCLE_BEZIER_RATIO: f32 = 0.552_284_8;
 const MASK_INSET_THAT_SURVIVES_OUTWARD_ROUNDING: f32 = 0.25;
 
 pub struct GridElement {
-    model: Entity<ScreenModel>,
     typed_into: Entity<GridView>,
+    visible: Visible,
 }
 
 impl GridElement {
-    pub fn new(model: Entity<ScreenModel>, typed_into: Entity<GridView>) -> Self {
-        Self { model, typed_into }
+    pub fn new(typed_into: Entity<GridView>, visible: Visible) -> Self {
+        Self {
+            typed_into,
+            visible,
+        }
     }
 }
 
 impl Element for GridElement {
-    type RequestLayoutState = CellMetrics;
-    type PrepaintState = PaintPlan;
+    type RequestLayoutState = ();
+    type PrepaintState = (GridPlacement, PaintPlan);
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -46,30 +50,27 @@ impl Element for GridElement {
         _inspector_id: Option<&InspectorElementId>,
         window: &mut Window,
         cx: &mut App,
-    ) -> (LayoutId, CellMetrics) {
-        let metrics = CellMetrics::for_scale_factor(window.scale_factor());
-        let to_logical = |device: i32| px(device as f32 / window.scale_factor());
+    ) -> (LayoutId, ()) {
         let style = Style {
-            size: size(
-                to_logical(metrics.grid_width()).into(),
-                to_logical(metrics.grid_height()).into(),
-            ),
-            flex_shrink: 0.0,
+            size: size(relative(1.0).into(), relative(1.0).into()),
             ..Style::default()
         };
-        (window.request_layout(style, [], cx), metrics)
+        (window.request_layout(style, [], cx), ())
     }
 
     fn prepaint(
         &mut self,
         _id: Option<&GlobalElementId>,
         _inspector_id: Option<&InspectorElementId>,
-        _bounds: Bounds<Pixels>,
-        metrics: &mut CellMetrics,
-        _window: &mut Window,
+        bounds: Bounds<Pixels>,
+        _request_layout: &mut (),
+        window: &mut Window,
         cx: &mut App,
-    ) -> PaintPlan {
-        PaintPlan::new(self.model.read(cx), *metrics)
+    ) -> (GridPlacement, PaintPlan) {
+        let placement = GridPlacement::within(bounds, window.scale_factor());
+        let page = self.typed_into.read(cx).shown_page(cx);
+        let plan = PaintPlan::new(&page, placement.metrics, self.visible);
+        (placement, plan)
     }
 
     fn paint(
@@ -77,24 +78,23 @@ impl Element for GridElement {
         _id: Option<&GlobalElementId>,
         _inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
-        metrics: &mut CellMetrics,
-        plan: &mut PaintPlan,
+        _request_layout: &mut (),
+        (placement, plan): &mut (GridPlacement, PaintPlan),
         window: &mut Window,
         cx: &mut App,
     ) {
         window.handle_input(
             &self.typed_into.focus_handle(cx),
-            ElementInputHandler::new(bounds, self.typed_into.clone()),
+            ElementInputHandler::new(placement.grid_bounds(), self.typed_into.clone()),
             cx,
         );
         let painter = GridPainter {
-            origin: window.pixel_snap_point(bounds.origin),
-            scale_factor: window.scale_factor(),
-            font_size: px(metrics.font_size() as f32 / window.scale_factor()),
+            placement: *placement,
+            font_size: placement.length(placement.metrics.font_size()),
         };
         window.paint_quad(fill(bounds, hsla(DEFAULT_BACKGROUND)));
         for (rect, color) in &plan.backgrounds {
-            window.paint_quad(fill(painter.bounds(*rect), hsla(*color)));
+            window.paint_quad(fill(placement.bounds(*rect), hsla(*color)));
         }
         for shape in &plan.shapes {
             painter.paint_shape(shape, window);
@@ -102,44 +102,31 @@ impl Element for GridElement {
         for run in &plan.text_runs {
             painter.paint_text_run(run, window);
         }
+        for (line, color) in &plan.cursor {
+            window.paint_quad(fill(placement.bounds(*line), hsla(*color)));
+        }
     }
 }
 
 struct GridPainter {
-    origin: Point<Pixels>,
-    scale_factor: f32,
+    placement: GridPlacement,
     font_size: Pixels,
 }
 
 impl GridPainter {
-    fn length(&self, device: i32) -> Pixels {
-        px(device as f32 / self.scale_factor)
-    }
-
-    fn point(&self, x: i32, y: i32) -> Point<Pixels> {
-        self.origin + point(self.length(x), self.length(y))
-    }
-
-    fn bounds(&self, rect: PixelRect) -> Bounds<Pixels> {
-        Bounds {
-            origin: self.point(rect.x, rect.y),
-            size: size(self.length(rect.width), self.length(rect.height)),
-        }
-    }
-
     fn mask(&self, clip: Option<PixelRect>) -> Option<ContentMask<Pixels>> {
-        let inset = px(MASK_INSET_THAT_SURVIVES_OUTWARD_ROUNDING / self.scale_factor);
+        let inset = px(MASK_INSET_THAT_SURVIVES_OUTWARD_ROUNDING / self.placement.scale_factor());
         clip.map(|rect| ContentMask {
-            bounds: self.bounds(rect).inset(inset),
+            bounds: self.placement.bounds(rect).inset(inset),
         })
     }
 
     fn paint_shape(&self, painted: &PaintedShape, window: &mut Window) {
         let color = hsla(painted.color);
         window.with_content_mask(self.mask(painted.clip), |window| match &painted.shape {
-            Shape::Rect(rect) => window.paint_quad(fill(self.bounds(*rect), color)),
+            Shape::Rect(rect) => window.paint_quad(fill(self.placement.bounds(*rect), color)),
             Shape::Shade { rect, quarters } => window.paint_quad(fill(
-                self.bounds(*rect),
+                self.placement.bounds(*rect),
                 color.opacity(f32::from(*quarters) / 4.0),
             )),
             Shape::RoundedCorner {
@@ -170,7 +157,11 @@ impl GridPainter {
             } else {
                 y
             };
-            self.point(rect.x, rect.y) + point(px(x / self.scale_factor), px(y / self.scale_factor))
+            self.placement.point(rect.x, rect.y)
+                + point(
+                    px(x / self.placement.scale_factor()),
+                    px(y / self.placement.scale_factor()),
+                )
         };
         let (width, height, stroke) = (rect.width as f32, rect.height as f32, stroke as f32);
         let radius = width.min(height);
@@ -199,7 +190,10 @@ impl GridPainter {
     }
 
     fn paint_polygon(&self, points: &[(i32, i32)], color: Hsla, window: &mut Window) {
-        let corners: Vec<_> = points.iter().map(|(x, y)| self.point(*x, *y)).collect();
+        let corners: Vec<_> = points
+            .iter()
+            .map(|(x, y)| self.placement.point(*x, *y))
+            .collect();
         let mut builder = PathBuilder::fill();
         builder.add_polygon(&corners, true);
         paint_filled_path(builder, color, window);
@@ -244,9 +238,11 @@ impl GridPainter {
                     .get(order + 1)
                     .map_or(shaped.width(), |(_, next)| next.position.x);
                 let cells = self.mask(Some(placed.cells));
-                let centering =
-                    (self.length(placed.cells.width) - (glyph_end - glyph.position.x)) / 2.0;
-                let origin = self.point(placed.cells.x, run.baseline_y) + point(centering, px(0.0));
+                let centering = (self.placement.length(placed.cells.width)
+                    - (glyph_end - glyph.position.x))
+                    / 2.0;
+                let origin = self.placement.point(placed.cells.x, run.baseline_y)
+                    + point(centering, px(0.0));
                 if let Err(error) = window.with_content_mask(cells, |window| {
                     window.paint_glyph(origin, *font_id, glyph.id, self.font_size, color)
                 }) {

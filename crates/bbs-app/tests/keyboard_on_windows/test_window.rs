@@ -5,13 +5,18 @@ use bbs_app::session::{ConnectionStatus, Session};
 use bbs_net::ConnectOptions;
 use bbs_net::test_support::FakeServer;
 use gpui::{
-    App, AppContext, AsyncApp, Bounds, Entity, Render, Window, WindowBounds, WindowOptions, point,
-    px, size,
+    AnyWindowHandle, App, AppContext, AsyncApp, Bounds, Entity, Render, Window, WindowBounds,
+    WindowOptions, point, px, size,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+use windows::Win32::UI::Input::Ime::{
+    CANDIDATEFORM, HIMC, IME_CMODE_ALPHANUMERIC, IME_CMODE_NATIVE, IME_CONVERSION_MODE,
+    IME_SENTENCE_MODE, ImmGetCandidateWindow, ImmGetContext, ImmGetConversionStatus,
+    ImmGetOpenStatus, ImmReleaseContext, ImmSetConversionStatus,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+    GetFocus, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput, SetKeyboardState, VIRTUAL_KEY,
     VK_CAPITAL, VK_CONTROL, VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_MENU, VK_NEXT, VK_PRIOR,
     VK_RIGHT, VK_UP,
@@ -21,12 +26,20 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_SYSKEYUP,
 };
 
+pub const BURSTS: usize = 40;
+const TASKS_QUEUED_PER_BURST: usize = 20;
+const ONE_TASK: Duration = Duration::from_millis(3);
 const TICK: Duration = Duration::from_millis(1);
 const STEP_TIMEOUT: Duration = Duration::from_secs(10);
+const LONG_ENOUGH_TO_LOAD_AN_INPUT_METHOD: Duration = Duration::from_millis(1000);
+const LONGEST_AN_INPUT_METHOD_TAKES_TO_OPEN: Duration = Duration::from_secs(5);
 const IS_DOWN: u8 = 0x80;
 const IS_TOGGLED_ON: u8 = 0x01;
 
-pub struct TestWindow(pub HWND);
+pub struct TestWindow {
+    pub win32: HWND,
+    pub gpui: AnyWindowHandle,
+}
 
 impl TestWindow {
     pub async fn open_hidden<V: Render>(
@@ -41,8 +54,11 @@ impl TestWindow {
         build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
     ) -> Self {
         let window = Self::open(true, cx, build).await;
-        wait_until("window in front", cx, |_| {
-            window.is_in_front() || unsafe { SetForegroundWindow(window.0) }.as_bool()
+        wait_until("window in front with the keyboard", cx, |_| {
+            if !window.is_in_front() {
+                let _ = unsafe { SetForegroundWindow(window.win32) };
+            }
+            window.is_in_front() && unsafe { GetFocus() } == window.win32
         })
         .await;
         window
@@ -72,11 +88,70 @@ impl TestWindow {
                 win32_handle(window)
             })
             .expect("the window is still open");
-        Self(win32)
+        Self { win32, gpui }
     }
 
     fn is_in_front(&self) -> bool {
-        unsafe { GetForegroundWindow() == self.0 }
+        unsafe { GetForegroundWindow() == self.win32 }
+    }
+
+    fn with_input_method<T>(&self, act: impl FnOnce(HIMC) -> T) -> T {
+        unsafe {
+            let context = ImmGetContext(self.win32);
+            assert!(!context.is_invalid(), "the input method is off");
+            let result = act(context);
+            ImmReleaseContext(self.win32, context).unwrap();
+            result
+        }
+    }
+
+    fn writes_with_an_input_method(&self) -> bool {
+        self.with_input_method(|context| unsafe { ImmGetOpenStatus(context).as_bool() })
+    }
+
+    pub async fn opens_its_input_method(&self, cx: &mut AsyncApp) -> bool {
+        let deadline = Instant::now() + LONGEST_AN_INPUT_METHOD_TAKES_TO_OPEN;
+        while !self.writes_with_an_input_method() && Instant::now() < deadline {
+            cx.background_executor().timer(TICK).await;
+        }
+        self.writes_with_an_input_method()
+    }
+
+    pub async fn write_chinese(&self, cx: &mut AsyncApp) {
+        wait_until("input method", cx, |_| self.writes_with_an_input_method()).await;
+        self.switch_input_method_to(IME_CMODE_NATIVE, cx).await;
+    }
+
+    pub async fn write_english(&self, cx: &mut AsyncApp) {
+        cx.background_executor()
+            .timer(LONG_ENOUGH_TO_LOAD_AN_INPUT_METHOD)
+            .await;
+        if self.writes_with_an_input_method() {
+            self.switch_input_method_to(IME_CMODE_ALPHANUMERIC, cx)
+                .await;
+        }
+    }
+
+    async fn switch_input_method_to(&self, wanted: IME_CONVERSION_MODE, cx: &mut AsyncApp) {
+        self.with_input_method(|context| unsafe {
+            ImmSetConversionStatus(context, wanted, IME_SENTENCE_MODE::default()).unwrap();
+        });
+        wait_until("switch of the input method", cx, |_| {
+            self.with_input_method(|context| unsafe {
+                let mut mode = IME_CONVERSION_MODE::default();
+                ImmGetConversionStatus(context, Some(&mut mode), None).unwrap();
+                mode == wanted
+            })
+        })
+        .await;
+    }
+
+    pub fn candidate_position(&self) -> POINT {
+        self.with_input_method(|context| unsafe {
+            let mut form = CANDIDATEFORM::default();
+            ImmGetCandidateWindow(context, 0, &mut form).unwrap();
+            form.ptCurrentPos
+        })
     }
 
     pub fn post(&self, key: VIRTUAL_KEY, held: &[VIRTUAL_KEY]) {
@@ -103,7 +178,7 @@ impl TestWindow {
             let released = pressed | 0b11 << 30;
             for (message, details) in [(down, pressed), (up, released)] {
                 PostMessageW(
-                    Some(self.0),
+                    Some(self.win32),
                     message,
                     WPARAM(usize::from(key.0)),
                     LPARAM(details as isize),
@@ -113,7 +188,7 @@ impl TestWindow {
         }
     }
 
-    pub fn type_at_once(&self, keys: &[(VIRTUAL_KEY, Option<VIRTUAL_KEY>)]) {
+    pub fn type_at_once(&self, keys: &[KeyWithHeld]) {
         assert!(self.is_in_front(), "another window would get the keys");
         let mut events = Vec::new();
         for (key, held) in keys {
@@ -125,6 +200,40 @@ impl TestWindow {
         let accepted = unsafe { SendInput(&events, size_of::<INPUT>() as i32) };
         assert_eq!(accepted as usize, events.len(), "Windows refused the keys");
     }
+}
+
+pub type KeyWithHeld = (VIRTUAL_KEY, Option<VIRTUAL_KEY>);
+
+pub async fn assert_bursts_keep_their_order(
+    window: &TestWindow,
+    site: &FakeServer,
+    typed: &[KeyWithHeld],
+    expected: &[u8],
+    cx: &mut AsyncApp,
+) {
+    let mut out_of_order = Vec::new();
+    for burst in 1..=BURSTS {
+        let already_sent = site.upstream().len();
+        for _ in 0..TASKS_QUEUED_PER_BURST {
+            cx.spawn(async |_| std::thread::sleep(ONE_TASK)).detach();
+        }
+        window.type_at_once(typed);
+        wait_until("end of a burst", cx, |_| {
+            site.upstream().len() >= already_sent + expected.len()
+        })
+        .await;
+        let sent = site.upstream()[already_sent..].to_vec();
+        if sent != expected {
+            out_of_order.push(format!("burst {burst}: {}", sent.escape_ascii()));
+        }
+    }
+    assert!(
+        out_of_order.is_empty(),
+        "{} of {BURSTS} bursts were not sent as {}:\n{}",
+        out_of_order.len(),
+        expected.escape_ascii(),
+        out_of_order.join("\n")
+    );
 }
 
 fn key_event(key: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> INPUT {

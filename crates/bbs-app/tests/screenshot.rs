@@ -18,8 +18,49 @@ const BACKGROUNDS_AFTER_BLACK: [[u8; 4]; 7] = [
 ];
 const ROWS_STARTING_WITH_TWO_WIDE_CHARACTERS_AND_A_BLANK: [u32; 5] = [11, 12, 13, 14, 16];
 
-struct Screenshot {
+struct WindowSize {
     scale: &'static str,
+    size: Option<&'static str>,
+    cell_width: u32,
+    line_height: u32,
+}
+
+const fn first_window(scale: &'static str, cell_width: u32, line_height: u32) -> WindowSize {
+    WindowSize {
+        scale,
+        size: None,
+        cell_width,
+        line_height,
+    }
+}
+
+const fn resized(
+    size: &'static str,
+    scale: &'static str,
+    cell_width: u32,
+    line_height: u32,
+) -> WindowSize {
+    WindowSize {
+        scale,
+        size: Some(size),
+        cell_width,
+        line_height,
+    }
+}
+
+const WINDOWS: [WindowSize; 7] = [
+    first_window("1", 11, 29),
+    first_window("1.25", 14, 36),
+    first_window("1.5", 17, 43),
+    first_window("2", 23, 59),
+    resized("640x400", "1", 6, 16),
+    resized("1003x1400", "1.25", 12, 31),
+    resized("1601x903", "1.5", 14, 36),
+];
+const TINY_WINDOW: WindowSize = resized("240x160", "1", 2, 6);
+
+struct Screenshot {
+    window: String,
     image: RgbaImage,
     cell_width: u32,
     line_height: u32,
@@ -57,96 +98,124 @@ fn screenshot_command(arguments: &[&str]) -> Output {
         .unwrap()
 }
 
-fn fake_page_at_every_scale(test: &str) -> Vec<Screenshot> {
-    at_every_scale(test, &[])
+fn fake_page_in_every_window(test: &str) -> Vec<Screenshot> {
+    in_every_window(test, &[])
 }
 
-fn at_every_scale(test: &str, page: &[&str]) -> Vec<Screenshot> {
-    [
-        ("1", 10, 26),
-        ("1.25", 13, 34),
-        ("1.5", 15, 38),
-        ("2", 20, 51),
-    ]
-    .map(|(scale, cell_width, line_height)| {
-        let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{test}-{scale}.png"));
-        let _ = std::fs::remove_file(&path);
-        let output =
-            screenshot_command(&[page, &["--scale", scale, path.to_str().unwrap()]].concat());
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        Screenshot {
-            scale,
-            image: image::open(&path).unwrap().into_rgba8(),
-            cell_width,
-            line_height,
-        }
-    })
-    .into()
+fn in_every_window(test: &str, page: &[&str]) -> Vec<Screenshot> {
+    WINDOWS
+        .iter()
+        .map(|window| take_screenshot(test, window, page))
+        .collect()
+}
+
+fn take_screenshot(test: &str, window: &WindowSize, page: &[&str]) -> Screenshot {
+    let mut arguments = [page, &["--scale", window.scale]].concat();
+    let mut name = format!("{test}-{}", window.scale);
+    if let Some(size) = window.size {
+        arguments.extend(["--size", size]);
+        name = format!("{name}-{size}");
+    }
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.png"));
+    let _ = std::fs::remove_file(&path);
+    arguments.push(path.to_str().unwrap());
+    let output = screenshot_command(&arguments);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Screenshot {
+        window: name,
+        image: image::open(&path).unwrap().into_rgba8(),
+        cell_width: window.cell_width,
+        line_height: window.line_height,
+    }
 }
 
 #[test]
-fn the_png_is_as_large_as_the_window_at_that_scale() {
-    let sizes: Vec<_> = fake_page_at_every_scale("size")
+fn the_png_is_as_large_as_the_window() {
+    let sizes: Vec<_> = fake_page_in_every_window("size")
         .iter()
         .map(|page| page.image.dimensions())
         .collect();
-    assert_eq!(sizes, [(960, 720), (1200, 900), (1440, 1080), (1920, 1440)]);
+    assert_eq!(
+        sizes,
+        [
+            (960, 720),
+            (1200, 900),
+            (1440, 1080),
+            (1920, 1440),
+            (640, 400),
+            (1003, 1400),
+            (1601, 903),
+        ]
+    );
 }
 
-#[test]
-fn border_lines_continue_across_every_cell_boundary() {
-    let tables = [
-        (0, &[0, 4, 8][..], &[5, 7, 9][..]),
-        (14, &[0, 4, 8], &[5, 7, 9]),
-        (28, &[0, 4, 8], &[5, 7, 9]),
-        (42, &[0, 4, 8], &[5, 7, 9]),
-        (56, &[0, 8], &[5, 9]),
-    ];
-    for page in fake_page_at_every_scale("borders") {
-        let inked = |x: u32, y: u32| page.image.get_pixel(x, y).0[1] >= HALF_INTENSITY;
-        for (first, vertical_borders, horizontal_borders) in tables {
-            for border in vertical_borders {
-                for row in 6..10 {
-                    let columns = page.columns(first + border..first + border + 2);
-                    let below = page.lines(row..row + 1).start;
-                    let ink_at =
-                        |y| -> Vec<u32> { columns.clone().filter(|x| inked(*x, y)).collect() };
-                    assert!(!ink_at(below).is_empty());
-                    assert_eq!(
-                        ink_at(below - 1),
-                        ink_at(below),
-                        "above row {row}, column {}, scale {}",
-                        first + border,
-                        page.scale
-                    );
-                }
+type Table = (u32, &'static [u32], &'static [u32]);
+
+const TABLES: [Table; 5] = [
+    (0, &[0, 4, 8], &[5, 7, 9]),
+    (14, &[0, 4, 8], &[5, 7, 9]),
+    (28, &[0, 4, 8], &[5, 7, 9]),
+    (42, &[0, 4, 8], &[5, 7, 9]),
+    (56, &[0, 8], &[5, 9]),
+];
+const TABLE_WITH_SINGLE_LINES: Table = TABLES[0];
+
+#[track_caller]
+fn assert_border_lines_continue(page: &Screenshot, tables: &[Table]) {
+    let inked = |x: u32, y: u32| page.image.get_pixel(x, y).0[1] >= HALF_INTENSITY;
+    for (first, vertical_borders, horizontal_borders) in tables.iter().copied() {
+        for border in vertical_borders {
+            for row in 6..10 {
+                let columns = page.columns(first + border..first + border + 2);
+                let below = page.lines(row..row + 1).start;
+                let ink_at = |y| -> Vec<u32> { columns.clone().filter(|x| inked(*x, y)).collect() };
+                assert!(!ink_at(below).is_empty());
+                assert_eq!(
+                    ink_at(below - 1),
+                    ink_at(below),
+                    "above row {row}, column {}, {}",
+                    first + border,
+                    page.window
+                );
             }
-            for row in horizontal_borders {
-                for column in (first + 2..first + 10).step_by(2) {
-                    let lines = page.lines(*row..row + 1);
-                    let right = page.columns(column..column + 1).start;
-                    let ink_at =
-                        |x| -> Vec<u32> { lines.clone().filter(|y| inked(x, *y)).collect() };
-                    assert!(!ink_at(right).is_empty());
-                    assert_eq!(
-                        ink_at(right - 1),
-                        ink_at(right),
-                        "left of column {column}, row {row}, scale {}",
-                        page.scale
-                    );
-                }
+        }
+        for row in horizontal_borders {
+            for column in (first + 2..first + 10).step_by(2) {
+                let lines = page.lines(*row..row + 1);
+                let right = page.columns(column..column + 1).start;
+                let ink_at = |x| -> Vec<u32> { lines.clone().filter(|y| inked(x, *y)).collect() };
+                assert!(!ink_at(right).is_empty());
+                assert_eq!(
+                    ink_at(right - 1),
+                    ink_at(right),
+                    "left of column {column}, row {row}, {}",
+                    page.window
+                );
             }
         }
     }
 }
 
 #[test]
+fn border_lines_continue_across_every_cell_boundary() {
+    for page in fake_page_in_every_window("borders") {
+        assert_border_lines_continue(&page, &TABLES);
+    }
+}
+
+#[test]
+fn single_border_lines_continue_even_when_the_window_is_tiny() {
+    let page = take_screenshot("borders", &TINY_WINDOW, &[]);
+    assert_border_lines_continue(&page, &[TABLE_WITH_SINGLE_LINES]);
+}
+
+#[test]
 fn colored_cells_start_and_end_exactly_on_the_grid() {
-    for page in fake_page_at_every_scale("backgrounds") {
+    for page in fake_page_in_every_window("backgrounds") {
         let y = page.lines(12..13).start;
         for (index, color) in (1..).zip(BACKGROUNDS_AFTER_BLACK) {
             let first = 5 + index * 4;
@@ -154,8 +223,8 @@ fn colored_cells_start_and_end_exactly_on_the_grid() {
                 assert_eq!(
                     page.image.get_pixel(x, y).0,
                     color,
-                    "x {x} at scale {}",
-                    page.scale
+                    "x {x} in {}",
+                    page.window
                 );
             }
         }
@@ -164,14 +233,14 @@ fn colored_cells_start_and_end_exactly_on_the_grid() {
 
 #[test]
 fn a_full_width_character_leaves_the_blank_cell_after_it_empty() {
-    for page in fake_page_at_every_scale("blank-after-wide") {
+    for page in fake_page_in_every_window("blank-after-wide") {
         for row in ROWS_STARTING_WITH_TWO_WIDE_CHARACTERS_AND_A_BLANK {
             assert!(page.has_ink(row, 2..3), "left half in row {row}");
             assert!(page.has_ink(row, 3..4), "right half in row {row}");
             assert!(
                 !page.has_ink(row, 4..5),
-                "ink spills into the blank cell of row {row} at scale {}",
-                page.scale
+                "ink spills into the blank cell of row {row} in {}",
+                page.window
             );
         }
     }
@@ -179,7 +248,7 @@ fn a_full_width_character_leaves_the_blank_cell_after_it_empty() {
 
 #[test]
 fn a_full_width_character_and_the_letter_after_it_fill_their_own_cells() {
-    for page in fake_page_at_every_scale("text") {
+    for page in fake_page_in_every_window("text") {
         for first in (9..69).step_by(4) {
             assert!(page.has_ink(11, first..first + 1), "left half at {first}");
             assert!(
@@ -189,9 +258,9 @@ fn a_full_width_character_and_the_letter_after_it_fill_their_own_cells() {
             assert!(page.has_ink(11, first + 2..first + 3), "letter at {first}");
             assert!(
                 !page.has_ink(11, first + 3..first + 4),
-                "ink spills into column {} at scale {}",
+                "ink spills into column {} in {}",
                 first + 3,
-                page.scale
+                page.window
             );
         }
     }
@@ -296,27 +365,41 @@ fn snapshot_cells(page: RecordedPage) -> Vec<Vec<SnapshotCell>> {
         .collect()
 }
 
-fn recorded_page_at_every_scale(test: &str, page: RecordedPage) -> Vec<Screenshot> {
-    let recording = login_recording_path();
+fn snapshot_cursor(page: RecordedPage) -> (u32, u32) {
+    let snapshot = page.snapshot();
+    let (row, column) = snapshot
+        .lines()
+        .find_map(|line| line.strip_prefix("cursor ")?.split_once(','))
+        .unwrap();
+    (row.parse().unwrap(), column.parse().unwrap())
+}
+
+fn replaying(page: RecordedPage) -> [String; 4] {
+    let recording = login_recording_path().to_str().unwrap().to_owned();
     let millis = page.at.as_millis().to_string();
-    at_every_scale(
-        test,
-        &["--replay", recording.to_str().unwrap(), "--at", &millis],
-    )
+    ["--replay".into(), recording, "--at".into(), millis]
+}
+
+fn recorded_page_in_every_window(test: &str, page: RecordedPage) -> Vec<Screenshot> {
+    in_every_window(test, &replaying(page).each_ref().map(String::as_str))
 }
 
 #[track_caller]
 fn assert_every_cell_shows_only_the_colors_in_its_snapshot(recorded: RecordedPage) {
     let name = recorded.name;
     let cells = snapshot_cells(recorded);
+    let (cursor_row, cursor_column) = snapshot_cursor(recorded);
     let mut wrong = Vec::new();
-    for page in recorded_page_at_every_scale(name, recorded) {
+    for page in recorded_page_in_every_window(name, recorded) {
         for (row, column) in (0..24).flat_map(|row| (0..80).map(move |column| (row, column))) {
+            if row == cursor_row && u32::abs_diff(column, cursor_column) <= 1 {
+                continue;
+            }
             let cell = cells[row as usize][column as usize];
             if let Some(stray) = page.pixels(row, column).find(|pixel| !cell.allows(*pixel)) {
                 wrong.push(format!(
-                    "scale {}, row {row}, column {column}: {:?} has {stray:?}, not {:?} on {:?}",
-                    page.scale, cell.character, cell.foreground, cell.background
+                    "{}, row {row}, column {column}: {:?} has {stray:?}, not {:?} on {:?}",
+                    page.window, cell.character, cell.foreground, cell.background
                 ));
             }
         }
@@ -358,11 +441,72 @@ fn both_halves_of_a_replayed_two_colored_chinese_character_have_ink() {
         .map(|(row, column)| cells[*row as usize][*column as usize].character)
         .collect();
     assert_eq!(characters, "寂寞");
-    for page in recorded_page_at_every_scale("two-colored-characters", RecordedPage::MAIN_MENU) {
+    for page in recorded_page_in_every_window("two-colored-characters", RecordedPage::MAIN_MENU) {
         for (row, column) in &two_colored {
             assert!(page.has_ink(*row, *column..column + 1), "left half");
             assert!(page.has_ink(*row, column + 1..column + 2), "right half");
         }
+    }
+}
+
+const WHITE: [u8; 4] = [255, 255, 255, 255];
+const CURSOR_ON_THE_RIGHT_HALF_OF_A_CIRCLE: (u32, Range<u32>) = (3, 0..2);
+
+#[test]
+fn the_cursor_is_a_line_under_the_whole_character_it_is_on() {
+    let (row, cells) = CURSOR_ON_THE_RIGHT_HALF_OF_A_CIRCLE;
+    assert_eq!(snapshot_cursor(RecordedPage::BOARD_LIST), (3, 1));
+    for page in recorded_page_in_every_window("cursor", RecordedPage::BOARD_LIST) {
+        let bottom = page.lines(row..row + 1).end - 1;
+        let white: Vec<u32> = (0..page.image.width())
+            .filter(|x| page.image.get_pixel(*x, bottom).0 == WHITE)
+            .collect();
+        let expected: Vec<u32> = page.columns(cells.clone()).collect();
+        assert_eq!(white, expected, "{}", page.window);
+    }
+}
+
+const BLINKING_CELLS_OF_THE_MAIN_MENU: [(u32, Range<u32>); 4] =
+    [(7, 52..54), (8, 15..17), (9, 16..18), (9, 46..48)];
+
+fn look_the_same(one: impl Iterator<Item = [u8; 4]>, other: impl Iterator<Item = [u8; 4]>) -> bool {
+    one.flatten()
+        .zip(other.flatten())
+        .all(|(one, other)| one.abs_diff(other) <= ROUNDING)
+}
+
+#[test]
+fn only_the_cursor_and_blinking_text_go_away() {
+    let replay = replaying(RecordedPage::MAIN_MENU);
+    let shown: Vec<&str> = replay.iter().map(String::as_str).collect();
+    let hidden = [&shown[..], &["--blinked-out"]].concat();
+    let cells = snapshot_cells(RecordedPage::MAIN_MENU);
+    let (cursor_row, cursor_column) = snapshot_cursor(RecordedPage::MAIN_MENU);
+    let pairs = in_every_window("shown", &shown)
+        .into_iter()
+        .zip(in_every_window("hidden", &hidden));
+    for (shown, hidden) in pairs {
+        let mut changed: Vec<(u32, u32)> = (0..24)
+            .flat_map(|row| (0..80).map(move |column| (row, column)))
+            .filter(|(row, column)| {
+                !look_the_same(shown.pixels(*row, *column), hidden.pixels(*row, *column))
+            })
+            .collect();
+        for (row, columns) in BLINKING_CELLS_OF_THE_MAIN_MENU {
+            for column in columns.clone() {
+                let background = cells[row as usize][column as usize].background;
+                assert!(
+                    hidden.pixels(row, column).all(|pixel| pixel == background),
+                    "row {row}, column {column} in {}",
+                    hidden.window
+                );
+            }
+            let before = changed.len();
+            changed.retain(|cell| cell.0 != row || !columns.contains(&cell.1));
+            assert!(changed.len() < before, "row {row} in {}", shown.window);
+        }
+        let cursor = [(cursor_row, cursor_column - 1), (cursor_row, cursor_column)];
+        assert_eq!(changed, cursor, "{}", shown.window);
     }
 }
 
@@ -380,6 +524,9 @@ fn a_bad_request_prints_the_usage_and_fails() {
         &[][..],
         &["--scale", "big", "out.png"],
         &["--unknown"],
+        &["--size", "640", "out.png"],
+        &["--size", "0x400", "out.png"],
+        &["--size", "640x9999", "out.png"],
         &["--at", "5316", "out.png"],
         &[
             "--replay",

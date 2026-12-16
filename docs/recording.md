@@ -122,6 +122,8 @@ cargo run -p bbs-app --features screenshot --bin ptt-screenshot -- --scale 1.25 
 
 - `--at <毫秒>`：跟 `ptt-replay` 的一樣。不給就重播到最後。每種**頁面**的毫秒在 `crates/bbs-net/src/test_support/recorded_page.rs`。
 - `--scale <倍數>`：縮放比例，不給就是 1。
+- `--size <寬>x<高>`：圖的大小，單位是裝置像素，例如 `640x400`。不給就跟 `bbs-app` 剛打開的視窗一樣大。
+- `--blinked-out`：畫閃爍「暗掉」的那一刻，游標和會閃的字都不見。不給就是亮的那一刻。圖裡的閃爍是停住的，同樣的參數每次拍都一樣。
 - 不給 `--replay` 就畫假**頁面**。
 
 `crates/bbs-app/tests/screenshot.rs` 拿畫出來的圖跟上面的文字快照比每一格的顏色。

@@ -1,4 +1,4 @@
-use bbs_app::keys::{self, CharacterKey};
+use bbs_app::keys::{self, CharacterKey, TextToSend};
 use gpui::{KeyDownEvent, Keystroke};
 
 fn bytes_for(key: &'static str) -> Option<Vec<u8>> {
@@ -73,9 +73,9 @@ fn pressed(key: &'static str, prefer_character_input: bool) -> Option<CharacterK
 
 #[test]
 fn a_character_is_known_when_its_key_goes_down() {
-    for (key, byte) in [("a->a", b'a'), ("shift-a->A", b'A'), ("space-> ", b' ')] {
+    for (key, text) in [("a->a", "a"), ("shift-a->A", "A"), ("space-> ", " ")] {
         assert_eq!(bytes_for(key), None, "{key}");
-        let typed = CharacterKey::Typed(vec![byte]);
+        let typed = CharacterKey::Typed(text.to_owned());
         assert_eq!(pressed(key, false), Some(typed), "{key}");
     }
 }
@@ -93,10 +93,39 @@ fn altgr_and_dead_keys_are_left_to_text_input() {
 fn every_printable_ascii_character_is_sent_as_it_is() {
     let printable = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
     assert_eq!(printable.len(), 95);
-    assert_eq!(keys::bytes_for_text(printable), printable.as_bytes());
+    assert_eq!(keys::text_to_send(printable), all_of(printable.as_bytes()));
+}
+
+fn all_of(bytes: &[u8]) -> TextToSend {
+    TextToSend {
+        bytes: bytes.to_vec(),
+        without_code: vec![],
+    }
 }
 
 #[test]
-fn text_the_site_could_not_read_is_left_out() {
-    assert_eq!(keys::bytes_for_text("a中é\u{1b}\u{7f}\nb"), b"ab");
+fn chinese_is_sent_as_big5_uao() {
+    for (text, bytes) in [
+        ("中文", &b"\xa4\xa4\xa4\xe5"[..]),
+        ("推 a功能", b"\xb1\xc0 a\xa5\\\xaf\xe0"),
+        ("，ㄅ", b"\xa1\x41\xa3\x74"),
+    ] {
+        assert_eq!(keys::text_to_send(text), all_of(bytes), "{text}");
+    }
+}
+
+#[test]
+fn characters_without_a_code_are_left_out_and_named() {
+    assert_eq!(
+        keys::text_to_send("好😀的😀👍"),
+        TextToSend {
+            bytes: b"\xa6\x6e\xaa\xba".to_vec(),
+            without_code: vec!['😀', '👍'],
+        }
+    );
+}
+
+#[test]
+fn control_characters_in_text_are_left_out() {
+    assert_eq!(keys::text_to_send("a\u{1b}\u{7f}\nb"), all_of(b"ab"));
 }

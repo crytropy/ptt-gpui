@@ -3,21 +3,33 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use bbs_app::{fake_page::fake_page, screenshot};
+use bbs_app::{
+    fake_page::fake_page,
+    paint_plan::Visible,
+    screenshot::{self, Shot},
+};
 use bbs_net::{recording::Recording, replay::replay_until};
 use bbs_screen::ScreenModel;
 
 const USAGE: &str = "\
 usage:
-  ptt-screenshot [--scale FACTOR] [--replay RECORDING [--at MILLIS]] OUT.png
+  ptt-screenshot [--scale FACTOR] [--size WIDTHxHEIGHT] [--blinked-out]
+                 [--replay RECORDING [--at MILLIS]] OUT.png
       Draws a page in the background and saves it as a PNG.
       Without --replay, it is the fake page.
       With --replay, it is the page RECORDING ends on. With --at, the replay stops after the
       packets of that time (the first number on each line of RECORDING).
-      FACTOR is the display scale: 1 (default), 1.25, 1.5, 2...";
+      FACTOR is the display scale: 1 (default), 1.25, 1.5, 2...
+      WIDTHxHEIGHT is the size of the picture in pixels. Without --size, it is what the first
+      window of bbs-app measures at that scale.
+      The cursor and blinking text are shown. With --blinked-out, they are hidden.";
+
+const LARGEST_SIDE: u32 = 8192;
 
 struct Request {
     scale_factor: f32,
+    size: Option<(u32, u32)>,
+    visible: Visible,
     recording: Option<PathBuf>,
     until: Option<Duration>,
     path: PathBuf,
@@ -25,12 +37,21 @@ struct Request {
 
 fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
     let mut scale_factor = 1.0;
+    let mut size = None;
+    let mut visible = Visible::EVERYTHING;
     let mut recording = None;
     let mut until = None;
     let mut path = None;
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
             "--scale" => scale_factor = arguments.next()?.parse().ok()?,
+            "--size" => size = Some(parse_size(&arguments.next()?)?),
+            "--blinked-out" => {
+                visible = Visible {
+                    cursor: false,
+                    blinking_text: false,
+                };
+            }
             "--replay" => recording = Some(PathBuf::from(arguments.next()?)),
             "--at" => until = Some(Duration::from_millis(arguments.next()?.parse().ok()?)),
             flag if flag.starts_with("--") => return None,
@@ -44,10 +65,21 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
     }
     Some(Request {
         scale_factor,
+        size,
+        visible,
         recording,
         until,
         path: path?,
     })
+}
+
+fn parse_size(text: &str) -> Option<(u32, u32)> {
+    let side = |text: &str| {
+        let side = text.parse().ok()?;
+        (1..=LARGEST_SIDE).contains(&side).then_some(side)
+    };
+    let (width, height) = text.split_once('x')?;
+    Some((side(width)?, side(height)?))
 }
 
 fn replayed_page(path: &Path, until: Duration) -> Result<ScreenModel> {
@@ -62,7 +94,15 @@ fn run(request: &Request) -> Result<()> {
         Some(path) => replayed_page(path, request.until.unwrap_or(Duration::MAX))?,
         None => fake_page(),
     };
-    screenshot::capture(page, request.scale_factor)?.save(&request.path)?;
+    let shot = Shot {
+        model: page,
+        visible: request.visible,
+        scale_factor: request.scale_factor,
+        size: request
+            .size
+            .unwrap_or_else(|| screenshot::first_window_size(request.scale_factor)),
+    };
+    screenshot::capture(shot)?.save(&request.path)?;
     Ok(())
 }
 

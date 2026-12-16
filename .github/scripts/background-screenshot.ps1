@@ -259,21 +259,39 @@ foreach ($scale in '1', '1.25', '1.5', '2') {
     }
 }
 
+Save-InBackground 'resized-640x400' @('--size', '640x400') '1'
+Save-InBackground 'resized-1600x1000' @('--size', '1600x1000') '1.25'
+Save-InBackground 'resized-240x160' @('--size', '240x160') '1'
+Save-InBackground 'resized-main-menu-1001x1300' @('--replay', "`"$Recording`"", '--at', '13260', '--size', '1001x1300') '1.5'
+Save-InBackground 'blinked-out-main-menu' @('--replay', "`"$Recording`"", '--at', '13260', '--blinked-out') '1.5'
+
+function Save-AtSizeOf([System.Drawing.Bitmap] $image, [string] $scale, [string] $path) {
+    $size = "$($image.Width)x$($image.Height)"
+    $process = Start-Process $Screenshot -ArgumentList @('--scale', $scale, '--size', $size, "`"$path`"") -NoNewWindow -PassThru -Wait
+    if ($process.ExitCode -ne 0) { throw "ptt-screenshot could not draw $size at scale $scale" }
+}
+
 $unscaledDpi = 96
 $mostRoundingDifference = 1
 $mostRoundedPixels = 16
 $comparableScales = @(
-    @{ Percent = 100; StepsAboveLowest = 0; GridWidth = 800; GridHeight = 624 }
-    @{ Percent = 125; StepsAboveLowest = 1; GridWidth = 1040; GridHeight = 816 }
-    @{ Percent = 150; StepsAboveLowest = 2; GridWidth = 1200; GridHeight = 912 }
+    @{ Percent = 100; StepsAboveLowest = 0 }
+    @{ Percent = 125; StepsAboveLowest = 1 }
+    @{ Percent = 150; StepsAboveLowest = 2 }
 )
+function Set-DisplayScale([int] $percent, [int] $stepsAboveLowest) {
+    try { Note "Set display scale to ${percent}%: $([Desktop]::SetScaleToStepsAboveLowest($stepsAboveLowest))" }
+    catch { Fail "setting the display scale to ${percent}%: $_"; return $false }
+    Start-Sleep 3
+    $true
+}
+
+$onScreen = @{}
 foreach ($scale in $comparableScales) {
     $percent = $scale.Percent
-    try { Note "Set display scale to ${percent}%: $([Desktop]::SetScaleToStepsAboveLowest($scale.StepsAboveLowest))" }
-    catch { Fail "setting the display scale to ${percent}%: $_"; continue }
-    Start-Sleep 3
+    if (-not (Set-DisplayScale $percent $scale.StepsAboveLowest)) { continue }
     Focus-Typist
-    $process = Start-Process $App -ArgumentList '--fake-page' -PassThru
+    $process = Start-Process $App -ArgumentList '--fake-page', '--steady-cursor' -PassThru
     $seen = Watch-ForegroundWhileTyping $process 5000
     Note "control, bbs-app.exe --fake-page on the desktop: foreground lost in $($seen.ForegroundLost) of $($seen.Samples) samples, $($seen.ForegroundChanges) foreground changes, most visible windows $($seen.VisibleWindows)"
     if ($seen.ForegroundChanges -eq 0) { Fail 'the foreground watch missed a normal start' }
@@ -283,19 +301,24 @@ foreach ($scale in $comparableScales) {
     $form.Hide()
     [Desktop]::PinToCorner($window)
     Start-Sleep 2
-    $onScreen = [Desktop]::CaptureClient($window)
-    $onScreen.Save("$Out\desktop-$percent.png", [System.Drawing.Imaging.ImageFormat]::Png)
-    $background = New-Object System.Drawing.Bitmap "$Out\background-$percent.png"
+    $onScreen[$percent] = [Desktop]::CaptureClient($window)
+    $onScreen[$percent].Save("$Out\desktop-$percent.png", [System.Drawing.Imaging.ImageFormat]::Png)
     $dpi = [Desktop]::GetDpiForWindow($window)
-    $comparison = [Desktop]::Compare($onScreen, $background)
-    Note "bbs-app.exe on screen at $dpi dpi against background ${percent}%: $comparison"
     if ($dpi -ne $unscaledDpi * $percent / 100) { Fail "bbs-app.exe is at $dpi dpi, not at ${percent}%" }
-    if ($comparison.Compared.Width -lt $scale.GridWidth -or $comparison.Compared.Height -lt $scale.GridHeight) { Fail "the compared part at ${percent}% does not hold the whole grid" }
-    if ($comparison.LitPixels -eq 0) { Fail "bbs-app.exe is all black on screen at ${percent}%" }
-    if ($comparison.LargestChannelDifference -gt $mostRoundingDifference -or $comparison.DifferentPixels -gt $mostRoundedPixels) { Fail "the background screenshot at ${percent}% is not what bbs-app.exe shows" }
     $process.Kill()
     $process.WaitForExit()
     $form.Show()
 }
-Note "SKIPPED: 200% is not compared, its 1600x1224 grid does not fit the $largestRunnerResolution screen"
+
+$null = Set-DisplayScale 100 0
+foreach ($percent in $onScreen.Keys | Sort-Object) {
+    $sameSize = "$Out\background-like-desktop-$percent.png"
+    Save-AtSizeOf $onScreen[$percent] ([string]($percent / 100)) $sameSize
+    $comparison = [Desktop]::Compare($onScreen[$percent], (New-Object System.Drawing.Bitmap $sameSize))
+    Note "bbs-app.exe on screen at ${percent}% against a background screenshot taken at 100%: $comparison"
+    if ($comparison.Left -ne $comparison.Right) { Fail "the pictures at ${percent}% are not the same size" }
+    if ($comparison.LitPixels -eq 0) { Fail "bbs-app.exe is all black on screen at ${percent}%" }
+    if ($comparison.LargestChannelDifference -gt $mostRoundingDifference -or $comparison.DifferentPixels -gt $mostRoundedPixels) { Fail "the background screenshot at ${percent}% is not what bbs-app.exe shows" }
+}
+Note "SKIPPED: 200% is not compared, Windows offers at most 175% on a $largestRunnerResolution screen"
 if ($failed) { throw 'a check failed; see the FAILED lines in evidence.txt' }
