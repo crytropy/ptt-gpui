@@ -11,19 +11,23 @@ const LONGEST_PARAMETERS: usize = 256;
 enum State {
     #[default]
     Text,
-    Trail {
-        lead: u8,
-    },
     Escape,
     Control {
         parameters: Vec<u8>,
     },
 }
 
+#[derive(Debug)]
+struct HeldLead {
+    byte: u8,
+    style: Style,
+}
+
 #[derive(Debug, Default)]
 pub struct Decoder {
     state: State,
     style: Style,
+    held_lead: Option<HeldLead>,
 }
 
 impl Decoder {
@@ -42,33 +46,53 @@ impl Decoder {
     fn decode_byte(&mut self, byte: u8, events: &mut Vec<ScreenEvent>) {
         match std::mem::take(&mut self.state) {
             State::Text => self.decode_text(byte, events),
-            State::Trail { lead } => match big5_uao::decode(lead, byte) {
-                Some(character) => events.push(self.wide(character)),
-                None => {
-                    events.push(self.narrow(char::REPLACEMENT_CHARACTER));
-                    self.decode_text(byte, events);
-                }
-            },
             sequence => self.decode_sequence(sequence, byte, events),
         }
     }
 
     fn decode_text(&mut self, byte: u8, events: &mut Vec<ScreenEvent>) {
+        if byte == ESCAPE {
+            self.state = State::Escape;
+            return;
+        }
+        if let Some(lead) = &self.held_lead
+            && let Some(character) = big5_uao::decode(lead.byte, byte)
+        {
+            events.push(ScreenEvent::PrintWide {
+                character,
+                left_style: lead.style,
+                right_style: self.style,
+            });
+            self.held_lead = None;
+            return;
+        }
+        self.give_up_held_lead(events);
         match byte {
-            ESCAPE => self.state = State::Escape,
             0x20..=0x7E => events.push(self.narrow(char::from(byte))),
             0x00..=0x1F | 0x7F => events.extend(control_character(byte)),
-            lead if big5_uao::is_lead(lead) => self.state = State::Trail { lead },
+            lead if big5_uao::is_lead(lead) => {
+                self.held_lead = Some(HeldLead {
+                    byte: lead,
+                    style: self.style,
+                });
+            }
             _ => events.push(self.narrow(char::REPLACEMENT_CHARACTER)),
         }
     }
 
     fn decode_sequence(&mut self, sequence: State, byte: u8, events: &mut Vec<ScreenEvent>) {
         match (sequence, byte) {
-            (_, ESCAPE) => self.state = State::Escape,
-            (_, CANCEL | SUBSTITUTE) => {}
-            (_, 0x80..) => self.decode_text(byte, events),
+            (_, ESCAPE) => {
+                self.give_up_held_lead(events);
+                self.state = State::Escape;
+            }
+            (_, CANCEL | SUBSTITUTE) => self.give_up_held_lead(events),
+            (_, 0x80..) => {
+                self.give_up_held_lead(events);
+                self.decode_text(byte, events);
+            }
             (sequence, 0x00..=0x1F | 0x7F) => {
+                self.give_up_held_lead(events);
                 events.extend(control_character(byte));
                 self.state = sequence;
             }
@@ -84,31 +108,28 @@ impl Decoder {
                 }
                 self.state = State::Control { parameters };
             }
-            (State::Control { parameters }, _) => {
-                if let Some(numbers) = parse_numbers(&parameters) {
-                    if byte == b'm' {
-                        style::select(&mut self.style, &numbers);
-                    } else {
-                        events.extend(control_sequence(byte, &numbers));
-                    }
+            (State::Control { parameters }, _) => match (byte, parse_numbers(&parameters)) {
+                (b'm', Some(numbers)) => style::select(&mut self.style, &numbers),
+                (_, numbers) => {
+                    self.give_up_held_lead(events);
+                    events.extend(numbers.and_then(|numbers| control_sequence(byte, &numbers)));
                 }
-            }
-            _ => {}
+            },
+            _ => self.give_up_held_lead(events),
         }
+    }
+
+    fn give_up_held_lead(&mut self, events: &mut Vec<ScreenEvent>) {
+        events.extend(self.held_lead.take().map(|lead| ScreenEvent::PrintNarrow {
+            character: char::REPLACEMENT_CHARACTER,
+            style: lead.style,
+        }));
     }
 
     fn narrow(&self, character: char) -> ScreenEvent {
         ScreenEvent::PrintNarrow {
             character,
             style: self.style,
-        }
-    }
-
-    fn wide(&self, character: char) -> ScreenEvent {
-        ScreenEvent::PrintWide {
-            character,
-            left_style: self.style,
-            right_style: self.style,
         }
     }
 }

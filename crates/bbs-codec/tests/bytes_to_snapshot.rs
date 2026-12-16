@@ -294,6 +294,47 @@ fn a_wide_character_carries_its_color_in_both_halves() {
 }
 
 #[test]
+fn a_color_change_between_the_two_bytes_colors_each_half_on_its_own() {
+    assert_snapshot(
+        b"\x1b[31;42m\xa4\x1b[1;34;43m\xa4b",
+        &[
+            "cursor 0,3",
+            "00 text    |中b|",
+            "00 fg      |rbb|",
+            "00 bg      |gyy|",
+            "00 bold    |.xx|",
+        ],
+    );
+}
+
+#[test]
+fn several_color_changes_between_the_two_bytes_all_apply_to_the_right_half() {
+    assert_snapshot(
+        b"\x1b[31m\xa4\x1b[m\x1b[32m\x1b[44m\xa4",
+        &[
+            "cursor 0,2",
+            "00 text    |中|",
+            "00 fg      |rg|",
+            "00 bg      |kb|",
+        ],
+    );
+}
+
+#[test]
+fn a_first_byte_whose_second_byte_never_comes_shows_a_replacement_in_its_own_color() {
+    assert_snapshot(
+        b"\x1b[31m\xa4\x1b[32m x\x1b[33m\xa4\x1b[2;1Hy\xa4\x1b(B\xa4\x1b\x18\xa4\x1b[34\xa4\xa4",
+        &[
+            "cursor 1,6",
+            "00 text    |\u{fffd} x\u{fffd}|",
+            "00 fg      |rggy|",
+            "01 text    |y\u{fffd}\u{fffd}\u{fffd}中|",
+            "01 fg      |yyyyyy|",
+        ],
+    );
+}
+
+#[test]
 fn attributes_add_up_until_they_are_turned_off_or_reset() {
     assert_snapshot(
         b"\x1b[1ma\x1b[5mb\x1b[7mc\x1b[22md\x1b[25me\x1b[27mf\x1b[1;5;7mg\x1b[mh\x1b[1mi\x1b[0mj",
@@ -325,6 +366,7 @@ fn a_reset_in_the_middle_of_a_color_sequence_clears_what_came_before() {
 fn splitting_the_bytes_into_packets_anywhere_changes_nothing() {
     let page: &[u8] = b"\x1b[H\x1b[2J\x1b[1;37;44m\xa1\xb9 \xac\xdd\xaaO \x1b[0;5;7mPTT\x1b[m\r\n\
         \x1b[3;10H\x1b[32m\x83\xf6\xc7\x55\x1b[K\x1b[2A\x1b[4D\x9d\xde\ttab\x08X\
+        \x1b[31m\xa4\x1b[1;32;44m\xa4\xa4\x1b[m\x1b[33m\xe5\x1b[m\
         \x1b[?25l\x1b(B\x1b[6n\xa4\x1b[m\xff\xa4 \x1b[12\x18z\
         \x1b[24;79H\xa4\xa4\xa4\xe5\n\x1b[1K\x1b[91;107mend";
     let whole = snapshot_of_packets(&[page]);
