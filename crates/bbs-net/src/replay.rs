@@ -17,11 +17,15 @@ pub fn replay(recording: &Recording) -> Replayed {
     replay_until(recording, Duration::MAX)
 }
 
-pub fn replay_until(recording: &Recording, last: Duration) -> Replayed {
+pub fn replay_until(recording: &Recording, until: Duration) -> Replayed {
     let mut filter = TelnetFilter::new();
     let mut decoder = Decoder::new();
     let mut replayed = Replayed::default();
-    for chunk in recording.chunks.iter().take_while(|chunk| chunk.at <= last) {
+    for chunk in recording
+        .chunks
+        .iter()
+        .take_while(|chunk| chunk.at <= until)
+    {
         for event in decoder.decode(&filter.feed(&chunk.bytes).downstream_data) {
             match event {
                 ScreenEvent::Unsupported(sequence) => {

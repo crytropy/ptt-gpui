@@ -38,7 +38,7 @@ fn replaying_until_a_time_includes_every_packet_of_that_millisecond() {
 }
 
 #[test]
-fn replaying_reports_each_control_sequence_that_has_no_effect_once() {
+fn replaying_reports_each_unsupported_control_sequence_once() {
     let replayed = replay(&recording(&[(
         0,
         b"\x1b[31;66;1;66ma\x07\x00\x7f\x1b[6n\x1b[?25l\x1b[?25l\x1b(M\x1b=\x1b[1 q\x1b[3J\x1b[5S\
@@ -59,7 +59,7 @@ fn login_recording() -> Recording {
 }
 
 #[test]
-fn the_login_recording_has_no_unsupported_sequences_besides_the_ones_ignored_on_purpose() {
+fn the_login_recording_has_only_the_sequences_left_unsupported_on_purpose() {
     let bell = "^G";
     let padding = "^@";
     let cursor_position_query = "ESC[6n";
@@ -67,19 +67,19 @@ fn the_login_recording_has_no_unsupported_sequences_besides_the_ones_ignored_on_
     let mouse_reporting_off = ["ESC[?1000l", "ESC[?1002l", "ESC[?1003l", "ESC[?1006l"];
     let synchronized_output = ["ESC[?2026h", "ESC[?2026l"];
 
-    let mut ignored_on_purpose = vec![
+    let mut unsupported_on_purpose = vec![
         bell,
         padding,
         cursor_position_query,
         unknown_color_code_in_the_login_art,
     ];
-    ignored_on_purpose.extend(mouse_reporting_off);
-    ignored_on_purpose.extend(synchronized_output);
-    ignored_on_purpose.sort_unstable();
+    unsupported_on_purpose.extend(mouse_reporting_off);
+    unsupported_on_purpose.extend(synchronized_output);
+    unsupported_on_purpose.sort_unstable();
 
     assert_eq!(
         Vec::from_iter(replay(&login_recording()).unsupported),
-        ignored_on_purpose
+        unsupported_on_purpose
     );
 }
 

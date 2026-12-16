@@ -91,19 +91,19 @@ cargo run -p bbs-net --features replay --bin ptt-replay -- --at 13260 recordings
 - `--at <毫秒>`：重播到那個時間就停，同一毫秒的每一包都算進去。毫秒就是錄製檔每行的第一個數字。不給就重播到最後。
 - `--out <檔名>`：寫進檔案，不印出來。PowerShell 的 `>` 可能改掉編碼，存檔用這個。
 - 快照第一行是游標（列,欄，從 0 算起）；之後每列先印字（`text`），再印跟預設不一樣的樣式層：`fg`、`bg`、`bold`、`reverse`、`blink`。樣式層一個字母一格，所以全形字佔兩個字母，雙色字的兩個字母會不一樣。顏色字母是 `krgybmcw`（黑紅綠黃藍洋紅青白），大寫是亮色。
-- 沒有作用的控制序列會列在 stderr 的 `no effect:` 後面。
+- 不支援的控制序列會列在 stderr 的 `unsupported:` 後面。送到一半就斷掉的序列，還有被拒絕的捲動區域（不到兩列，例如 `ESC[3;3r`），不會列出來。
 
 程式裡用 `bbs-net` 的 `replay` 功能：`bbs_net::replay::replay` 和 `replay_until`。
 
 ### 快照比對
 
-`crates/bbs-net/tests/replay.rs` 拿 `ptt-login.masked.rec` 的每種**頁面**跟 `crates/bbs-net/tests/snapshots/ptt-login/` 裡的檔案比對。畫面真的該變的時候，用 `--out` 重寫那個檔案，看過 diff 再 commit。
+`crates/bbs-net/tests/replay.rs` 拿 `ptt-login.masked.rec` 的每種**頁面**跟 `crates/bbs-net/tests/snapshots/ptt-login/` 裡的檔案比對。**畫面模型**真的該變的時候，用 `--out` 重寫那個檔案，看過 diff 再 commit。
 
-### 刻意忽略的控制序列
+### 刻意不支援的控制序列
 
-同一個測試會檢查錄製檔裡沒有作用的控制序列剛好是下面這些，多一個或少一個都會紅：
+同一個測試檔會檢查錄製檔裡不支援的控制序列剛好是下面這些，多一個或少一個都會紅：
 
-| 序列 | 是什麼 | 為什麼忽略 |
+| 序列 | 是什麼 | 為什麼不支援 |
 | --- | --- | --- |
 | `^G` | 響鈴 | 不影響**畫面模型** |
 | `^@` | NUL | 填充用，沒有字 |
