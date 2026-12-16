@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 vm=${WINDOWS_VM:-Windows 11}
+lock=$HOME/Library/Caches/ptt-gpui-windows-vm.lock
 commit=$(git rev-parse HEAD)
 command=${1:-'cargo test --locked --workspace
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -27,6 +28,9 @@ foreach (\$wait in 5, 15, 0) {
   Start-Sleep \$wait
 }
 if (\$LASTEXITCODE) { 'The Windows machine cannot reach GitHub.'; exit 1 }
+Get-Process bbs-app -ErrorAction SilentlyContinue | Where-Object Path -like "\$clone\\*" | ForEach-Object {
+  "bbs-app.exe (process \$(\$_.Id)) has been open from this clone since \$(\$_.StartTime.ToString('yyyy-MM-dd HH:mm')). If cargo cannot replace it, pass a command that sets CARGO_TARGET_DIR."
+}
 git checkout -q --detach $commit
 if (\$LASTEXITCODE) { 'This commit is not on GitHub yet: push it first.'; exit 1 }
 $command
@@ -35,4 +39,7 @@ exit \$LASTEXITCODE
 run_standard_input='[Console]::InputEncoding = [Text.Encoding]::UTF8
 & ([ScriptBlock]::Create([Console]::In.ReadToEnd()))'
 encoded=$(iconv -f utf-8 -t utf-16le <<< "$run_standard_input" | base64 | tr -d '\n')
-prlctl exec "$vm" --current-user powershell -NoProfile -OutputFormat Text -EncodedCommand "$encoded" <<< "$script"
+if ! lockf -k -s -t 0 "$lock" true; then
+  echo 'Another run is using the Windows machine; waiting for it to finish.' >&2
+fi
+lockf -k "$lock" prlctl exec "$vm" --current-user powershell -NoProfile -OutputFormat Text -EncodedCommand "$encoded" <<< "$script"
