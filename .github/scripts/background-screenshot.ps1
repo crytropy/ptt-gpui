@@ -273,17 +273,23 @@ function Save-AtSizeOf([System.Drawing.Bitmap] $image, [string] $scale, [string]
 
 $unscaledDpi = 96
 $mostRoundingDifference = 1
-$mostRoundedPixels = 64
+$mostRoundedPixels = 16
 $comparableScales = @(
     @{ Percent = 100; StepsAboveLowest = 0 }
     @{ Percent = 125; StepsAboveLowest = 1 }
     @{ Percent = 150; StepsAboveLowest = 2 }
 )
+function Set-DisplayScale([int] $percent, [int] $stepsAboveLowest) {
+    try { Note "Set display scale to ${percent}%: $([Desktop]::SetScaleToStepsAboveLowest($stepsAboveLowest))" }
+    catch { Fail "setting the display scale to ${percent}%: $_"; return $false }
+    Start-Sleep 3
+    $true
+}
+
+$onScreen = @{}
 foreach ($scale in $comparableScales) {
     $percent = $scale.Percent
-    try { Note "Set display scale to ${percent}%: $([Desktop]::SetScaleToStepsAboveLowest($scale.StepsAboveLowest))" }
-    catch { Fail "setting the display scale to ${percent}%: $_"; continue }
-    Start-Sleep 3
+    if (-not (Set-DisplayScale $percent $scale.StepsAboveLowest)) { continue }
     Focus-Typist
     $process = Start-Process $App -ArgumentList '--fake-page', '--steady-cursor' -PassThru
     $seen = Watch-ForegroundWhileTyping $process 5000
@@ -295,21 +301,24 @@ foreach ($scale in $comparableScales) {
     $form.Hide()
     [Desktop]::PinToCorner($window)
     Start-Sleep 2
-    $onScreen = [Desktop]::CaptureClient($window)
-    $onScreen.Save("$Out\desktop-$percent.png", [System.Drawing.Imaging.ImageFormat]::Png)
-    $sameSize = "$Out\background-like-desktop-$percent.png"
-    Save-AtSizeOf $onScreen ([string]($percent / 100)) $sameSize
-    $background = New-Object System.Drawing.Bitmap $sameSize
+    $onScreen[$percent] = [Desktop]::CaptureClient($window)
+    $onScreen[$percent].Save("$Out\desktop-$percent.png", [System.Drawing.Imaging.ImageFormat]::Png)
     $dpi = [Desktop]::GetDpiForWindow($window)
-    $comparison = [Desktop]::Compare($onScreen, $background)
-    Note "bbs-app.exe on screen at $dpi dpi against background ${percent}%: $comparison"
     if ($dpi -ne $unscaledDpi * $percent / 100) { Fail "bbs-app.exe is at $dpi dpi, not at ${percent}%" }
-    if ($comparison.Left -ne $comparison.Right) { Fail "the pictures at ${percent}% are not the same size" }
-    if ($comparison.LitPixels -eq 0) { Fail "bbs-app.exe is all black on screen at ${percent}%" }
-    if ($comparison.LargestChannelDifference -gt $mostRoundingDifference -or $comparison.DifferentPixels -gt $mostRoundedPixels) { Fail "the background screenshot at ${percent}% is not what bbs-app.exe shows" }
     $process.Kill()
     $process.WaitForExit()
     $form.Show()
 }
-Note "SKIPPED: 200% is not compared, the first window does not fit the $largestRunnerResolution screen"
+
+$null = Set-DisplayScale 100 0
+foreach ($percent in $onScreen.Keys | Sort-Object) {
+    $sameSize = "$Out\background-like-desktop-$percent.png"
+    Save-AtSizeOf $onScreen[$percent] ([string]($percent / 100)) $sameSize
+    $comparison = [Desktop]::Compare($onScreen[$percent], (New-Object System.Drawing.Bitmap $sameSize))
+    Note "bbs-app.exe on screen at ${percent}% against a background screenshot taken at 100%: $comparison"
+    if ($comparison.Left -ne $comparison.Right) { Fail "the pictures at ${percent}% are not the same size" }
+    if ($comparison.LitPixels -eq 0) { Fail "bbs-app.exe is all black on screen at ${percent}%" }
+    if ($comparison.LargestChannelDifference -gt $mostRoundingDifference -or $comparison.DifferentPixels -gt $mostRoundedPixels) { Fail "the background screenshot at ${percent}% is not what bbs-app.exe shows" }
+}
+Note "SKIPPED: 200% is not compared, Windows offers at most 175% on a $largestRunnerResolution screen"
 if ($failed) { throw 'a check failed; see the FAILED lines in evidence.txt' }
