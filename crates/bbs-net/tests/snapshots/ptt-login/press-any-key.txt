@@ -1,0 +1,8 @@
+cursor 23,79
+20 text    |      歡迎您再度拜訪，上次您是從 xxxxxxxxxxxx 連往本站。|
+20 fg      |wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwyyyyyyyyyyyyywwwwwwwwww|
+20 bold    |.................................xxxxxxxxxxxxx..........|
+23 text    | ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ 請按任意鍵繼續 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  |
+23 fg      |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbwwwwwwwwwwwwwwwwbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+23 bg      |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+23 bold    |xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|

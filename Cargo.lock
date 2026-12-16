@@ -701,7 +701,9 @@ dependencies = [
 name = "bbs-net"
 version = "0.1.0"
 dependencies = [
+ "bbs-codec",
  "bbs-net",
+ "bbs-screen",
  "crossterm",
  "encoding_rs",
  "futures-util",

@@ -1,0 +1,23 @@
+cursor 23,79
+00 text    |夢空愛里鈴|
+01 text    |https://www.youtube.com/channel/UC0Dq5uZeyjINiJ-BZQugr9g|
+02 text    |ほしまるりぼん|
+03 text    |https://www.youtube.com/channel/UCXDX-SYNjdmQtGpWBQYl0aw|
+04 text    |まのせまの    Nou±TaRinTV所屬|
+05 text    |https://www.youtube.com/channel/UCI0qVOZLaJEhbNheREENBGA|
+11 text    |祝以上角色和聲優生日快樂|
+15 text    |(2025)|
+16 text    |#1fFjebb5 (C_Chat)|
+17 text    |https://www.ptt.cc/bbs/C_Chat/M.1765726757.A.945.html|
+19 text    |--|
+20 text    |※ 發信站: 批踢踢實業坊(ptt.cc), 來自: xxxxxxxxxxxxxx (臺灣)|
+20 fg      |gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg|
+21 text    |※ 文章網址: https://www.ptt.cc/bbs/C_Chat/M.1797263923.A.BAD.html|
+21 fg      |gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg|
+22 text    |推 key7110: 祝12 / 14生日的聲優和角色生日快樂                      12/15 00:01|
+22 fg      |wwwyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyywwwwwwwwwww|
+22 bold    |xxxxxxxxxx....................................................................|
+23 text    |  瀏覽 第 14/14 頁 (100%)  目前顯示: 第 283~305 行 (y)回應     (←)離開(h)說明 |
+23 fg      |wwwwwwwwwwwwwwwwwwwwwwwwwwkkkkkkkkkkkkkkkkkkkkkkkkkrrrkkkkkkkkkrrrrkkkkrrrkkkkk|
+23 bg      |bbbbbbbbbbbbbbbbbbbbbbbbbbwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+23 bold    |..........................xxxxxxxxxxxxxxxxxxxxxxxx.............................|

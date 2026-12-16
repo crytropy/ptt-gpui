@@ -17,7 +17,7 @@ ptt-gpui-recording 1
 - 之後每行是 `<毫秒> <十六進位>`：從連線建立開始算的毫秒數，一個空白，再接這一包收到的位元組（每個位元組兩個十六進位字，大小寫都可以）。
 - 一行就是 WebSocket 收到的一包，不合併也不拆開。
 - 位元組是**原始**的：telnet 的 IAC 協商也在裡面，Big5-UAO 不轉碼。
-- **重播的人要自己去掉 IAC。** 拿錄製檔當畫面輸入的程式（#7、#9）一定要先把位元組餵給 `bbs_net::telnet::TelnetFilter`，只用它的 `downstream_data`；直接把檔案內容當畫面資料會把協商位元組畫上去。用 `FakeServer` 重播再 `connect` 的話，連線本身就會過濾。
+- **重播的人要自己去掉 IAC。** 拿錄製檔當畫面輸入的程式（`ptt-replay`、#7、#9）一定要先把位元組餵給 `bbs_net::telnet::TelnetFilter`，只用它的 `downstream_data`；直接把檔案內容當畫面資料會把協商位元組畫上去。用 `FakeServer` 重播再 `connect` 的話，連線本身就會過濾。
 - 空行會被略過。
 - **只有下行。** 鍵盤送出去的位元組（包括密碼）從來不寫進檔案，有測試證明（`crates/bbs-net/tests/connection.rs` 的 `typed_password_never_reaches_the_recording`）。
 
@@ -80,7 +80,39 @@ CI 的 `cargo test` 就會跑到它，有漏遮的 IP 就會紅。它不檢查 I
 
 `.gitattributes` 把 `*.rec` 固定成 LF 換行。
 
-## 重播（測試用）
+## 重播成文字快照
+
+`ptt-replay` 把錄製檔重播進解碼和**畫面模型**，印出文字快照。不開視窗，也不連線：
+
+```
+cargo run -p bbs-net --features replay --bin ptt-replay -- --at 13260 recordings/ptt-login.masked.rec
+```
+
+- `--at <毫秒>`：重播到那個時間就停，同一毫秒的每一包都算進去。毫秒就是錄製檔每行的第一個數字。不給就重播到最後。
+- `--out <檔名>`：寫進檔案，不印出來。PowerShell 的 `>` 可能改掉編碼，存檔用這個。
+- 快照第一行是游標（列,欄，從 0 算起）；之後每列先印字（`text`），再印跟預設不一樣的樣式層：`fg`、`bg`、`bold`、`reverse`、`blink`。樣式層一個字母一格，所以全形字佔兩個字母，雙色字的兩個字母會不一樣。顏色字母是 `krgybmcw`（黑紅綠黃藍洋紅青白），大寫是亮色。
+- 不支援的控制序列會列在 stderr 的 `unsupported:` 後面。送到一半就斷掉的序列，還有被拒絕的捲動區域（不到兩列，例如 `ESC[3;3r`），不會列出來。
+
+程式裡用 `bbs-net` 的 `replay` 功能：`bbs_net::replay::replay` 和 `replay_until`。
+
+### 快照比對
+
+`crates/bbs-net/tests/replay.rs` 拿 `ptt-login.masked.rec` 的每種**頁面**跟 `crates/bbs-net/tests/snapshots/ptt-login/` 裡的檔案比對。**畫面模型**真的該變的時候，用 `--out` 重寫那個檔案，看過 diff 再 commit。
+
+### 刻意不支援的控制序列
+
+同一個測試檔會檢查錄製檔裡不支援的控制序列剛好是下面這些，多一個或少一個都會紅：
+
+| 序列 | 是什麼 | 為什麼不支援 |
+| --- | --- | --- |
+| `^G` | 響鈴 | 不影響**畫面模型** |
+| `^@` | NUL | 填充用，沒有字 |
+| `ESC[6n` | 問游標位置 | 要回答就得送上行，解碼只管下行 |
+| `ESC[66m` | 登入頁圖裡不存在的色碼 | 標準沒有 66；同一串裡的其他色碼照樣生效 |
+| `ESC[?1000l`、`ESC[?1002l`、`ESC[?1003l`、`ESC[?1006l` | 關掉滑鼠回報 | 客戶端本來就不回報滑鼠 |
+| `ESC[?2026h`、`ESC[?2026l` | 同步更新的開始和結束 | 只影響什麼時候重畫，不影響內容 |
+
+## 用假伺服器重播（測試用）
 
 開 `bbs-net` 的 `test-support` 功能後可以用 `bbs_net::test_support::FakeServer`：
 

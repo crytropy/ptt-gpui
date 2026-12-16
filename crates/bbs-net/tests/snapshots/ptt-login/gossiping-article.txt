@@ -1,0 +1,35 @@
+cursor 23,79
+00 text    | 作者  GGININDER4NI (GGYOININ)                                看板  Gossiping |
+00 fg      |bbbbbbwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwbbbbbbwwwwwwwwwww|
+00 bg      |wwwwwwbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbwwwwwwbbbbbbbbbbb|
+01 text    | 標題  [問卦] 以前的漫威怎麼那麼好看？                                        |
+01 fg      |bbbbbbwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+01 bg      |wwwwwwbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+02 text    | 時間  Tue Dec 15 00:29:25 2026                                               |
+02 fg      |bbbbbbwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+02 bg      |wwwwwwbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+03 text    |───────────────────────────────────────|
+03 fg      |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+05 text    |乳啼喇|
+06 text    |過幾天復仇者要上映了|
+07 text    |但看到預告那麼多不認識的龍套面孔|
+08 text    |才發現自己從復仇4過後已經五六年沒認真追了|
+09 text    |挖出十幾年前在超商買的一片390元的鋼鐵人DVD複習|
+10 text    |那時候一張電影票才150元 跟朋友們一起看了兩次|
+11 text    |以前的角色真的刻畫的好生動好有靈魂|
+12 text    |重溫一次鋼鐵人突然覺得好感動|
+13 text    |特效完全不輸現在商業大片 甚至更好|
+14 text    |那時候還有變形金剛上映也是超好看|
+15 text    |十幾年前能悠哉的看電影真的好幸福|
+16 text    |現在生活步調好快 物價好高|
+17 text    |只有時間看些沒營養的AI幹片|
+18 text    |是阿肥貴古了嗎？還是以前的電影真的好看|
+19 text    |油咪油瓜？嘻嘻！|
+21 text    |-----|
+22 text    |Sent from PttX on my iPhone|
+22 fg      |wwwwwwwwwwyyyywwwwwwwwwwwww|
+22 bold    |..........xxxx.............|
+23 text    |  瀏覽 第 1/2 頁 ( 85%)  目前顯示: 第 01~22 行 (y)回應(X)推文  (←)離開(h)說明 |
+23 fg      |yyyyyyyyyyyyyyyyyyyyyyyykkkkkkkkkkkkkkkkkkkkkkkrrrkkkkrrrkkkkkkrrrrkkkkrrrkkkkk|
+23 bg      |mmmmmmmmmmmmmmmmmmmmmmmmwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+23 bold    |........................xxxxxxxxxxxxxxxxxxxxxx.................................|

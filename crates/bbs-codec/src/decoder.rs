@@ -1,29 +1,44 @@
-use bbs_screen::{EraseRange, Position, ScreenEvent, Style};
+use bbs_screen::{EraseRange, Position, ROWS, ScreenEvent, Style};
 
 use crate::{big5_uao, style};
 
-const ESCAPE: u8 = 0x1B;
-const CANCEL: u8 = 0x18;
-const SUBSTITUTE: u8 = 0x1A;
-const LONGEST_PARAMETERS: usize = 256;
+const ESCAPE_BYTE: u8 = 0x1B;
+const CANCEL_BYTE: u8 = 0x18;
+const SUBSTITUTE_BYTE: u8 = 0x1A;
+const LONGEST_SEQUENCE: usize = 256;
 
 #[derive(Debug, Default)]
 enum State {
     #[default]
     Text,
-    Trail {
-        lead: u8,
-    },
-    Escape,
-    Control {
-        parameters: Vec<u8>,
-    },
+    InSequence(Sequence),
+}
+
+#[derive(Debug)]
+enum Sequence {
+    Escape { intermediates: Vec<u8> },
+    Control { parameters: Vec<u8> },
+}
+
+impl Sequence {
+    fn start() -> Self {
+        Self::Escape {
+            intermediates: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug)]
+struct HeldLead {
+    byte: u8,
+    style: Style,
 }
 
 #[derive(Debug, Default)]
 pub struct Decoder {
     state: State,
     style: Style,
+    held_lead: Option<HeldLead>,
 }
 
 impl Decoder {
@@ -42,59 +57,102 @@ impl Decoder {
     fn decode_byte(&mut self, byte: u8, events: &mut Vec<ScreenEvent>) {
         match std::mem::take(&mut self.state) {
             State::Text => self.decode_text(byte, events),
-            State::Trail { lead } => match big5_uao::decode(lead, byte) {
-                Some(character) => events.push(self.wide(character)),
-                None => {
-                    events.push(self.narrow(char::REPLACEMENT_CHARACTER));
-                    self.decode_text(byte, events);
-                }
-            },
-            sequence => self.decode_sequence(sequence, byte, events),
+            State::InSequence(sequence) => self.decode_sequence(sequence, byte, events),
         }
     }
 
     fn decode_text(&mut self, byte: u8, events: &mut Vec<ScreenEvent>) {
+        if byte == ESCAPE_BYTE {
+            self.state = State::InSequence(Sequence::start());
+            return;
+        }
+        if let Some(lead) = &self.held_lead
+            && let Some(character) = big5_uao::decode(lead.byte, byte)
+        {
+            events.push(ScreenEvent::PrintWide {
+                character,
+                left_style: lead.style,
+                right_style: self.style,
+            });
+            self.held_lead = None;
+            return;
+        }
+        self.give_up_held_lead(events);
         match byte {
-            ESCAPE => self.state = State::Escape,
             0x20..=0x7E => events.push(self.narrow(char::from(byte))),
-            0x00..=0x1F | 0x7F => events.extend(control_character(byte)),
-            lead if big5_uao::is_lead(lead) => self.state = State::Trail { lead },
+            0x00..=0x1F | 0x7F => events.push(control_character(byte)),
+            lead if big5_uao::is_lead(lead) => {
+                self.held_lead = Some(HeldLead {
+                    byte: lead,
+                    style: self.style,
+                });
+            }
             _ => events.push(self.narrow(char::REPLACEMENT_CHARACTER)),
         }
     }
 
-    fn decode_sequence(&mut self, sequence: State, byte: u8, events: &mut Vec<ScreenEvent>) {
+    fn decode_sequence(&mut self, sequence: Sequence, byte: u8, events: &mut Vec<ScreenEvent>) {
         match (sequence, byte) {
-            (_, ESCAPE) => self.state = State::Escape,
-            (_, CANCEL | SUBSTITUTE) => {}
-            (_, 0x80..) => self.decode_text(byte, events),
+            (_, ESCAPE_BYTE) => {
+                self.give_up_held_lead(events);
+                self.state = State::InSequence(Sequence::start());
+            }
+            (_, CANCEL_BYTE | SUBSTITUTE_BYTE) => self.give_up_held_lead(events),
+            (_, 0x80..) => {
+                self.give_up_held_lead(events);
+                self.decode_text(byte, events);
+            }
             (sequence, 0x00..=0x1F | 0x7F) => {
-                events.extend(control_character(byte));
-                self.state = sequence;
+                self.give_up_held_lead(events);
+                events.push(control_character(byte));
+                self.state = State::InSequence(sequence);
             }
-            (State::Escape, b'[') => {
-                self.state = State::Control {
+            (Sequence::Escape { intermediates }, b'[') if intermediates.is_empty() => {
+                self.state = State::InSequence(Sequence::Control {
                     parameters: Vec::new(),
-                };
+                });
             }
-            (State::Escape, 0x20..=0x2F) => self.state = State::Escape,
-            (State::Control { mut parameters }, 0x20..=0x3F) => {
-                if parameters.len() < LONGEST_PARAMETERS {
-                    parameters.push(byte);
+            (Sequence::Escape { mut intermediates }, 0x20..=0x2F) => {
+                collect(&mut intermediates, byte);
+                self.state = State::InSequence(Sequence::Escape { intermediates });
+            }
+            (Sequence::Escape { intermediates }, _) => {
+                self.give_up_held_lead(events);
+                events.push(match (intermediates.as_slice(), byte) {
+                    ([], b'M') => ScreenEvent::ReverseLineFeed,
+                    _ => unsupported("ESC", &intermediates, byte),
+                });
+            }
+            (Sequence::Control { mut parameters }, 0x20..=0x3F) => {
+                collect(&mut parameters, byte);
+                self.state = State::InSequence(Sequence::Control { parameters });
+            }
+            (Sequence::Control { parameters }, _) => match (byte, parse_numbers(&parameters)) {
+                (b'm', Some(numbers)) => {
+                    let unsupported_codes = style::select(&mut self.style, &numbers);
+                    events.extend(
+                        unsupported_codes
+                            .iter()
+                            .map(|code| unsupported("ESC[", code.to_string().as_bytes(), byte)),
+                    );
                 }
-                self.state = State::Control { parameters };
-            }
-            (State::Control { parameters }, _) => {
-                if let Some(numbers) = parse_numbers(&parameters) {
-                    if byte == b'm' {
-                        style::select(&mut self.style, &numbers);
-                    } else {
-                        events.extend(control_sequence(byte, &numbers));
-                    }
+                (_, numbers) => {
+                    self.give_up_held_lead(events);
+                    let event = match numbers {
+                        Some(numbers) => control_sequence(byte, &numbers),
+                        None => private_sequence(byte, &parameters),
+                    };
+                    events.push(event.unwrap_or_else(|| unsupported("ESC[", &parameters, byte)));
                 }
-            }
-            _ => {}
+            },
         }
+    }
+
+    fn give_up_held_lead(&mut self, events: &mut Vec<ScreenEvent>) {
+        events.extend(self.held_lead.take().map(|lead| ScreenEvent::PrintNarrow {
+            character: char::REPLACEMENT_CHARACTER,
+            style: lead.style,
+        }));
     }
 
     fn narrow(&self, character: char) -> ScreenEvent {
@@ -103,23 +161,27 @@ impl Decoder {
             style: self.style,
         }
     }
+}
 
-    fn wide(&self, character: char) -> ScreenEvent {
-        ScreenEvent::PrintWide {
-            character,
-            left_style: self.style,
-            right_style: self.style,
-        }
+fn collect(sequence: &mut Vec<u8>, byte: u8) {
+    if sequence.len() < LONGEST_SEQUENCE {
+        sequence.push(byte);
     }
 }
 
-fn control_character(byte: u8) -> Option<ScreenEvent> {
+fn unsupported(introducer: &str, middle: &[u8], final_byte: u8) -> ScreenEvent {
+    let middle = String::from_utf8_lossy(middle);
+    let final_character = char::from(final_byte);
+    ScreenEvent::Unsupported(format!("{introducer}{middle}{final_character}"))
+}
+
+fn control_character(byte: u8) -> ScreenEvent {
     match byte {
-        0x08 => Some(ScreenEvent::MoveLeft(1)),
-        b'\t' => Some(ScreenEvent::Tab),
-        b'\n' => Some(ScreenEvent::LineFeed),
-        b'\r' => Some(ScreenEvent::CarriageReturn),
-        _ => None,
+        0x08 => ScreenEvent::MoveLeft(1),
+        b'\t' => ScreenEvent::Tab,
+        b'\n' => ScreenEvent::LineFeed,
+        b'\r' => ScreenEvent::CarriageReturn,
+        _ => ScreenEvent::Unsupported(format!("^{}", char::from(byte ^ 0x40))),
     }
 }
 
@@ -146,8 +208,23 @@ fn control_sequence(final_byte: u8, numbers: &[usize]) -> Option<ScreenEvent> {
             row: count(0) - 1,
             column: count(1) - 1,
         })),
+        b'r' => Some(ScreenEvent::SetScrollRegion {
+            top: count(0) - 1,
+            bottom: match numbers.get(1) {
+                None | Some(0) => ROWS - 1,
+                Some(bottom) => bottom - 1,
+            },
+        }),
         b'J' => erase_range(numbers).map(ScreenEvent::EraseInScreen),
         b'K' => erase_range(numbers).map(ScreenEvent::EraseInLine),
+        _ => None,
+    }
+}
+
+fn private_sequence(final_byte: u8, parameters: &[u8]) -> Option<ScreenEvent> {
+    match (parameters, final_byte) {
+        (b"?7", b'h') => Some(ScreenEvent::SetWrapping(true)),
+        (b"?7", b'l') => Some(ScreenEvent::SetWrapping(false)),
         _ => None,
     }
 }

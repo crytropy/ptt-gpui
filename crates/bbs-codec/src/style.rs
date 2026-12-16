@@ -1,6 +1,7 @@
 use bbs_screen::{Color, Style};
 
-pub(crate) fn select(style: &mut Style, numbers: &[usize]) {
+pub(crate) fn select(style: &mut Style, numbers: &[usize]) -> Vec<usize> {
+    let mut unsupported = Vec::new();
     for number in numbers {
         match *number {
             0 => *style = Style::default(),
@@ -16,7 +17,8 @@ pub(crate) fn select(style: &mut Style, numbers: &[usize]) {
             49 => style.background = Style::default().background,
             code @ 90..=97 => style.foreground = Color::ALL[code - 90 + 8],
             code @ 100..=107 => style.background = Color::ALL[code - 100 + 8],
-            _ => {}
+            code => unsupported.push(code),
         }
     }
+    unsupported
 }

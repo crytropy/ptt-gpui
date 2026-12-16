@@ -1,0 +1,72 @@
+cursor 19,1
+00 text    |【板主:ubcs/nowitzkixd/..】[八翻] 尊重 包容 友善 清新健康     看板《Gossiping》|
+00 fg      |wwwwwwwwwwwwwwwwwwwwwwwwwwwyyyyyyyyyyyyyyyyyyyyyyyyyyyyyywwwwwwwwwwwwwwwwwwwwww|
+00 bg      |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+00 bold    |xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+01 text    |[→]閱讀 [z]精華區 [Tab]文摘 [s]選擇看板 [b]進板 [i]看板設定 [^X]轉錄 [/]搜尋|
+02 text    |   編號    日 期 作  者       文  章  標  題                          人氣:3099 |
+02 fg      |kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk|
+02 bg      |wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+03 text    | 778880 + 512/14 s213092921   R: [新聞] 打不過就禁？Kimi K3震撼彈觸動華府神|
+03 fg      |wwwwwwwwwggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+03 bold    |.........xx................................................................|
+04 text    | 778881 +  12/14 access4096   □ [新聞] 總統帶頭炒股！李在明喊話全球投資人買|
+04 fg      |wwwwwwwwwkkwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+04 bold    |.........xx.................................................................|
+05 text    | 778882 + 312/14 iam168888888 □ [新聞] 命理師斷言「藍2028若不推…」賴清德穩了|
+05 fg      |wwwwwwwwwggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+05 bold    |.........xx...................................................................|
+06 text    | 778883 + 112/14 GKKR         □ [問卦] 廣告一直推薦我寫真集電子書|
+06 fg      |wwwwwwwwwggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+06 bold    |.........xx.......................................................|
+07 text    | 778884 + 312/14 idunhav1     □ [新聞] 李在明抵達美國出席G20 川普突告白「很喜|
+07 fg      |wwwwwwwwwggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+07 bold    |.........xx...................................................................|
+08 text    | 778885 + 312/14 ffreakk      □ [問卦] 小孩哭鬧父母是怎麼忍的|
+08 fg      |wwwwwwwwwggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+08 bold    |.........xx...................................................|
+09 text    | 778886 + 312/14 lonzoball02  □ [問卦] 小米汽車評價如何|
+09 fg      |wwwwwwwwwggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+09 bold    |.........xx.............................................|
+10 text    | 778887 +  12/14 XDGEE        □ [新聞]證實找網軍洗訊息？鄭麗文：黨中央會有SOP|
+10 fg      |wwwwwwwwwkkwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+10 bold    |.........xx...................................................................|
+11 text    | 778888 +1512/15 monnom       □ [新聞] Meta祕密「毀書餵AI」！擬掃描2000萬本　|
+11 fg      |wwwwwwwwwyywwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+11 bold    |.........xx...................................................................|
+12 text    | 778889 + 212/15 KVSU         R: [問卦] 為什麼台灣男人突然不想結婚了?|
+12 fg      |wwwwwwwwwggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+12 bold    |.........xx..........................................................|
+13 text    | 778890 +  12/15 takase       R: [新聞]證實找網軍洗訊息？鄭麗文：黨中央會有SOP|
+13 fg      |wwwwwwwwwkkwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+13 bold    |.........xx......xxxxxx.......................................................|
+14 text    | 778891 +  12/15 superRKO     □ [問卦] 曼聯降級會怎樣?|
+14 fg      |wwwwwwwwwkkwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+14 bold    |.........xx......xxxxxxxx..............................|
+15 text    | 778892 +  12/15 luciffar     □ [問卦] 遊戲工程模式能測些甚麼?|
+15 fg      |wwwwwwwwwkkwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+15 bold    |.........xx....................................................|
+16 text    | 778893 +  12/15 takashi001   □ [問卦] 保險套比避孕藥還要貴|
+16 fg      |wwwwwwwwwkkwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+16 bold    |.........xx.................................................|
+17 text    | 778894 +  12/15 NightMeow    R: [問卦] AI能取代醫師和老師嗎|
+17 fg      |wwwwwwwwwkkwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+17 bold    |.........xx......xxxxxxxxxxx................................|
+18 text    | 778895 +  12/15 GGININDER4NI □ [問卦] 以前的漫威怎麼那麼好看？|
+18 fg      |wwwwwwwwwkkwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+18 bold    |.........xx.....................................................|
+19 text    |●78896 +  12/15 Dinenger     R: [新聞] 87萬粉大胃王挑戰「30秒嗑光烤全雞」失…|
+19 fg      |wwwwwwwwwkkwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+19 bold    |.........xx...................................................................|
+20 text    |    ★  !   2/21 ubcs         □ [公告] 八卦板板規(2026.02.21)|
+20 fg      |wwyyyyywwkkwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+20 bold    |..xxxxx..xx......................xxxxxx.......................|
+21 text    |    ★  =爆 7/30 ubcs         □ [公告] 禁止三立新聞張貼一年、鏡相關媒體加罰|
+21 fg      |wwyyyyywwrrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+21 bold    |..xxxxx..xx......................xxxxxx.....................................|
+22 text    |    ★  =9612/13 nowitzkixd   □ [公告] 水桶公告|
+22 fg      |wwyyyyywwyywwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+22 bold    |..xxxxx..xx......................xxxxxx.........|
+23 text    | 文章列表  (^P)發表 (y)回應 (X)推文 (d)刪除 (→)閱讀 (b)進板  (←)離開 (h)說明 |
+23 fg      |bbbbbbbbbbkrrrrkkkkkrrrkkkkkrrrkkkkkrrrkkkkkrrrrkkkkkrrrkkkkkkrrrrkkkkkrrrkkkkk|
+23 bg      |ccccccccccwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|

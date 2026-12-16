@@ -170,6 +170,42 @@ fn a_wide_character_that_does_not_fit_moves_to_the_next_row() {
 }
 
 #[test]
+fn with_wrapping_off_text_past_the_edge_overwrites_the_end_of_the_row() {
+    let line = "x".repeat(79);
+
+    assert_snapshot(
+        format!("\x1b[?7l{line}abc").as_bytes(),
+        &["cursor 0,79", &format!("00 text    |{line}c|")],
+    );
+    assert_snapshot(
+        &[b"\x1b[?7l", line.as_bytes(), b"a\xa4\xa4"].concat(),
+        &["cursor 0,79", &format!("00 text    |{}中|", "x".repeat(78))],
+    );
+    assert_snapshot(
+        format!("\x1b[?7l{line}ab\x1b[?7hcd").as_bytes(),
+        &[
+            "cursor 1,1",
+            &format!("00 text    |{line}c|"),
+            "01 text    |d|",
+        ],
+    );
+}
+
+#[test]
+fn turning_wrapping_on_again_keeps_the_wrap_waiting_at_the_edge() {
+    let line = "x".repeat(80);
+
+    assert_snapshot(
+        format!("{line}\x1b[?7hy").as_bytes(),
+        &[
+            "cursor 1,1",
+            &format!("00 text    |{line}|"),
+            "01 text    |y|",
+        ],
+    );
+}
+
+#[test]
 fn wrapping_on_the_last_row_scrolls_every_row_up() {
     assert_snapshot(
         b"\x1b[24;80Hab",
@@ -181,10 +217,120 @@ fn wrapping_on_the_last_row_scrolls_every_row_up() {
     );
 }
 
+const ROWS_A_TO_F: &[u8] = b"a\r\nb\r\nc\r\nd\r\ne\r\nf";
+
+#[track_caller]
+fn assert_rows_after(sequence: &[u8], cursor: &str, rows: &[&str]) {
+    let mut expected = format!("cursor {cursor}\n");
+    for (row, text) in rows.iter().enumerate() {
+        if !text.is_empty() {
+            expected.push_str(&format!("{row:02} text    |{text}|\n"));
+        }
+    }
+    assert_eq!(snapshot_of_packets(&[ROWS_A_TO_F, sequence]), expected);
+}
+
+#[test]
+fn a_line_feed_on_the_last_row_of_the_scroll_region_scrolls_only_the_region_up() {
+    assert_rows_after(
+        b"\x1b[2;4r\x1b[4;1H\nX",
+        "3,1",
+        &["a", "c", "d", "X", "e", "f"],
+    );
+    assert_rows_after(
+        b"\x1b[2;4r\x1b[4;1H\n\n\n\n",
+        "3,0",
+        &["a", "", "", "", "e", "f"],
+    );
+}
+
+#[test]
+fn a_line_feed_elsewhere_only_moves_the_cursor_while_a_scroll_region_is_set() {
+    assert_rows_after(
+        b"\x1b[2;4r\x1b[2;1H\n",
+        "2,0",
+        &["a", "b", "c", "d", "e", "f"],
+    );
+    assert_rows_after(
+        b"\x1b[2;4r\x1b[24;1H\n",
+        "23,0",
+        &["a", "b", "c", "d", "e", "f"],
+    );
+}
+
+#[test]
+fn wrapping_on_the_last_row_of_the_scroll_region_scrolls_only_the_region_up() {
+    assert_rows_after(
+        b"\x1b[2;4r\x1b[4;80HXY",
+        "3,1",
+        &["a", "c", &format!("d{}X", " ".repeat(78)), "Y", "e", "f"],
+    );
+}
+
+#[test]
+fn a_reverse_line_feed_on_the_first_row_of_the_scroll_region_scrolls_only_the_region_down() {
+    assert_rows_after(
+        b"\x1b[2;4r\x1b[2;3H\x1bM",
+        "1,2",
+        &["a", "", "b", "c", "e", "f"],
+    );
+    assert_rows_after(b"\x1b[H\x1bM", "0,0", &["", "a", "b", "c", "d", "e", "f"]);
+}
+
+#[test]
+fn a_reverse_line_feed_elsewhere_only_moves_the_cursor_up() {
+    assert_rows_after(
+        b"\x1b[2;4r\x1b[4;3H\x1bM",
+        "2,2",
+        &["a", "b", "c", "d", "e", "f"],
+    );
+    assert_rows_after(
+        b"\x1b[2;4r\x1b[1;3H\x1bM",
+        "0,2",
+        &["a", "b", "c", "d", "e", "f"],
+    );
+}
+
+#[test]
+fn setting_the_scroll_region_moves_the_cursor_to_the_top_left() {
+    let untouched = &["a", "b", "c", "d", "e", "f"];
+    assert_rows_after(b"\x1b[2;4r", "0,0", untouched);
+    assert_rows_after(b"\x1b[r", "0,0", untouched);
+}
+
+#[test]
+fn a_scroll_region_without_numbers_is_the_whole_grid_again() {
+    let scrolled = &["b", "c", "d", "e", "f"];
+    assert_rows_after(b"\x1b[2;4r\x1b[r\x1b[24;1H\n", "23,0", scrolled);
+    assert_rows_after(b"\x1b[2;4r\x1b[1;99r\x1b[24;1H\n", "23,0", scrolled);
+}
+
+#[test]
+fn a_scroll_region_of_less_than_two_rows_is_ignored() {
+    let scrolled = &["b", "c", "d", "e", "f"];
+    assert_rows_after(b"\x1b[3;3r", "5,1", &["a", "b", "c", "d", "e", "f"]);
+    assert_rows_after(b"\x1b[4;2r\x1b[24;1H\n", "23,0", scrolled);
+    assert_rows_after(b"\x1b[99;99r\x1b[24;1H\n", "23,0", scrolled);
+}
+
+#[test]
+fn moving_up_or_down_inside_the_scroll_region_stops_at_its_edges() {
+    let untouched = &["a", "b", "c", "d", "e", "f"];
+    assert_rows_after(b"\x1b[2;4r\x1b[3;1H\x1b[9A", "1,0", untouched);
+    assert_rows_after(b"\x1b[2;4r\x1b[3;1H\x1b[9B", "3,0", untouched);
+    assert_rows_after(b"\x1b[2;4r\x1b[1;1H\x1b[9A", "0,0", untouched);
+    assert_rows_after(b"\x1b[2;4r\x1b[6;1H\x1b[99B", "23,0", untouched);
+}
+
+#[test]
+fn an_escape_sequence_with_an_intermediate_byte_is_not_a_reverse_line_feed() {
+    assert_rows_after(b"\x1b[H\x1b(M", "0,0", &["a", "b", "c", "d", "e", "f"]);
+}
+
 #[test]
 fn unsupported_sequences_leave_no_trace() {
     assert_snapshot(
-        b"a\x1b[6n\x1b[?1006l\x1b[?7h\x1b(Bb\x1b=c\x07\x00\x7fd\x1b[1 qe",
+        b"a\x1b[6n\x1b[?1006l\x1b(Bb\x1b=c\x07\x00\x7fd\x1b[1 qe",
         &["cursor 0,5", "00 text    |abcde|"],
     );
 }
@@ -294,6 +440,47 @@ fn a_wide_character_carries_its_color_in_both_halves() {
 }
 
 #[test]
+fn a_color_change_between_the_two_bytes_colors_each_half_on_its_own() {
+    assert_snapshot(
+        b"\x1b[31;42m\xa4\x1b[1;34;43m\xa4b",
+        &[
+            "cursor 0,3",
+            "00 text    |中b|",
+            "00 fg      |rbb|",
+            "00 bg      |gyy|",
+            "00 bold    |.xx|",
+        ],
+    );
+}
+
+#[test]
+fn several_color_changes_between_the_two_bytes_all_apply_to_the_right_half() {
+    assert_snapshot(
+        b"\x1b[31m\xa4\x1b[m\x1b[32m\x1b[44m\xa4",
+        &[
+            "cursor 0,2",
+            "00 text    |中|",
+            "00 fg      |rg|",
+            "00 bg      |kb|",
+        ],
+    );
+}
+
+#[test]
+fn a_first_byte_whose_second_byte_never_comes_shows_a_replacement_in_its_own_color() {
+    assert_snapshot(
+        b"\x1b[31m\xa4\x1b[32m x\x1b[33m\xa4\x1b[2;1Hy\xa4\x1b(B\xa4\x1b\x18\xa4\x1b[34\xa4\xa4",
+        &[
+            "cursor 1,6",
+            "00 text    |\u{fffd} x\u{fffd}|",
+            "00 fg      |rggy|",
+            "01 text    |y\u{fffd}\u{fffd}\u{fffd}中|",
+            "01 fg      |yyyyyy|",
+        ],
+    );
+}
+
+#[test]
 fn attributes_add_up_until_they_are_turned_off_or_reset() {
     assert_snapshot(
         b"\x1b[1ma\x1b[5mb\x1b[7mc\x1b[22md\x1b[25me\x1b[27mf\x1b[1;5;7mg\x1b[mh\x1b[1mi\x1b[0mj",
@@ -325,7 +512,9 @@ fn a_reset_in_the_middle_of_a_color_sequence_clears_what_came_before() {
 fn splitting_the_bytes_into_packets_anywhere_changes_nothing() {
     let page: &[u8] = b"\x1b[H\x1b[2J\x1b[1;37;44m\xa1\xb9 \xac\xdd\xaaO \x1b[0;5;7mPTT\x1b[m\r\n\
         \x1b[3;10H\x1b[32m\x83\xf6\xc7\x55\x1b[K\x1b[2A\x1b[4D\x9d\xde\ttab\x08X\
+        \x1b[31m\xa4\x1b[1;32;44m\xa4\xa4\x1b[m\x1b[33m\xe5\x1b[m\
         \x1b[?25l\x1b(B\x1b[6n\xa4\x1b[m\xff\xa4 \x1b[12\x18z\
+        \x1b[5;9r\x1b[9;1H\n\xa4\xa4\x1b[5;1H\x1bM\xa4\xe5\x1b[r\
         \x1b[24;79H\xa4\xa4\xa4\xe5\n\x1b[1K\x1b[91;107mend";
     let whole = snapshot_of_packets(&[page]);
 

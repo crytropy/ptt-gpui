@@ -1,0 +1,70 @@
+cursor 3,1
+00 text    |【看板列表】                     批踢踢實業坊                                  |
+00 fg      |wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwyyyyyyyyyyyywwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+00 bg      |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+00 bold    |xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+01 text    |[y]列出全部 [→]進入 [s]找看板 [/]搜尋 [c]新文章 [S]排序 [PgUp]上頁 [PgDn]下頁|
+02 text    |   編號   看  板       類別   中   文   敘   述                 … 板   主      |
+02 fg      |kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk|
+02 bg      |wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+03 text    |●    1 ˇGossiping    綜合 ◎[八翻] 尊重 包容 友善 清新健康    爆!ubcs/nowit…|
+03 fg      |wwwwwwwwrrcccccccccwwwwgggggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrrrwwwwwwwwwwww|
+03 bold    |........xxxxxxxxxxx....xxxxx....................................xxx............|
+04 text    |      2 ˇHatePolitics Hate ◎[政黑] 馬卡龍56挺二階堂ヒロ選總統 HOTgerund/tn0…|
+04 fg      |wwwwwwwwrrccccccccccccwyyyyywwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+04 bold    |........xxxxxxxxxxxxxx..........................................xxx............|
+05 text    |      3 ˇC_Chat       閒談 ◎[希洽] GOTY GTA6                  爆!daniel0527…|
+05 fg      |wwwwwwwwrrccccccwwwwwwwyyyyywwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrrrwwwwwwwwwwww|
+05 bold    |........xxxxxxxx................................................xxx............|
+06 text    |      4 ˇMarginalman  邊緣 ◎[原批] 希格雯讚讚                 HOTPogChampLU…|
+06 fg      |wwwwwwwwrrcccccccccccwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+06 bold    |........xxxxxxxxxxxxx...........................................xxx............|
+07 text    |      5 ˇStock        學術 ◎[股票] 板主徵選中                 爆!rayccccc/P…|
+07 fg      |wwwwwwwwrrcccccwwwwwwwwgggggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrrrwwwwwwwwwwww|
+07 bold    |........xxxxxxx........xxxxx....................................xxx............|
+08 text    |      6 ˇPC_Shopping  硬體 ◎[電蝦] 等等黨的大勝利要來了嗎?    HOTAreLies/We…|
+08 fg      |wwwwwwwwrrcccccccccccwwyyyyywwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+08 bold    |........xxxxxxxxxxxxx...........................................xxx............|
+09 text    |      7 ˇwatch        購一 ◎[錶板] Show me your Watch!        39 sweshi|
+09 fg      |wwwwwwwwrrcccccwwwwwwwwyyyyywwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwyywwwwwww|
+09 bold    |........xxxxxxx........xxxxx....................................xx.......|
+10 text    |      8 ˇmovie        綜合 ◎[電影] 快來投票選板主     [投票中]HOTlongbow2/…|
+10 fg      |wwwwwwwwrrcccccwwwwwwwwgggggwwwwwwwwwwwwwwwwwwwwwwwwwwwwyyyyyyyywwwwwwwwwwwwww|
+10 bold    |........xxxxxxx........xxxxx............................xxxxxxxxxxx...........|
+11 text    |      9 ˇAI           軟體 ◎ AI 綜合討論：生成與代理人        51 ZMTL/andyl…|
+11 fg      |wwwwwwwwrrccwwwwwwwwwwwyyyyywwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrrrwwwwwwwwwwww|
+11 bold    |........xxxx...........xxxxx....................................xxx............|
+12 text    |     10 ˇBaseball     棒球 ◎[棒球] CPBL冬盟首冠               HOTGreenChamb…|
+12 fg      |wwwwwwwwrrcccccccccwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+12 bold    |........xxxxxxxxxxx....xxxxx....................................xxx............|
+13 text    |     11 ˇSteam        平台 ◎本板禁止買賣合購代購代刷          HOThn9480412/…|
+13 fg      |wwwwwwwwrrccccccccccccwyyyyywwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+13 bold    |........xxxxxxxxxxxxxx.xxxxx....................................xxx............|
+14 text    |     12 ˇTaichungBun  台中 ◎[台中] 發文前請詳閱規定 勿自刪    54 kaorucyc|
+14 fg      |wwwwwwwwrrcccccccccccwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrrrwwwwwwww|
+14 bold    |........xxxxxxxxxxxxx..xxxxx....................................xxx........|
+15 text    |     13 ˇcookclub     烹飪 ◎歡迎分享手做美食                   5 Junchoon|
+15 fg      |wwwwwwwwrrccccccccccccwyyyyywwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+15 bold    |........xxxxxxxxxxxxxx.....................................................|
+16 text    |     14   ------------      ------------------------------------------|
+17 text    |     15   MyFavFolder  目錄 □理財|
+17 fg      |wwwwwwwwwwccccccccccccwwwwwwwwwwww|
+17 bold    |..........xxxxxxxxxxxx............|
+18 text    |     16   MyFavFolder  目錄 □3C|
+18 fg      |wwwwwwwwwwccccccccccccwwwwwwwwww|
+18 bold    |..........xxxxxxxxxxxx..........|
+19 text    |     17   MyFavFolder  目錄 □穿搭保養|
+19 fg      |wwwwwwwwwwccccccccccccwwwwwwwwwwwwwwww|
+19 bold    |..........xxxxxxxxxxxx................|
+20 text    |     18   MyFavFolder  目錄 □數位音樂|
+20 fg      |wwwwwwwwwwccccccccccccwwwwwwwwwwwwwwww|
+20 bold    |..........xxxxxxxxxxxx................|
+21 text    |     19   MyFavFolder  目錄 □購物|
+21 fg      |wwwwwwwwwwccccccccccccwwwwwwwwwwww|
+21 bold    |..........xxxxxxxxxxxx............|
+22 text    |     20   MyFavFolder  目錄 □聊天|
+22 fg      |wwwwwwwwwwccccccccccccwwwwwwwwwwww|
+22 bold    |..........xxxxxxxxxxxx............|
+23 text    | 我的最愛  (a)增加看板 (d)刪除 (g)新增目錄 (M)移動位置      (←)回上層 (h)說明 |
+23 fg      |bbbbbbbbbbkrrrkkkkkkkkkrrrkkkkkrrrkkkkkkkkkrrrkkkkkkkkkkkkkkrrrrkkkkkkkrrrkkkkk|
+23 bg      |ccccccccccwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|

@@ -1,0 +1,82 @@
+cursor 15,21
+00 text    |【主功能表】                     批踢踢實業坊                                  |
+00 fg      |wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwyyyyyyyyyyyywwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+00 bg      |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+00 bold    |xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+01 text    |h  ▂▃▄▅▆▇◤ ﹨   \                        ▁▂▁  ﹨    ﹨    \           |
+01 fg      |bbbbbbbbbbbbcccckkccccccccccccccccccccccccccccccrrrrrkkkcccccccccccccccccccccccc|
+01 bold    |............xxxx..xxxxx.......................................xxxxxxxxxxxxxxxxxx|
+02 text    |   ▆▅▆◣   ▍                 ﹨     ▂▄▆        ◣                    \   |
+02 fg      |wwwkkkkkbbkkkkcccccccccccccccccccccccccckrrrrrrrrrrrrrrkkkkkkkkkkkkkkkkkkkkkcccc|
+02 bg      |kkkbbbbbbkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrrrrrrrrkkkkkkkkkkkkkkkkkkkkkkkkkk|
+02 bold    |..............xxxxxxxxxxxxxxxxxxx...........................................xxxx|
+03 text    |   ▃▅▆▆▇█◣             \        ◢        ︻    ▄                       |
+03 fg      |wwwkbbbbbbbbbbcckkkkkkkkkkkkkkccccccccckrrrrrrrrrwrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr|
+03 bg      |kkkkkkkkbbkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrrrrrrrrrrrrrrrkkkkkkkkkkkkkkkkkkkkkkkk|
+03 bold    |..............xx..............xxxxxxxxx.........................................|
+04 text    |t▼ ▄▃▉▄▅▉  ＼     ﹨          ◢  ︼▊◥ ▎▄▅\      ＼   ﹨   ﹨       |
+04 fg      |bkkkkbbkbbbbbkbcccccccccccccccccccccckrrrrwrrrrrwwwkkkwwwwwwwccccccccccccccccccc|
+04 bg      |kkbbkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrrrrwwrwrrrrrwrrrrrkkkkkkkkkkkkkkkkkkkkkk|
+04 bold    |...............xxx.xxxxxx.xxxxxxxxxxx.........................xxxx..............|
+05 text    | ▋▌ ▄▉▄▄▊                    ▊  /▊▂▃▏▄▋"▎  ▍                    |
+05 fg      |wkkbbbkbbbkbbkbccccccccccccccccccccckkkkwrrrkkwrrwwwcwwwwwrrrrrrrrrrrrrrrrrrrrrr|
+05 bg      |kwbkkkbkkkbkkkkkkkkkkkkkkkkkkkkkkkkkrrrrrwwrwrwwrwkwwwrrrrkkkkkkkkkkkkkkkkkkkkkk|
+05 bold    |...............xxxxxxxxxxxxxxxxxxxxx................xx..........................|
+06 text    |  ◥▃▅ ▲▆◥▎               ＼  ▉ │▅▃▆|υ │ |  ▏▎                   |
+06 fg      |wwbbkkkkkkkkkbbcbbbbbbbbbbbbbbbbcccckkkwwrkwcwwrkwwcccrrrwwrrrrrrrrrrrrrrrrrrrrr|
+06 bg      |kkkkkbbkbbkkbkkkkkkkkkkkkkkkkkkkkkkkrrrrrrwkkkwwwwwwwwwrrrrkkkkkkkkkkkkkkkkkkkkk|
+06 bold    |...............x............................x......xxx..........................|
+07 text    |x              ▏        ﹨              ▋▋  ▏  υ \▎| ▍     ﹨        ＼  |
+07 fg      |bbbbbbbbbbbbbbbccccccccccccccccccccccccccrrwcccwwwwwwwrwwrrrrrrrrrcccccccccccccc|
+07 bg      |kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrrrwwwwwwwwwwwwwwrrrrkkkkkkkkkkkkkkkkkkkkk|
+07 bold    |...............xxxxxxxxxx...................xxxxxxxxxx...xx.......xxxxxxxxxxxxxx|
+07 blink   |....................................................xx..........................|
+08 text    |  打      趕  │∴   ﹨        ﹨    ▊ ◣  \ |﹨╭    |\  ▎          \        |
+08 fg      |wwrrrrrrrrggggccckkkkcccccccccccccccckkkrrrrccwwwrrrrrrrwwwrrrrrrrrrrrrccccccccc|
+08 bg      |kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrrrrrrwwwwwwwwwwwwwrrrkkkkkkkkkkkkkkkkkkkkk|
+08 bold    |..xxxxxxxx....xxx....xxxxxxxxxxxxxxxx....xxxxxxxx...............................|
+08 blink   |...............xx...............................................................|
+09 text    |  在‥心  不‥寂. \                        ▄ ; ＼    ▃   ▏  \                |
+09 fg      |wwrrkmmmmmggkkkccccccccccccccccccccccccccccrrrwwwkkkkkwrrrrrrrrccccccccccccccccc|
+09 bg      |kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrrrrrwwwwwwwwwwwwrrrkkkkkkkkkkkkkkkkkkkkk|
+09 bold    |..xx.xxxxx...xxxxx............................xxxxxxxx.........xxxxxxxxxxxxxxxxx|
+09 blink   |................xx............................xx................................|
+10 text    |9   ‥頭  走‥寞 '        \       ﹨   ◤【◤▄▂▃▅ ▃】▲       ﹨      ﹨   |
+10 fg      |bbbbkmmmmmggkkkccccccccccccccccccccccccrrrrrrrrkryyyyyyyrrkkkkkkkkkccccccccccccc|
+10 bg      |kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrrkkrrwwwwwwwyyrkrrkkkkkkkkkkkkkkkkkkkkk|
+10 bold    |.....xxxxx...xxxxxxxxxxxxxxxxxxxxx.xxxx.........................................|
+12 text    |───────── 上方為使用者心情點播留言區，不代表本站立場 ────────|
+13 text    |                      (A)nnounce     【 精華公佈欄 】|
+13 fg      |wwwwwwwwwwwwwwwwwwwwwwwcwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+13 bold    |.......................x.............................|
+14 text    |                      (F)avorite     【 我 的 最愛 】|
+14 fg      |wwwwwwwwwwwwwwwwwwwwwwwcwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+14 bold    |.......................x.............................|
+15 text    |                    ●(C)lass        【 分組討論區 】|
+15 fg      |wwwwwwwwwwwwwwwwwwwwwwwcwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+15 bold    |.......................x.............................|
+16 text    |                      (M)ail         【 私人信件區 】|
+16 fg      |wwwwwwwwwwwwwwwwwwwwwwwcwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+16 bold    |.......................x.............................|
+17 text    |                      (T)alk         【 休閒聊天區 】|
+17 fg      |wwwwwwwwwwwwwwwwwwwwwwwcwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+17 bold    |.......................x.............................|
+18 text    |                      (U)ser         【 個人設定區 】|
+18 fg      |wwwwwwwwwwwwwwwwwwwwwwwcwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+18 bold    |.......................x.............................|
+19 text    |                      (X)yz          【 系統資訊區 】|
+19 fg      |wwwwwwwwwwwwwwwwwwwwwwwcwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+19 bold    |.......................x.............................|
+20 text    |                      (P)lay         【 娛樂與休閒 】|
+20 fg      |wwwwwwwwwwwwwwwwwwwwwwwcwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+20 bold    |.......................x.............................|
+21 text    |                      (N)amelist     【 編特別名單 】|
+21 fg      |wwwwwwwwwwwwwwwwwwwwwwwcwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+21 bold    |.......................x.............................|
+22 text    |                      (G)oodbye         離開，再見…|
+22 fg      |wwwwwwwwwwwwwwwwwwwwwwwcwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+22 bold    |.......................x............................|
+23 text    | 主選單  [ 牡羊時 ]    12/15 週二 0:31 | xxxxxxxx | 線上22276人        (h)說明 |
+23 fg      |bbbbbbbbyyyyyyyyyyyyyykkkkkkkkkkkkkkkkkkkrrrrrrrrkkkkkkkrrrrrkkkkkkkkkkrrrkkkkk|
+23 bg      |ccccccccmmmmmmmmmmmmmmwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+23 bold    |........xxxxxxxxxxxxxx...................xxxxxxxx.......xxxxx..................|

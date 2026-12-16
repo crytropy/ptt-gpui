@@ -1,6 +1,6 @@
 use crate::{Position, Style};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ScreenEvent {
     PrintNarrow {
         character: char,
@@ -18,9 +18,16 @@ pub enum ScreenEvent {
     MoveLeft(usize),
     CarriageReturn,
     LineFeed,
+    ReverseLineFeed,
+    SetScrollRegion {
+        top: usize,
+        bottom: usize,
+    },
     Tab,
+    SetWrapping(bool),
     EraseInLine(EraseRange),
     EraseInScreen(EraseRange),
+    Unsupported(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

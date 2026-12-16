@@ -1,6 +1,8 @@
 mod connection;
 mod endpoint;
 pub mod recording;
+#[cfg(feature = "replay")]
+pub mod replay;
 pub mod telnet;
 #[cfg(feature = "test-support")]
 pub mod test_support;
