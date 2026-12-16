@@ -176,6 +176,17 @@ $failed = $false
 function Note([string] $line) { Write-Host $line; Add-Content -Encoding UTF8 $evidence $line }
 function Fail([string] $line) { Note "FAILED: $line"; $script:failed = $true }
 
+function Keep-RunnerOffPtt {
+    $site = 'ws.ptt.cc'
+    $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+    Add-Content -Encoding ASCII $hosts "`r`n127.0.0.1 $site`r`n::1 $site"
+    ipconfig /flushdns | Out-Null
+    $elsewhere = [System.Net.Dns]::GetHostAddresses($site) | Where-Object { -not [System.Net.IPAddress]::IsLoopback($_) }
+    if ($elsewhere) { throw "$site still resolves to $elsewhere, so bbs-app.exe is not started" }
+    Note "$site resolves only to this runner"
+}
+Keep-RunnerOffPtt
+
 Note "Windows $([Environment]::OSVersion.Version), GPU: $((Get-CimInstance Win32_VideoController).Name -join ', ')"
 $largestRunnerResolution = New-Object System.Drawing.Size 1920, 1080
 $result = [Desktop]::SetResolution($largestRunnerResolution.Width, $largestRunnerResolution.Height)
@@ -262,9 +273,9 @@ foreach ($scale in $comparableScales) {
     catch { Fail "setting the display scale to ${percent}%: $_"; continue }
     Start-Sleep 3
     Focus-Typist
-    $process = Start-Process $App -PassThru
+    $process = Start-Process $App -ArgumentList '--fake-page' -PassThru
     $seen = Watch-ForegroundWhileTyping $process 5000
-    Note "control, bbs-app.exe started normally: foreground lost in $($seen.ForegroundLost) of $($seen.Samples) samples, $($seen.ForegroundChanges) foreground changes, most visible windows $($seen.VisibleWindows)"
+    Note "control, bbs-app.exe --fake-page on the desktop: foreground lost in $($seen.ForegroundLost) of $($seen.Samples) samples, $($seen.ForegroundChanges) foreground changes, most visible windows $($seen.VisibleWindows)"
     if ($seen.ForegroundChanges -eq 0) { Fail 'the foreground watch missed a normal start' }
     $process.Refresh()
     $window = $process.MainWindowHandle
