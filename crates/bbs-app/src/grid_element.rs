@@ -239,7 +239,7 @@ impl GridPainter {
                 if let Err(error) =
                     window.paint_glyph(origin, *font_id, glyph.id, self.font_size, color)
                 {
-                    tracing::error!("could not paint {:?}: {error:#}", placed.character);
+                    tracing::error!("could not paint a character: {error:#}");
                 }
             }
         });

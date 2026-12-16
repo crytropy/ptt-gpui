@@ -1,0 +1,110 @@
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpListener};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use bbs_app::log_file;
+use bbs_app::session::{ConnectionStatus, Session};
+use bbs_net::recording::{Chunk, Recording};
+use bbs_net::test_support::FakeServer;
+use bbs_net::{ConnectOptions, Endpoint, connect};
+use gpui::{AppContext, Entity, TestAppContext};
+
+const TIMEOUT: Duration = Duration::from_secs(10);
+
+fn empty_directory() -> PathBuf {
+    let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("log-file");
+    let _ = std::fs::remove_dir_all(&directory);
+    directory
+}
+
+fn wait_for_status(
+    session: &Entity<Session>,
+    status: ConnectionStatus,
+    cx: &mut TestAppContext,
+) -> String {
+    let deadline = Instant::now() + TIMEOUT;
+    while session.read_with(cx, |session, _| session.status()) != status {
+        assert!(Instant::now() < deadline, "never {status:?}");
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    session.read_with(cx, |session, cx| session.model().read(cx).snapshot())
+}
+
+fn site_refusing_with(body: &'static str) -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        let (mut visitor, _) = listener.accept().unwrap();
+        let mut request = Vec::new();
+        while !request.ends_with(b"\r\n\r\n") {
+            let mut byte = [0];
+            visitor.read_exact(&mut byte).unwrap();
+            request.extend(byte);
+        }
+        write!(
+            visitor,
+            "HTTP/1.1 403 Forbidden\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+    });
+    address
+}
+
+fn type_password_at_a_local_site() {
+    let site = FakeServer::start(Recording::default());
+    let connection = connect(ConnectOptions::new(site.endpoint()));
+    connection.outgoing.send(b"hunter2\r".to_vec()).unwrap();
+    site.wait_for_upstream(|bytes| bytes.ends_with(b"\r"), TIMEOUT);
+    drop(connection.outgoing);
+    connection.worker.join().unwrap().unwrap();
+}
+
+#[gpui::test]
+fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppContext) {
+    let directory = empty_directory();
+    let path = log_file::install(&directory).unwrap();
+    assert_eq!(path.parent(), Some(directory.as_path()));
+    cx.executor().allow_parking();
+
+    let site = FakeServer::start(Recording {
+        chunks: vec![Chunk {
+            at: Duration::ZERO,
+            bytes: b"private-mail\x1b[?7777h\x1b[8888z".to_vec(),
+        }],
+    });
+    let session = cx.new(|cx| Session::start(ConnectOptions::new(site.endpoint()), cx));
+    wait_for_status(&session, ConnectionStatus::Connected, cx);
+    site.hang_up();
+    let page = wait_for_status(&session, ConnectionStatus::Disconnected, cx);
+    assert!(page.contains("private-mail"));
+
+    let refusing = Endpoint::insecure_for_tests(
+        &format!("ws://{}/bbs", site_refusing_with("private-mail")),
+        Endpoint::ptt().origin(),
+    );
+    let session = cx.new(|cx| Session::start(ConnectOptions::new(refusing), cx));
+    wait_for_status(&session, ConnectionStatus::Unreachable, cx);
+
+    type_password_at_a_local_site();
+    tracing::error!(target: "gpui_renderer_d3d11::directx_renderer", "device lost");
+    tracing::warn!(target: "gpui::window", "chatty");
+    tracing::error!(target: "tungstenite::protocol", "unvetted");
+
+    let log = std::fs::read_to_string(&path).unwrap();
+    for expected in ["Connected", "Disconnected", "403 Forbidden", "device lost"] {
+        assert!(log.contains(expected), "no {expected:?} in\n{log}");
+    }
+    for leaked in [
+        "hunter2",
+        "private-mail",
+        "7777",
+        "8888",
+        "chatty",
+        "unvetted",
+    ] {
+        assert!(!log.contains(leaked), "{leaked:?} is in\n{log}");
+    }
+}

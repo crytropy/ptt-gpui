@@ -9,6 +9,8 @@ default-run = "bbs-app"
 
 [dependencies]
 anyhow = { version = "1.0.86", optional = true }
+bbs-codec = { path = "../bbs-codec" }
+bbs-net = { path = "../bbs-net" }
 bbs-screen = { path = "../bbs-screen" }
 gpui.workspace = true
 gpui-kit.workspace = true
@@ -44,5 +46,18 @@ required-features = ["screenshot"]
 name = "screenshot"
 required-features = ["screenshot"]
 
+[[test]]
+name = "log_file"
+required-features = ["screenshot"]
+
+[[test]]
+name = "reconnecting_on_the_real_event_loop"
+harness = false
+
+[[test]]
+name = "session"
+required-features = ["screenshot"]
+
 [dev-dependencies]
+bbs-net = { path = "../bbs-net", features = ["test-support"] }
 ttf-parser = "0.25.1"

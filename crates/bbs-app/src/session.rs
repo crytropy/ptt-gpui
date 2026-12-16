@@ -1,0 +1,115 @@
+use bbs_codec::Decoder;
+use bbs_net::{ConnectOptions, Connection, NetError, connect};
+use bbs_screen::ScreenModel;
+use gpui::{AppContext, AsyncApp, Context, Entity, Task, WeakEntity};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnectionStatus {
+    Connecting,
+    Connected,
+    Unreachable,
+    Disconnected,
+}
+
+impl ConnectionStatus {
+    pub fn is_over(self) -> bool {
+        matches!(self, Self::Unreachable | Self::Disconnected)
+    }
+}
+
+pub struct Session {
+    options: ConnectOptions,
+    model: Entity<ScreenModel>,
+    status: ConnectionStatus,
+    _hangs_up_when_dropped: Task<()>,
+}
+
+impl Session {
+    pub fn start(options: ConnectOptions, cx: &mut Context<Self>) -> Self {
+        let model = cx.new(|_| ScreenModel::new());
+        Self {
+            _hangs_up_when_dropped: follow(connect(options.clone()), model.clone(), cx),
+            options,
+            model,
+            status: ConnectionStatus::Connecting,
+        }
+    }
+
+    pub fn model(&self) -> &Entity<ScreenModel> {
+        &self.model
+    }
+
+    pub fn status(&self) -> ConnectionStatus {
+        self.status
+    }
+
+    pub fn reconnect(&mut self, cx: &mut Context<Self>) {
+        if !self.status.is_over() {
+            return;
+        }
+        self.model.update(cx, |model, cx| {
+            *model = ScreenModel::new();
+            cx.notify();
+        });
+        self._hangs_up_when_dropped = follow(connect(self.options.clone()), self.model.clone(), cx);
+        self.set_status(ConnectionStatus::Connecting, cx);
+    }
+
+    fn set_status(&mut self, status: ConnectionStatus, cx: &mut Context<Self>) {
+        tracing::info!("connection: {status:?}");
+        self.status = status;
+        cx.notify();
+    }
+}
+
+fn follow(
+    connection: Connection,
+    model: Entity<ScreenModel>,
+    cx: &mut Context<Session>,
+) -> Task<()> {
+    cx.spawn(async move |session, cx| {
+        let last_status = show_until_closed(connection, &session, &model, cx).await;
+        set_status(&session, last_status, cx);
+    })
+}
+
+async fn show_until_closed(
+    mut connection: Connection,
+    session: &WeakEntity<Session>,
+    model: &Entity<ScreenModel>,
+    cx: &mut AsyncApp,
+) -> ConnectionStatus {
+    let is_established = connection.established.await.is_ok();
+    if is_established {
+        set_status(session, ConnectionStatus::Connected, cx);
+    }
+    let mut decoder = Decoder::new();
+    while let Some(bytes) = connection.incoming.recv().await {
+        model.update(cx, |model, cx| {
+            for event in decoder.decode(&bytes) {
+                model.apply(event);
+            }
+            cx.notify();
+        });
+    }
+    let worker = connection.worker;
+    let outcome = cx.background_spawn(async move { worker.join() }).await;
+    log_outcome(outcome);
+    if is_established {
+        ConnectionStatus::Disconnected
+    } else {
+        ConnectionStatus::Unreachable
+    }
+}
+
+fn log_outcome(outcome: std::thread::Result<Result<(), NetError>>) {
+    match outcome {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => tracing::error!("the connection failed: {error}"),
+        Err(_) => tracing::error!("the connection thread panicked"),
+    }
+}
+
+fn set_status(session: &WeakEntity<Session>, status: ConnectionStatus, cx: &mut AsyncApp) {
+    let _ = session.update(cx, |session, cx| session.set_status(status, cx));
+}
