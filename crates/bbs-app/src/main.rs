@@ -8,6 +8,7 @@ use bbs_app::{
     live_window::LiveWindow,
     log_file,
     session::Session,
+    typing_trial::TypingTrial,
 };
 use bbs_net::{ConnectOptions, Endpoint};
 use gpui::{
@@ -81,6 +82,9 @@ fn run(mode: LaunchMode) {
                     let model = cx.new(|_| fake_page());
                     cx.new(|cx| GridView::new(model, cx))
                 }),
+                LaunchMode::TypingTrial => {
+                    open_window(cx, |window, cx| cx.new(|cx| TypingTrial::new(window, cx)))
+                }
                 LaunchMode::Connected => open_window(cx, |window, cx| {
                     let options = ConnectOptions::new(Endpoint::ptt());
                     let session = cx.new(|cx| Session::start(options, cx));

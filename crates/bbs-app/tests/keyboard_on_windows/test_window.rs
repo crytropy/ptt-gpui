@@ -9,7 +9,12 @@ use gpui::{
     px, size,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+use windows::Win32::UI::Input::Ime::{
+    CANDIDATEFORM, HIMC, IME_CMODE_ALPHANUMERIC, IME_CMODE_NATIVE, IME_CONVERSION_MODE,
+    IME_SENTENCE_MODE, ImmGetCandidateWindow, ImmGetContext, ImmGetConversionStatus,
+    ImmGetOpenStatus, ImmReleaseContext, ImmSetConversionStatus,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput, SetKeyboardState, VIRTUAL_KEY,
@@ -77,6 +82,43 @@ impl TestWindow {
 
     fn is_in_front(&self) -> bool {
         unsafe { GetForegroundWindow() == self.0 }
+    }
+
+    fn with_input_method<T>(&self, act: impl FnOnce(HIMC) -> T) -> T {
+        unsafe {
+            let context = ImmGetContext(self.0);
+            assert!(!context.is_invalid(), "the input method is off");
+            let result = act(context);
+            ImmReleaseContext(self.0, context).unwrap();
+            result
+        }
+    }
+
+    pub fn write_chinese(&self, is_chinese: bool) {
+        let mode = if is_chinese {
+            IME_CMODE_NATIVE
+        } else {
+            IME_CMODE_ALPHANUMERIC
+        };
+        self.with_input_method(|context| unsafe {
+            ImmSetConversionStatus(context, mode, IME_SENTENCE_MODE::default()).unwrap()
+        });
+    }
+
+    pub fn input_method_mode(&self) -> (bool, IME_CONVERSION_MODE) {
+        self.with_input_method(|context| unsafe {
+            let mut mode = IME_CONVERSION_MODE::default();
+            ImmGetConversionStatus(context, Some(&mut mode), None).unwrap();
+            (ImmGetOpenStatus(context).as_bool(), mode)
+        })
+    }
+
+    pub fn candidate_position(&self) -> POINT {
+        self.with_input_method(|context| unsafe {
+            let mut form = CANDIDATEFORM::default();
+            ImmGetCandidateWindow(context, 0, &mut form).unwrap();
+            form.ptCurrentPos
+        })
     }
 
     pub fn post(&self, key: VIRTUAL_KEY, held: &[VIRTUAL_KEY]) {

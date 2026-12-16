@@ -1,6 +1,8 @@
 #[cfg(windows)]
 mod fast_typing;
 #[cfg(windows)]
+mod input_method;
+#[cfg(windows)]
 mod latency;
 #[cfg(windows)]
 mod posted_keys;
@@ -23,6 +25,7 @@ fn main() {
         gpui_kit::init(cx);
         bbs_app::bundled_font::install(cx).expect("the bundled font loads");
         cx.spawn(async move |cx| {
+            input_method::explore(cx).await;
             posted_keys::keys_reach_the_site(cx).await;
             posted_keys::reserved_keys_send_nothing(cx).await;
             posted_keys::german_characters_reach_the_site(cx).await;

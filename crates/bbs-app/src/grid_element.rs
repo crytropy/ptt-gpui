@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use bbs_screen::{Color, DEFAULT_BACKGROUND, ScreenModel};
+use bbs_screen::{Color, DEFAULT_BACKGROUND};
 use gpui::{
     App, Bounds, ContentMask, Element, ElementId, ElementInputHandler, Entity, Focusable, Font,
     FontFeatures, FontId, GlobalElementId, Hsla, InspectorElementId, LayoutId, PathBuilder, Pixels,
@@ -18,13 +18,12 @@ const CIRCLE_BEZIER_RATIO: f32 = 0.552_284_8;
 const MASK_INSET_THAT_SURVIVES_OUTWARD_ROUNDING: f32 = 0.25;
 
 pub struct GridElement {
-    model: Entity<ScreenModel>,
     typed_into: Entity<GridView>,
 }
 
 impl GridElement {
-    pub fn new(model: Entity<ScreenModel>, typed_into: Entity<GridView>) -> Self {
-        Self { model, typed_into }
+    pub fn new(typed_into: Entity<GridView>) -> Self {
+        Self { typed_into }
     }
 }
 
@@ -69,7 +68,7 @@ impl Element for GridElement {
         _window: &mut Window,
         cx: &mut App,
     ) -> PaintPlan {
-        PaintPlan::new(self.model.read(cx), *metrics)
+        PaintPlan::new(&self.typed_into.read(cx).shown_page(cx), *metrics)
     }
 
     fn paint(

@@ -1,8 +1,9 @@
+use bbs_codec::encode;
 use gpui::{KeyDownEvent, Keystroke, Modifiers};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum CharacterKey {
-    Typed(Vec<u8>),
+    Typed(String),
     LeftToTextInput,
     Reserved,
 }
@@ -36,14 +37,32 @@ pub fn character_key(event: &KeyDownEvent) -> Option<CharacterKey> {
         (false, true, false) => None,
         _ if event.prefer_character_input => Some(CharacterKey::LeftToTextInput),
         (true, true, false) => Some(CharacterKey::Reserved),
-        (false, false, false) => Some(CharacterKey::Typed(bytes_for_text(text))),
+        (false, false, false) => Some(CharacterKey::Typed(text.to_owned())),
     }
 }
 
-pub fn bytes_for_text(text: &str) -> Vec<u8> {
-    text.bytes()
-        .filter(|byte| matches!(byte, b' '..=b'~'))
-        .collect()
+#[derive(Debug, PartialEq, Eq)]
+pub struct TextToSend {
+    pub bytes: Vec<u8>,
+    pub without_code: Vec<char>,
+}
+
+pub fn text_to_send(text: &str) -> TextToSend {
+    let printable: String = text.chars().filter(|c| !c.is_control()).collect();
+    match encode(&printable) {
+        Ok(bytes) => TextToSend {
+            bytes,
+            without_code: vec![],
+        },
+        Err(error) => {
+            let without_code = error.characters().to_vec();
+            let rest = printable.replace(&without_code[..], "");
+            TextToSend {
+                bytes: encode(&rest).unwrap_or_default(),
+                without_code,
+            }
+        }
+    }
 }
 
 fn ctrl_letter(key: &str) -> Option<u8> {
