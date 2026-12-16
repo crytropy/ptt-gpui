@@ -1,4 +1,11 @@
-use gpui::{Keystroke, Modifiers};
+use gpui::{KeyDownEvent, Keystroke, Modifiers};
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum CharacterKey {
+    Typed(Vec<u8>),
+    LeftToTextInput,
+    Reserved,
+}
 
 pub fn bytes_for_key(keystroke: &Keystroke) -> Option<Vec<u8>> {
     let Modifiers {
@@ -12,6 +19,24 @@ pub fn bytes_for_key(keystroke: &Keystroke) -> Option<Vec<u8>> {
         (_, _, true) | (true, true, _) => None,
         (true, false, false) => ctrl_letter(&keystroke.key).map(|byte| vec![byte]),
         (false, shift, false) => named_key(&keystroke.key, shift).map(|bytes| bytes.to_vec()),
+    }
+}
+
+pub fn character_key(event: &KeyDownEvent) -> Option<CharacterKey> {
+    let text = event.keystroke.key_char.as_deref()?;
+    let Modifiers {
+        control,
+        alt,
+        platform,
+        shift: _,
+        function: _,
+    } = event.keystroke.modifiers;
+    match (control, alt, platform) {
+        (_, _, true) | (true, false, _) => Some(CharacterKey::Reserved),
+        (false, true, false) => None,
+        _ if event.prefer_character_input => Some(CharacterKey::LeftToTextInput),
+        (true, true, false) => Some(CharacterKey::Reserved),
+        (false, false, false) => Some(CharacterKey::Typed(bytes_for_text(text))),
     }
 }
 

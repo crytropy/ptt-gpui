@@ -1,5 +1,5 @@
-use bbs_app::keys;
-use gpui::Keystroke;
+use bbs_app::keys::{self, CharacterKey};
+use gpui::{KeyDownEvent, Keystroke};
 
 fn bytes_for(key: &'static str) -> Option<Vec<u8>> {
     keys::bytes_for_key(&Keystroke::parse(key).unwrap())
@@ -63,47 +63,29 @@ fn ctrl_and_a_letter() {
     }
 }
 
+fn pressed(key: &'static str, prefer_character_input: bool) -> Option<CharacterKey> {
+    keys::character_key(&KeyDownEvent {
+        keystroke: Keystroke::parse(key).unwrap(),
+        is_held: false,
+        prefer_character_input,
+    })
+}
+
 #[test]
-fn keys_kept_for_the_program_and_the_system() {
-    for key in [
-        "alt-f4",
-        "alt-space",
-        "alt-a",
-        "alt-enter",
-        "alt-left",
-        "win-a",
-        "win-up",
-        "ctrl-win-left",
-        "ctrl-shift-c",
-        "ctrl-shift-v",
-        "ctrl-0",
-        "ctrl-=",
-        "ctrl--",
-        "ctrl-escape",
-        "ctrl-tab",
-        "ctrl-insert",
-        "shift-insert",
-        "shift-up",
-        "shift-home",
-        "f1",
-        "f10",
-        "insert",
-        "delete",
-        "shift-f10",
-    ] {
+fn a_character_is_known_when_its_key_goes_down() {
+    for (key, byte) in [("a->a", b'a'), ("shift-a->A", b'A'), ("space-> ", b' ')] {
         assert_eq!(bytes_for(key), None, "{key}");
+        let typed = CharacterKey::Typed(vec![byte]);
+        assert_eq!(pressed(key, false), Some(typed), "{key}");
     }
 }
 
 #[test]
-fn altgr_is_not_ctrl() {
-    assert_eq!(bytes_for("ctrl-alt-q->@"), None);
-}
-
-#[test]
-fn characters_are_left_to_text_input() {
-    for key in ["a", "shift-a", "1", "space", "/"] {
+fn altgr_and_dead_keys_are_left_to_text_input() {
+    for key in ["ctrl-alt-q->@", "ctrl-alt-shift-/->\\", "^->^"] {
         assert_eq!(bytes_for(key), None, "{key}");
+        let left = CharacterKey::LeftToTextInput;
+        assert_eq!(pressed(key, true), Some(left), "{key}");
     }
 }
 

@@ -64,7 +64,7 @@ name = "session"
 required-features = ["screenshot"]
 
 [dev-dependencies]
-bbs-net = { path = "../bbs-net", features = ["test-support"] }
+bbs-net = { path = "../bbs-net", features = ["replay", "test-support"] }
 ttf-parser = "0.25.1"
 
 [target.'cfg(windows)'.dev-dependencies]

@@ -72,15 +72,23 @@ fn a_key_the_site_does_not_get_still_reaches_a_shortcut(cx: &mut TestAppContext)
     assert_eq!(taken.get(), 1);
 }
 
+const RESERVED_KEYS: &str = "alt-f4, alt-space, alt-tab, alt-enter, alt-left, alt-a, alt-1, alt-shift-a, win-a->a, win-1->1, win-space-> , win-up, win-ctrl-left, win-shift-s->S, ctrl-escape, ctrl-shift-escape, shift-f10, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, ctrl-f4, insert, delete, shift-delete, ctrl-delete, ctrl-insert, shift-insert, ctrl-shift-a, ctrl-shift-c, ctrl-shift-v, ctrl-shift-z, ctrl-shift-up, ctrl-shift-space-> , ctrl-0, ctrl-9, ctrl-=, ctrl--, ctrl-/, ctrl-[, ctrl-space-> , ctrl-enter, ctrl-backspace, ctrl-tab, ctrl-shift-tab, ctrl-up, ctrl-down, ctrl-left, ctrl-right, ctrl-home, ctrl-end, ctrl-pageup, ctrl-pagedown, ctrl-alt-a, ctrl-alt-space-> , shift-up, shift-down, shift-left, shift-right, shift-home, shift-end, shift-pageup, shift-pagedown";
+
 #[gpui::test]
-fn a_character_typed_with_altgr_is_sent_as_that_character(cx: &mut TestAppContext) {
+fn reserved_keys_send_nothing(cx: &mut TestAppContext) {
     let site = site_sending(&[]);
     let client = connected(&site, cx);
-    let key = Keystroke::parse("ctrl-alt-q->@").unwrap();
-    client
-        .cx
-        .update(|window, cx| window.dispatch_keystroke(key, cx));
-    assert_site_gets(&site, b"@");
+    let mut expected = Vec::new();
+    for key in RESERVED_KEYS.split(", ") {
+        let pressed = Keystroke::parse(key).unwrap();
+        client.cx.update(|window, cx| {
+            window.dispatch_keystroke(pressed, cx);
+        });
+        client.cx.simulate_input("x");
+        expected.push(b'x');
+        let upstream = site.wait_for_upstream(|bytes| bytes.len() >= expected.len(), TIMEOUT);
+        assert_eq!(upstream, expected, "{key} was sent");
+    }
 }
 
 #[gpui::test]

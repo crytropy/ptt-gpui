@@ -3,11 +3,15 @@ use std::ops::Range;
 use bbs_screen::{DEFAULT_BACKGROUND, ScreenModel};
 use gpui::{
     App, Bounds, Context, Entity, EntityInputHandler, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, KeystrokeEvent, ParentElement, Pixels, Point, Render, Styled, Subscription,
-    UTF16Selection, Window, div, rgb,
+    IntoElement, KeyDownEvent, KeystrokeEvent, ParentElement, Pixels, Point, Render, Styled,
+    Subscription, UTF16Selection, Window, div, rgb,
 };
 
-use crate::{grid_element::GridElement, keys, palette::pcman_rgb};
+use crate::{
+    grid_element::GridElement,
+    keys::{self, CharacterKey},
+    palette::pcman_rgb,
+};
 
 pub const INITIAL_WIDTH: f32 = 960.0;
 pub const INITIAL_HEIGHT: f32 = 720.0;
@@ -18,6 +22,7 @@ pub struct GridView {
     model: Entity<ScreenModel>,
     focus: FocusHandle,
     on_typed: Option<TypedListener>,
+    text_input_is_busy: bool,
     _sees_keys_before_shortcuts: Subscription,
 }
 
@@ -28,6 +33,7 @@ impl GridView {
             model,
             focus: cx.focus_handle(),
             on_typed: None,
+            text_input_is_busy: false,
             _sees_keys_before_shortcuts: cx.intercept_keystrokes(move |event, window, cx| {
                 let _ = this.update(cx, |this, cx| this.take_key(event, window, cx));
             }),
@@ -46,6 +52,18 @@ impl GridView {
         if let Some(bytes) = keys::bytes_for_key(&event.keystroke) {
             cx.stop_propagation();
             self.typed(bytes, cx);
+        }
+    }
+
+    fn take_character(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        match keys::character_key(event) {
+            Some(CharacterKey::Typed(bytes)) if !self.text_input_is_busy => {
+                cx.stop_propagation();
+                self.typed(bytes, cx);
+            }
+            Some(CharacterKey::LeftToTextInput) => self.text_input_is_busy = true,
+            Some(CharacterKey::Reserved) => cx.stop_propagation(),
+            Some(CharacterKey::Typed(_)) | None => {}
         }
     }
 
@@ -68,6 +86,7 @@ impl Render for GridView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::take_character))
             .size_full()
             .flex()
             .items_center()
@@ -89,6 +108,7 @@ impl EntityInputHandler for GridView {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.text_input_is_busy = false;
         self.typed(keys::bytes_for_text(text), cx);
     }
 
