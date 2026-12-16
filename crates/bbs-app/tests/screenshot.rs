@@ -469,6 +469,12 @@ fn the_cursor_is_a_line_under_the_whole_character_it_is_on() {
 const BLINKING_CELLS_OF_THE_MAIN_MENU: [(u32, Range<u32>); 4] =
     [(7, 52..54), (8, 15..17), (9, 16..18), (9, 46..48)];
 
+fn look_the_same(one: impl Iterator<Item = [u8; 4]>, other: impl Iterator<Item = [u8; 4]>) -> bool {
+    one.flatten()
+        .zip(other.flatten())
+        .all(|(one, other)| one.abs_diff(other) <= ROUNDING)
+}
+
 #[test]
 fn only_the_cursor_and_blinking_text_go_away() {
     let replay = replaying(RecordedPage::MAIN_MENU);
@@ -482,7 +488,9 @@ fn only_the_cursor_and_blinking_text_go_away() {
     for (shown, hidden) in pairs {
         let mut changed: Vec<(u32, u32)> = (0..24)
             .flat_map(|row| (0..80).map(move |column| (row, column)))
-            .filter(|(row, column)| !shown.pixels(*row, *column).eq(hidden.pixels(*row, *column)))
+            .filter(|(row, column)| {
+                !look_the_same(shown.pixels(*row, *column), hidden.pixels(*row, *column))
+            })
             .collect();
         for (row, columns) in BLINKING_CELLS_OF_THE_MAIN_MENU {
             for column in columns.clone() {

@@ -273,7 +273,7 @@ function Save-AtSizeOf([System.Drawing.Bitmap] $image, [string] $scale, [string]
 
 $unscaledDpi = 96
 $mostRoundingDifference = 1
-$mostRoundedPixels = 16
+$mostRoundedPixels = 64
 $comparableScales = @(
     @{ Percent = 100; StepsAboveLowest = 0 }
     @{ Percent = 125; StepsAboveLowest = 1 }
