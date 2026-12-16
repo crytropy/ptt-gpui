@@ -1,4 +1,5 @@
 use std::io::Read;
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use bbs_net::recording::{Chunk, Recording};
@@ -32,6 +33,26 @@ fn scratch_file(name: &str) -> std::path::PathBuf {
     let path = dir.join(format!("{name}-{}.rec", std::process::id()));
     let _ = std::fs::remove_file(&path);
     path
+}
+
+#[test]
+fn an_agent_cannot_connect_to_a_real_site() {
+    if std::env::var_os("CLAUDECODE").is_none() {
+        let as_an_agent = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "an_agent_cannot_connect_to_a_real_site"])
+            .env("CLAUDECODE", "1")
+            .status()
+            .unwrap();
+        assert!(as_an_agent.success());
+        return;
+    }
+    let reserved_for_documentation = Endpoint::secure("wss://192.0.2.1/bbs", "").unwrap();
+    let connection = connect(ConnectOptions::new(reserved_for_documentation));
+    let outcome = connection.worker.join().unwrap();
+    assert!(
+        matches!(outcome, Err(NetError::OnlyAPersonMayConnect)),
+        "{outcome:?}"
+    );
 }
 
 #[test]

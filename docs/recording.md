@@ -25,7 +25,7 @@ ptt-gpui-recording 1
 
 ## 錄製（真人做）
 
-agent 不可以連正式站台，只有真人可以。
+agent 不可以連正式站台，只有真人可以。`bbs_net::connect` 看到環境變數 `CLAUDECODE`、`AI_AGENT` 或 `CI` 就只肯連本機，所以要在自己開的終端機跑，在 Claude Code 裡用 `!` 跑會被擋。
 
 `ptt-record` 要開 `bbs-net` 的 `cli` 功能才會編（`crossterm`、`encoding_rs` 只有它用）：
 

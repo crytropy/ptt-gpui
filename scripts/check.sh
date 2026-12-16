@@ -46,6 +46,18 @@ if only_comments <<< "$new_lines"; then
   fail 'Let names and tests explain the code; a reason goes in docs/adr/ (CODING_STANDARDS.md)'
 fi
 
+step 'PowerShell scripts parse'
+command -v pwsh > /dev/null || fail 'pwsh is missing; on macOS: brew install powershell'
+git ls-files -z --cached --others --exclude-standard -- '*.ps1' | while IFS= read -r -d '' file; do
+  SCRIPT="$file" pwsh -NoProfile -Command '
+    $problems = $null
+    $path = Join-Path $PWD $env:SCRIPT
+    [void][System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$problems)
+    $problems | ForEach-Object { "$($env:SCRIPT):$($_.Extent.StartLineNumber): $($_.Message)" }
+    exit [int]($problems.Count -gt 0)
+  ' || fail "$file does not parse"
+done
+
 step 'Dependencies come only from crates.io'
 if grep -n 'source = "git+' Cargo.lock; then
   fail 'Cargo.lock has git dependencies; record the reason in docs/validation-report.md (V-07)'
