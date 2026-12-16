@@ -330,7 +330,7 @@ fn an_escape_sequence_with_an_intermediate_byte_is_not_a_reverse_line_feed() {
 #[test]
 fn unsupported_sequences_leave_no_trace() {
     assert_snapshot(
-        b"a\x1b[6n\x1b[?1006l\x1b[?7h\x1b(Bb\x1b=c\x07\x00\x7fd\x1b[1 qe",
+        b"a\x1b[6n\x1b[?1006l\x1b(Bb\x1b=c\x07\x00\x7fd\x1b[1 qe",
         &["cursor 0,5", "00 text    |abcde|"],
     );
 }

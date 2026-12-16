@@ -2,27 +2,30 @@ use bbs_screen::{EraseRange, Position, ROWS, ScreenEvent, Style};
 
 use crate::{big5_uao, style};
 
-const ESCAPE: u8 = 0x1B;
-const CANCEL: u8 = 0x18;
-const SUBSTITUTE: u8 = 0x1A;
+const ESCAPE_BYTE: u8 = 0x1B;
+const CANCEL_BYTE: u8 = 0x18;
+const SUBSTITUTE_BYTE: u8 = 0x1A;
 const LONGEST_SEQUENCE: usize = 256;
 
 #[derive(Debug, Default)]
 enum State {
     #[default]
     Text,
-    Escape {
-        intermediates: Vec<u8>,
-    },
-    Control {
-        parameters: Vec<u8>,
-    },
+    InSequence(Sequence),
 }
 
-impl State {
-    const ESCAPE: State = State::Escape {
-        intermediates: Vec::new(),
-    };
+#[derive(Debug)]
+enum Sequence {
+    Escape { intermediates: Vec<u8> },
+    Control { parameters: Vec<u8> },
+}
+
+impl Sequence {
+    fn start() -> Self {
+        Self::Escape {
+            intermediates: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -54,13 +57,13 @@ impl Decoder {
     fn decode_byte(&mut self, byte: u8, events: &mut Vec<ScreenEvent>) {
         match std::mem::take(&mut self.state) {
             State::Text => self.decode_text(byte, events),
-            sequence => self.decode_sequence(sequence, byte, events),
+            State::InSequence(sequence) => self.decode_sequence(sequence, byte, events),
         }
     }
 
     fn decode_text(&mut self, byte: u8, events: &mut Vec<ScreenEvent>) {
-        if byte == ESCAPE {
-            self.state = State::ESCAPE;
+        if byte == ESCAPE_BYTE {
+            self.state = State::InSequence(Sequence::start());
             return;
         }
         if let Some(lead) = &self.held_lead
@@ -88,13 +91,13 @@ impl Decoder {
         }
     }
 
-    fn decode_sequence(&mut self, sequence: State, byte: u8, events: &mut Vec<ScreenEvent>) {
+    fn decode_sequence(&mut self, sequence: Sequence, byte: u8, events: &mut Vec<ScreenEvent>) {
         match (sequence, byte) {
-            (_, ESCAPE) => {
+            (_, ESCAPE_BYTE) => {
                 self.give_up_held_lead(events);
-                self.state = State::ESCAPE;
+                self.state = State::InSequence(Sequence::start());
             }
-            (_, CANCEL | SUBSTITUTE) => self.give_up_held_lead(events),
+            (_, CANCEL_BYTE | SUBSTITUTE_BYTE) => self.give_up_held_lead(events),
             (_, 0x80..) => {
                 self.give_up_held_lead(events);
                 self.decode_text(byte, events);
@@ -102,33 +105,33 @@ impl Decoder {
             (sequence, 0x00..=0x1F | 0x7F) => {
                 self.give_up_held_lead(events);
                 events.push(control_character(byte));
-                self.state = sequence;
+                self.state = State::InSequence(sequence);
             }
-            (State::Escape { intermediates }, b'[') if intermediates.is_empty() => {
-                self.state = State::Control {
+            (Sequence::Escape { intermediates }, b'[') if intermediates.is_empty() => {
+                self.state = State::InSequence(Sequence::Control {
                     parameters: Vec::new(),
-                };
+                });
             }
-            (State::Escape { mut intermediates }, 0x20..=0x2F) => {
+            (Sequence::Escape { mut intermediates }, 0x20..=0x2F) => {
                 collect(&mut intermediates, byte);
-                self.state = State::Escape { intermediates };
+                self.state = State::InSequence(Sequence::Escape { intermediates });
             }
-            (State::Escape { intermediates }, _) => {
+            (Sequence::Escape { intermediates }, _) => {
                 self.give_up_held_lead(events);
                 events.push(match (intermediates.as_slice(), byte) {
                     ([], b'M') => ScreenEvent::ReverseLineFeed,
                     _ => unsupported("ESC", &intermediates, byte),
                 });
             }
-            (State::Control { mut parameters }, 0x20..=0x3F) => {
+            (Sequence::Control { mut parameters }, 0x20..=0x3F) => {
                 collect(&mut parameters, byte);
-                self.state = State::Control { parameters };
+                self.state = State::InSequence(Sequence::Control { parameters });
             }
-            (State::Control { parameters }, _) => match (byte, parse_numbers(&parameters)) {
+            (Sequence::Control { parameters }, _) => match (byte, parse_numbers(&parameters)) {
                 (b'm', Some(numbers)) => {
-                    let ignored = style::select(&mut self.style, &numbers);
+                    let unsupported_codes = style::select(&mut self.style, &numbers);
                     events.extend(
-                        ignored
+                        unsupported_codes
                             .iter()
                             .map(|code| unsupported("ESC[", code.to_string().as_bytes(), byte)),
                     );
@@ -142,7 +145,6 @@ impl Decoder {
                     events.push(event.unwrap_or_else(|| unsupported("ESC[", &parameters, byte)));
                 }
             },
-            (State::Text, _) => self.decode_text(byte, events),
         }
     }
 
