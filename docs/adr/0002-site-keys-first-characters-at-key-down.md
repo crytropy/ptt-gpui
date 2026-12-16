@@ -15,7 +15,7 @@ PTT 用 Ctrl+字母和 Tab 當指令，而 gpui-kit 在整個視窗綁了 Tab、
 
 ## Consequences
 
-- 輸入法要的鍵在 Windows 上是 `VK_PROCESSKEY`，GPUI 不發按鍵事件，所以不會被這裡拿走。確認的字從 `replace_text_in_range` 進來。組字時輸入法不要的鍵（例如 Ctrl+X）照樣馬上送，不排隊：微軟注音會先確認組字中的字，所以字在前、鍵在後。
+- 輸入法要的鍵在 Windows 上是 `VK_PROCESSKEY`，GPUI 不發按鍵事件，所以不會被這裡拿走。確認的字從 `replace_text_in_range` 進來。組字時輸入法不要的鍵不排隊。微軟注音碰到 Ctrl+X 會先確認組字中的字，再把鍵放過來，所以字在前、鍵在後。如果鍵放過來時還在組字，就丟掉，不送給**站台**。
 - 保留鍵有對應的字時（Ctrl+空白鍵、Win+字母），`on_key_down` 要把它停掉，不然 Windows 會再送一個 `WM_CHAR`。只按 Alt 的組合不停，留給 Windows。
 - 走文字輸入介面的字後面緊接著有名字的鍵或 Ctrl+字母，主執行緒又剛好在忙，順序還是可能反過來。這是讀原始碼推出來的，AltGr 和 dead key 沒有測。微軟注音測過：主執行緒忙的時候連打「你好」、確認、Enter、上、Ctrl+X，40 次順序都對。別的輸入法沒有測。
 - 快捷鍵不要綁單獨一個字：字排在快捷鍵後面，會被搶走。
