@@ -7,7 +7,7 @@ use image::RgbaImage;
 
 use crate::{
     bundled_font,
-    main_window::{INITIAL_HEIGHT, INITIAL_WIDTH, MainWindow},
+    grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
 };
 
 pub fn capture(model: ScreenModel, scale_factor: f32) -> Result<RgbaImage> {
@@ -20,7 +20,7 @@ pub fn capture(model: ScreenModel, scale_factor: f32) -> Result<RgbaImage> {
     cx.update(|cx| bundled_font::install(cx))?;
     let window = cx.open_window(size(px(INITIAL_WIDTH), px(INITIAL_HEIGHT)), |_, cx| {
         let model = cx.new(|_| model);
-        cx.new(|_| MainWindow::new(model))
+        cx.new(|_| GridView::new(model))
     })?;
     cx.simulate_window_scale_factor_change(window.into(), scale_factor);
     cx.run_until_parked();

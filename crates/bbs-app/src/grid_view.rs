@@ -6,17 +6,17 @@ use crate::{grid_element::GridElement, palette::pcman_rgb};
 pub const INITIAL_WIDTH: f32 = 960.0;
 pub const INITIAL_HEIGHT: f32 = 720.0;
 
-pub struct MainWindow {
+pub struct GridView {
     model: Entity<ScreenModel>,
 }
 
-impl MainWindow {
+impl GridView {
     pub fn new(model: Entity<ScreenModel>) -> Self {
         Self { model }
     }
 }
 
-impl Render for MainWindow {
+impl Render for GridView {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()

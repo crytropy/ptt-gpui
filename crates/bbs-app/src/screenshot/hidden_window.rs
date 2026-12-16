@@ -18,7 +18,7 @@ use windows::Win32::{
 
 use crate::{
     bundled_font,
-    main_window::{INITIAL_HEIGHT, INITIAL_WIDTH, MainWindow},
+    grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
 };
 
 pub fn capture(model: ScreenModel, scale_factor: f32) -> Result<RgbaImage> {
@@ -57,7 +57,7 @@ async fn capture_hidden_window(
         .update(|cx| {
             cx.open_window(options, |_, cx| {
                 let model = cx.new(|_| model);
-                cx.new(|_| MainWindow::new(model))
+                cx.new(|_| GridView::new(model))
             })
         })
         .await?;

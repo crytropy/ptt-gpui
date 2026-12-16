@@ -3,10 +3,10 @@ use std::process::ExitCode;
 use bbs_app::{
     bundled_font,
     fake_page::fake_page,
+    grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
     launch::{self, LaunchMode},
     live_window::LiveWindow,
     log_file,
-    main_window::{INITIAL_HEIGHT, INITIAL_WIDTH, MainWindow},
     session::Session,
 };
 use bbs_net::{ConnectOptions, Endpoint};
@@ -83,7 +83,7 @@ fn run(mode: LaunchMode) {
             match mode {
                 LaunchMode::FakePage => open_window(cx, |_, cx| {
                     let model = cx.new(|_| fake_page());
-                    cx.new(|_| MainWindow::new(model))
+                    cx.new(|_| GridView::new(model))
                 }),
                 LaunchMode::Connected => open_window(cx, |_, cx| {
                     let options = ConnectOptions::new(Endpoint::ptt());

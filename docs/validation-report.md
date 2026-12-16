@@ -24,7 +24,7 @@ cargo run -p bbs-app --features screenshot --bin ptt-screenshot -- --scale 1.25 
 - `render_to_image()` 要開 GPUI 的 `test-support`。它只掛在 `bbs-app` 的 `screenshot` 功能底下，預設不開；CI 用 `cargo tree` 檢查整個 workspace 的 GPUI 都沒有帶到，所以正式的 `bbs-app.exe` 沒有。
 - 藏起來的視窗不會套用 `window_bounds`，大小是系統給的，要自己用 `SetWindowPos` 設。加上 `SWP_NOSENDCHANGING`，視窗才可以比螢幕大。
 - 要拍別的縮放比例，就送一個 `WM_DPICHANGED` 給視窗，跟視窗被拖到另一台螢幕時收到的訊息一樣。
-- 要用 `AsyncApp::update_window` 畫。用 `WindowHandle<MainWindow>::update` 的話，根 view 已經被借走，`Window::draw` 會 panic（`cannot update ... while it is already being updated`）。
+- 要用 `AsyncApp::update_window` 畫。用 `WindowHandle<GridView>::update` 的話，根 view 已經被借走，`Window::draw` 會 panic（`cannot update ... while it is already being updated`）。
 
 macOS 用 `HeadlessAppContext` 拍，只給開發時看。
 

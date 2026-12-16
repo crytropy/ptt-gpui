@@ -1,4 +1,4 @@
-use bbs_app::main_window::{INITIAL_HEIGHT, INITIAL_WIDTH};
+use bbs_app::grid_view::{INITIAL_HEIGHT, INITIAL_WIDTH};
 use bbs_app::paint_plan::{CellMetrics, PaintPlan, PixelRect, RoundedCorner, Shape};
 use bbs_screen::{Color, Position, ScreenModel, Style};
 

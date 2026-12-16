@@ -10,7 +10,7 @@ use gpui_kit::component::{
 
 use crate::{
     bundled_font,
-    main_window::MainWindow,
+    grid_view::GridView,
     session::{ConnectionStatus, Session},
 };
 
@@ -18,7 +18,7 @@ pub const RECONNECT_BUTTON: &str = "reconnect";
 
 pub struct LiveWindow {
     session: Entity<Session>,
-    grid: Entity<MainWindow>,
+    grid: Entity<GridView>,
 }
 
 impl LiveWindow {
@@ -27,7 +27,7 @@ impl LiveWindow {
         let model = session.read(cx).model().clone();
         Self {
             session,
-            grid: cx.new(|_| MainWindow::new(model)),
+            grid: cx.new(|_| GridView::new(model)),
         }
     }
 
