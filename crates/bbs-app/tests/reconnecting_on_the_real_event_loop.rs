@@ -20,6 +20,8 @@ const TICK: Duration = Duration::from_millis(5);
 const LONGEST_ACCEPTABLE_FREEZE: Duration = Duration::from_millis(500);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 const STEP_TIMEOUT: Duration = Duration::from_secs(20);
+const BURST_HALF: usize = 8 * 1024 * 1024;
+const BURST_END: &[u8] = b"\x1b[2J\x1b[Hburst over";
 const WHOLE_TEST_TIMEOUT: Duration = Duration::from_secs(240);
 
 #[cfg(windows)]
@@ -39,6 +41,23 @@ fn login_page() -> Recording {
             .map(|chunk| Chunk {
                 at: Duration::ZERO,
                 bytes: chunk.bytes.clone(),
+            })
+            .collect(),
+    }
+}
+
+fn burst() -> Recording {
+    let line = b"\x1b[1;33m\xa4\xa4\xa4\xe5 a line of the burst\x1b[m\r\n";
+    let huge_packet = line.repeat(BURST_HALF / line.len());
+    let many_packets = huge_packet.chunks(4096);
+    Recording {
+        chunks: [huge_packet.as_slice()]
+            .into_iter()
+            .chain(many_packets)
+            .chain([BURST_END])
+            .map(|bytes| Chunk {
+                at: Duration::ZERO,
+                bytes: bytes.to_vec(),
             })
             .collect(),
     }
@@ -146,6 +165,30 @@ async fn reconnect_again_and_again(cx: &mut AsyncApp) -> Duration {
     longest_freeze_once_open.unwrap_or_default().get()
 }
 
+async fn show_a_burst_then_leave_another_halfway(cx: &mut AsyncApp) -> Duration {
+    let site = FakeServer::start_with_one_script_per_visit([burst(), burst(), login_page()]);
+    let (session, window) = open_hidden_window(ConnectOptions::new(site.endpoint()), cx).await;
+    let longest_freeze_once_open = watch_for_freezes(cx);
+    draw_until("end of the burst", &session, window, cx, |_, page| {
+        page.contains("|burst over|")
+    })
+    .await;
+
+    session.update(cx, |session, cx| session.reconnect(cx));
+    draw_until("second burst", &session, window, cx, |_, page| {
+        page.contains("a line of the burst")
+    })
+    .await;
+    session.update(cx, |session, cx| session.reconnect(cx));
+    let expected = RecordedPage::LOGIN.snapshot();
+    draw_until("login page", &session, window, cx, |_, page| {
+        assert!(!page.contains("burst"), "left over from before:\n{page}");
+        page == expected
+    })
+    .await;
+    longest_freeze_once_open.get()
+}
+
 async fn give_up_twice_on(options: ConnectOptions, cx: &mut AsyncApp) -> Duration {
     let (session, window) = open_hidden_window(options, cx).await;
     let gave_up = |status, _: &str| status == ConnectionStatus::Unreachable;
@@ -174,14 +217,15 @@ fn main() {
                 .unwrap();
 
             let reconnecting = reconnect_again_and_again(cx).await;
+            let burst = show_a_burst_then_leave_another_halfway(cx).await;
             let silent = give_up_twice_on(site_at(silent_site.local_addr().unwrap()), cx).await;
             let closed = give_up_twice_on(site_at(closed_port), cx).await;
 
             println!(
-                "{ROUNDS} connections, a silent site and a closed port in {:?}; longest event loop pauses: {reconnecting:?}, {silent:?}, {closed:?}",
+                "{ROUNDS} connections, a burst, a silent site and a closed port in {:?}; longest event loop pauses: {reconnecting:?}, {burst:?}, {silent:?}, {closed:?}",
                 started.elapsed()
             );
-            if reconnecting.max(silent).max(closed) > LONGEST_ACCEPTABLE_FREEZE {
+            if reconnecting.max(burst).max(silent).max(closed) > LONGEST_ACCEPTABLE_FREEZE {
                 eprintln!("FAILED: longer than {LONGEST_ACCEPTABLE_FREEZE:?}");
                 exit(1);
             }

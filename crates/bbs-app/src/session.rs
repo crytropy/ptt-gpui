@@ -3,6 +3,8 @@ use bbs_net::{ConnectOptions, Connection, NetError, connect};
 use bbs_screen::ScreenModel;
 use gpui::{AppContext, AsyncApp, Context, Entity, Task, WeakEntity};
 
+const BYTES_PER_TURN: usize = 4096;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConnectionStatus {
     Connecting,
@@ -89,12 +91,15 @@ async fn show_until_closed(
     }
     let mut decoder = Decoder::new();
     while let Some(bytes) = connection.incoming.recv().await {
-        model.update(cx, |model, cx| {
-            for event in decoder.decode(&bytes) {
-                model.apply(event);
-            }
-            cx.notify();
-        });
+        for bytes in bytes.chunks(BYTES_PER_TURN) {
+            model.update(cx, |model, cx| {
+                for event in decoder.decode(bytes) {
+                    model.apply(event);
+                }
+                cx.notify();
+            });
+            give_the_event_loop_a_turn(cx).await;
+        }
     }
     let worker = connection.worker;
     let outcome = cx.background_spawn(async move { worker.join() }).await;
@@ -104,6 +109,10 @@ async fn show_until_closed(
     } else {
         ConnectionStatus::Unreachable
     }
+}
+
+async fn give_the_event_loop_a_turn(cx: &AsyncApp) {
+    cx.background_spawn(async {}).await;
 }
 
 fn log_outcome(outcome: std::thread::Result<Result<(), NetError>>) {
