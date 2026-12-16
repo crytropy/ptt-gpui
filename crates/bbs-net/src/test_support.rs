@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use futures_util::{SinkExt, StreamExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
-use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::mpsc::error::TryRecvError;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
 
@@ -22,6 +22,8 @@ pub use recorded_page::{RecordedPage, login_recording, login_recording_path};
 pub fn endpoint_at(address: SocketAddr) -> Endpoint {
     Endpoint::insecure_for_tests(&format!("ws://{address}/bbs"), Endpoint::ptt().origin())
 }
+
+type Answer = Arc<dyn Fn(&[u8]) -> Vec<u8> + Send + Sync>;
 
 #[derive(Default)]
 struct Observed {
@@ -46,7 +48,17 @@ impl FakeServer {
         scripts: [Recording; VISITS],
     ) -> Self {
         const { assert!(VISITS > 0) };
-        let scripts = scripts.to_vec();
+        Self::start_with(scripts.to_vec(), Arc::new(|_| Vec::new()))
+    }
+
+    pub fn start_answering(
+        script: Recording,
+        answer: impl Fn(&[u8]) -> Vec<u8> + Send + Sync + 'static,
+    ) -> Self {
+        Self::start_with(vec![script], Arc::new(answer))
+    }
+
+    fn start_with(scripts: Vec<Recording>, answer: Answer) -> Self {
         let observed = Arc::new((Mutex::new(Observed::default()), Condvar::new()));
         let hang_up = Arc::new(Notify::new());
         let (address_tx, address_rx) = std::sync::mpsc::channel();
@@ -55,7 +67,7 @@ impl FakeServer {
             let hang_up = hang_up.clone();
             spawn_on_own_runtime(
                 "fake-server",
-                move || serve(scripts, observed, hang_up, address_tx),
+                move || serve(scripts, answer, observed, hang_up, address_tx),
                 |error| panic!("fake server runtime: {error}"),
             )
         };
@@ -111,6 +123,7 @@ impl FakeServer {
 
 async fn serve(
     scripts: Vec<Recording>,
+    answer: Answer,
     observed: Arc<(Mutex<Observed>, Condvar)>,
     hang_up: Arc<Notify>,
     address_tx: std::sync::mpsc::Sender<SocketAddr>,
@@ -128,13 +141,14 @@ async fn serve(
         };
         let script = scripts[visit.min(last)].clone();
         observed.0.lock().unwrap().connection_count += 1;
-        serve_one_connection(stream, script, observed.clone(), &hang_up).await;
+        serve_one_connection(stream, script, answer.clone(), observed.clone(), &hang_up).await;
     }
 }
 
 async fn serve_one_connection(
     stream: TcpStream,
     script: Recording,
+    answer: Answer,
     observed: Arc<(Mutex<Observed>, Condvar)>,
     hang_up: &Notify,
 ) {
@@ -157,6 +171,7 @@ async fn serve_one_connection(
         return;
     };
     let (mut sink, mut source) = socket.split();
+    let (answers_tx, mut answers) = unbounded_channel();
 
     let reader = tokio::spawn(async move {
         while let Some(Ok(message)) = source.next().await {
@@ -168,6 +183,7 @@ async fn serve_one_connection(
             let (lock, changed) = &*observed;
             lock.lock().unwrap().upstream.extend_from_slice(&bytes);
             changed.notify_all();
+            send_answer(&answer, &bytes, &answers_tx);
         }
     });
 
@@ -183,6 +199,11 @@ async fn serve_one_connection(
                 return;
             }
         }
+        while let Some(bytes) = answers.recv().await {
+            if sink.send(Message::Binary(bytes.into())).await.is_err() {
+                return;
+            }
+        }
         std::future::pending::<()>().await;
     };
 
@@ -192,6 +213,13 @@ async fn serve_one_connection(
         _ = reader => {}
     }
     let _ = sink.close().await;
+}
+
+fn send_answer(answer: &Answer, upstream: &[u8], answers: &UnboundedSender<Vec<u8>>) {
+    let bytes = answer(upstream);
+    if !bytes.is_empty() {
+        let _ = answers.send(bytes);
+    }
 }
 
 pub fn receive_until(

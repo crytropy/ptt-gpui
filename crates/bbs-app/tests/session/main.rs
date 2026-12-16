@@ -1,4 +1,5 @@
 mod keyboard;
+mod scrolling;
 
 use std::cell::Cell;
 use std::io::Read;
