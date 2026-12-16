@@ -1,15 +1,17 @@
-use std::{borrow::Cow, ops::Range, time::Duration};
+use std::{borrow::Cow, ops::Range};
 
-use bbs_screen::{COLUMNS, DEFAULT_BACKGROUND, Position, ROWS, ScreenModel};
+use bbs_screen::{DEFAULT_BACKGROUND, ScreenModel};
 use gpui::{
     App, Bounds, Context, Entity, EntityInputHandler, FocusHandle, Focusable, InteractiveElement,
     IntoElement, KeyDownEvent, KeystrokeEvent, ParentElement, Pixels, Point, Render, Styled,
-    Subscription, Task, UTF16Selection, Window, div, point, rgb, size,
+    Subscription, UTF16Selection, Window, div, rgb,
 };
 
 use crate::{
+    blinking::Blinking,
     composition::Composition,
     grid_element::GridElement,
+    grid_placement::GridPlacement,
     keys::{self, CharacterKey, TextToSend},
     paint_plan::{Visible, has_blinking_text},
     palette::pcman_rgb,
@@ -17,7 +19,6 @@ use crate::{
 
 pub const INITIAL_WIDTH: f32 = 960.0;
 pub const INITIAL_HEIGHT: f32 = 720.0;
-pub const BLINK_INTERVAL: Duration = Duration::from_millis(500);
 
 type TypedListener = Box<dyn Fn(Vec<u8>, &mut App)>;
 
@@ -27,100 +28,78 @@ pub struct GridView {
     on_typed: Option<TypedListener>,
     text_input_is_busy: bool,
     composition: Option<Composition>,
+    is_resetting_the_input_method: bool,
     characters_not_sent: Vec<char>,
-    cursor_blinks: bool,
-    last_cursor: Position,
-    blink: Blink,
+    blinking: Blinking,
     _sees_keys_before_shortcuts: Subscription,
     _follows_the_page: Subscription,
-}
-
-enum Blink {
-    Idle,
-    Running { is_shown: bool, _timer: Task<()> },
-    Still(Visible),
 }
 
 impl GridView {
     pub fn new(model: Entity<ScreenModel>, cx: &mut Context<Self>) -> Self {
         let this = cx.weak_entity();
         let mut view = Self {
-            last_cursor: model.read(cx).cursor(),
-            cursor_blinks: true,
-            blink: Blink::Idle,
+            blinking: Blinking::new(model.read(cx).cursor()),
             _follows_the_page: cx.observe(&model, |this, _, cx| this.follow_page(cx)),
             model,
             focus: cx.focus_handle(),
             on_typed: None,
             text_input_is_busy: false,
             composition: None,
+            is_resetting_the_input_method: false,
             characters_not_sent: Vec::new(),
             _sees_keys_before_shortcuts: cx.intercept_keystrokes(move |event, window, cx| {
                 let _ = this.update(cx, |this, cx| this.take_key(event, window, cx));
             }),
         };
-        view.update_blinking(cx);
+        view.follow_page(cx);
         view
     }
 
     pub fn still(mut self, visible: Visible) -> Self {
-        self.blink = Blink::Still(visible);
+        self.blinking = Blinking::still(visible);
         self
     }
 
     pub fn set_cursor_blinks(&mut self, blinks: bool, cx: &mut Context<Self>) {
-        self.cursor_blinks = blinks;
-        self.update_blinking(cx);
-        cx.notify();
+        self.blinking.set_cursor_blinks(blinks);
+        self.follow_page(cx);
     }
 
     pub fn visible(&self) -> Visible {
-        match self.blink {
-            Blink::Idle => Visible::EVERYTHING,
-            Blink::Running { is_shown, .. } => Visible {
-                cursor: is_shown || !self.cursor_blinks,
-                blinking_text: is_shown,
-            },
-            Blink::Still(visible) => visible,
-        }
+        self.blinking.visible()
     }
 
     fn follow_page(&mut self, cx: &mut Context<Self>) {
-        let cursor = self.shown_page(cx).cursor();
-        let has_moved = std::mem::replace(&mut self.last_cursor, cursor) != cursor;
-        if has_moved && self.cursor_blinks && matches!(self.blink, Blink::Running { .. }) {
-            self.blink = Blink::Idle;
-        }
-        self.update_blinking(cx);
+        let page = self.shown_page(cx);
+        let (cursor, text_blinks) = (page.cursor(), has_blinking_text(&page));
+        self.blinking.follow(cursor, text_blinks, Self::blink, cx);
         cx.notify();
     }
 
-    fn update_blinking(&mut self, cx: &mut Context<Self>) {
-        let something_blinks = self.cursor_blinks || has_blinking_text(&self.shown_page(cx));
-        match self.blink {
-            Blink::Idle if something_blinks => {
-                self.blink = Blink::Running {
-                    is_shown: true,
-                    _timer: cx.spawn(async move |this, cx| {
-                        loop {
-                            cx.background_executor().timer(BLINK_INTERVAL).await;
-                            if this.update(cx, Self::blink).is_err() {
-                                break;
-                            }
-                        }
-                    }),
-                };
-            }
-            Blink::Running { .. } if !something_blinks => self.blink = Blink::Idle,
-            _ => {}
-        }
+    fn blink(&mut self, cx: &mut Context<Self>) {
+        self.blinking.toggle();
+        cx.notify();
     }
 
-    fn blink(&mut self, cx: &mut Context<Self>) {
-        if let Blink::Running { is_shown, .. } = &mut self.blink {
-            *is_shown = !*is_shown;
-            cx.notify();
+    pub fn start_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.characters_not_sent.clear();
+        self.text_input_is_busy = false;
+        if self.composition.is_some() {
+            self.set_composition(None, cx);
+            self.reset_the_input_method(window, cx);
         }
+        cx.notify();
+    }
+
+    fn reset_the_input_method(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.is_resetting_the_input_method = true;
+        cx.on_next_frame(window, |_, window, cx| {
+            cx.on_next_frame(window, |this, _, cx| {
+                this.is_resetting_the_input_method = false;
+                cx.notify();
+            });
+        });
     }
 
     pub fn on_typed(mut self, listener: impl Fn(Vec<u8>, &mut App) + 'static) -> Self {
@@ -136,21 +115,24 @@ impl GridView {
         }
     }
 
-    fn take_key(&self, event: &KeystrokeEvent, window: &Window, cx: &mut Context<Self>) {
+    fn take_key(&mut self, event: &KeystrokeEvent, window: &Window, cx: &mut Context<Self>) {
         if !self.focus.is_focused(window) {
             return;
         }
         if let Some(bytes) = keys::bytes_for_key(&event.keystroke) {
             cx.stop_propagation();
-            self.typed(bytes, cx);
+            if self.composition.is_none() {
+                self.send(TextToSend::all(bytes), cx);
+            }
         }
     }
 
     fn take_character(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         match keys::character_key(event) {
+            Some(CharacterKey::Typed(_)) if self.composition.is_some() => cx.stop_propagation(),
             Some(CharacterKey::Typed(text)) if !self.text_input_is_busy => {
                 cx.stop_propagation();
-                self.type_text(&text, cx);
+                self.send(keys::text_to_send(&text), cx);
             }
             Some(CharacterKey::LeftToTextInput) => self.text_input_is_busy = true,
             Some(CharacterKey::Reserved) => cx.stop_propagation(),
@@ -158,12 +140,16 @@ impl GridView {
         }
     }
 
-    fn type_text(&mut self, text: &str, cx: &mut Context<Self>) {
+    fn send(&mut self, text: TextToSend, cx: &mut Context<Self>) {
         let TextToSend {
             bytes,
             without_code,
-        } = keys::text_to_send(text);
-        self.typed(bytes, cx);
+        } = text;
+        if let Some(listener) = &self.on_typed
+            && !bytes.is_empty()
+        {
+            listener(bytes, cx);
+        }
         if self.characters_not_sent != without_code {
             self.characters_not_sent = without_code;
             cx.notify();
@@ -183,14 +169,6 @@ impl GridView {
             self.follow_page(cx);
         }
     }
-
-    fn typed(&self, bytes: Vec<u8>, cx: &mut App) {
-        if let Some(listener) = &self.on_typed
-            && !bytes.is_empty()
-        {
-            listener(bytes, cx);
-        }
-    }
 }
 
 impl Focusable for GridView {
@@ -201,8 +179,8 @@ impl Focusable for GridView {
 
 impl Render for GridView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if !self.focus.is_focused(window) {
-            self.composition = None;
+        if self.composition.is_some() && !self.focus.is_focused(window) {
+            cx.defer_in(window, |this, _, cx| this.set_composition(None, cx));
         }
         if self.composition.is_some() {
             window.invalidate_character_coordinates();
@@ -218,7 +196,7 @@ impl Render for GridView {
 
 impl EntityInputHandler for GridView {
     fn accepts_text_input(&self, _window: &mut Window, _cx: &mut Context<Self>) -> bool {
-        true
+        !self.is_resetting_the_input_method
     }
 
     fn replace_text_in_range(
@@ -230,7 +208,9 @@ impl EntityInputHandler for GridView {
     ) {
         self.text_input_is_busy = false;
         self.set_composition(None, cx);
-        self.type_text(text, cx);
+        if !self.is_resetting_the_input_method {
+            self.send(keys::text_to_send(text), cx);
+        }
     }
 
     fn replace_and_mark_text_in_range(
@@ -241,6 +221,9 @@ impl EntityInputHandler for GridView {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_resetting_the_input_method {
+            return;
+        }
         let caret = new_selected_range.map(|range| range.end);
         self.set_composition(Composition::new(new_text, caret), cx);
     }
@@ -254,7 +237,7 @@ impl EntityInputHandler for GridView {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Range<usize>> {
-        self.composition.as_ref().map(Composition::range)
+        self.composition.as_ref().map(Composition::utf16_range)
     }
 
     fn selected_text_range(
@@ -263,7 +246,10 @@ impl EntityInputHandler for GridView {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<UTF16Selection> {
-        let caret = self.composition.as_ref().map_or(0, Composition::caret);
+        let caret = self
+            .composition
+            .as_ref()
+            .map_or(0, Composition::utf16_caret);
         Some(UTF16Selection {
             range: caret..caret,
             reversed: false,
@@ -284,7 +270,7 @@ impl EntityInputHandler for GridView {
         &mut self,
         range: Range<usize>,
         painted_grid: Bounds<Pixels>,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
         let cursor = self.model.read(cx).cursor();
@@ -292,15 +278,8 @@ impl EntityInputHandler for GridView {
             Some(composition) => composition.position_of(range.start, cursor),
             None => cursor,
         };
-        let cell = size(
-            painted_grid.size.width / COLUMNS as f32,
-            painted_grid.size.height / ROWS as f32,
-        );
-        let from_corner = point(
-            cell.width * position.column as f32,
-            cell.height * position.row as f32,
-        );
-        Some(Bounds::new(painted_grid.origin + from_corner, cell))
+        let placement = GridPlacement::within(painted_grid, window.scale_factor());
+        Some(placement.cell_bounds(position))
     }
 
     fn character_index_for_point(

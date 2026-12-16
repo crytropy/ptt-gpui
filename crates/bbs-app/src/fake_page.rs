@@ -1,5 +1,7 @@
 use bbs_screen::{COLUMNS, Color, Position, ScreenModel, Style};
 
+use crate::composition::cells_taken_by;
+
 struct PageWriter {
     model: ScreenModel,
     position: Position,
@@ -13,7 +15,7 @@ impl PageWriter {
 
     fn write(&mut self, text: &str, style: Style) -> &mut Self {
         for character in text.chars() {
-            if takes_one_big5_byte(character) {
+            if cells_taken_by(character) == 1 {
                 self.model.put_narrow(self.position, character, style);
                 self.position.column += 1;
             } else {
@@ -28,10 +30,6 @@ impl PageWriter {
         self.position.column += 2;
         self
     }
-}
-
-fn takes_one_big5_byte(character: char) -> bool {
-    character.is_ascii()
 }
 
 fn colors(foreground: Color, background: Color) -> Style {

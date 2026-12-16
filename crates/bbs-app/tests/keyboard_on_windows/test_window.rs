@@ -5,8 +5,8 @@ use bbs_app::session::{ConnectionStatus, Session};
 use bbs_net::ConnectOptions;
 use bbs_net::test_support::FakeServer;
 use gpui::{
-    App, AppContext, AsyncApp, Bounds, Entity, Render, Window, WindowBounds, WindowOptions, point,
-    px, size,
+    AnyWindowHandle, App, AppContext, AsyncApp, Bounds, Entity, Render, Window, WindowBounds,
+    WindowOptions, point, px, size,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
@@ -26,13 +26,19 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_SYSKEYUP,
 };
 
+pub const BURSTS: usize = 40;
+const TASKS_QUEUED_PER_BURST: usize = 20;
+const ONE_TASK: Duration = Duration::from_millis(3);
 const TICK: Duration = Duration::from_millis(1);
 const STEP_TIMEOUT: Duration = Duration::from_secs(10);
 const LONG_ENOUGH_TO_LOAD_AN_INPUT_METHOD: Duration = Duration::from_millis(1000);
 const IS_DOWN: u8 = 0x80;
 const IS_TOGGLED_ON: u8 = 0x01;
 
-pub struct TestWindow(pub HWND);
+pub struct TestWindow {
+    pub win32: HWND,
+    pub gpui: AnyWindowHandle,
+}
 
 impl TestWindow {
     pub async fn open_hidden<V: Render>(
@@ -49,9 +55,9 @@ impl TestWindow {
         let window = Self::open(true, cx, build).await;
         wait_until("window in front with the keyboard", cx, |_| {
             if !window.is_in_front() {
-                let _ = unsafe { SetForegroundWindow(window.0) };
+                let _ = unsafe { SetForegroundWindow(window.win32) };
             }
-            window.is_in_front() && unsafe { GetFocus() } == window.0
+            window.is_in_front() && unsafe { GetFocus() } == window.win32
         })
         .await;
         window
@@ -81,19 +87,19 @@ impl TestWindow {
                 win32_handle(window)
             })
             .expect("the window is still open");
-        Self(win32)
+        Self { win32, gpui }
     }
 
     fn is_in_front(&self) -> bool {
-        unsafe { GetForegroundWindow() == self.0 }
+        unsafe { GetForegroundWindow() == self.win32 }
     }
 
     fn with_input_method<T>(&self, act: impl FnOnce(HIMC) -> T) -> T {
         unsafe {
-            let context = ImmGetContext(self.0);
+            let context = ImmGetContext(self.win32);
             assert!(!context.is_invalid(), "the input method is off");
             let result = act(context);
-            ImmReleaseContext(self.0, context).unwrap();
+            ImmReleaseContext(self.win32, context).unwrap();
             result
         }
     }
@@ -163,7 +169,7 @@ impl TestWindow {
             let released = pressed | 0b11 << 30;
             for (message, details) in [(down, pressed), (up, released)] {
                 PostMessageW(
-                    Some(self.0),
+                    Some(self.win32),
                     message,
                     WPARAM(usize::from(key.0)),
                     LPARAM(details as isize),
@@ -173,7 +179,7 @@ impl TestWindow {
         }
     }
 
-    pub fn type_at_once(&self, keys: &[(VIRTUAL_KEY, Option<VIRTUAL_KEY>)]) {
+    pub fn type_at_once(&self, keys: &[KeyWithHeld]) {
         assert!(self.is_in_front(), "another window would get the keys");
         let mut events = Vec::new();
         for (key, held) in keys {
@@ -185,6 +191,40 @@ impl TestWindow {
         let accepted = unsafe { SendInput(&events, size_of::<INPUT>() as i32) };
         assert_eq!(accepted as usize, events.len(), "Windows refused the keys");
     }
+}
+
+pub type KeyWithHeld = (VIRTUAL_KEY, Option<VIRTUAL_KEY>);
+
+pub async fn assert_bursts_keep_their_order(
+    window: &TestWindow,
+    site: &FakeServer,
+    typed: &[KeyWithHeld],
+    expected: &[u8],
+    cx: &mut AsyncApp,
+) {
+    let mut out_of_order = Vec::new();
+    for burst in 1..=BURSTS {
+        let already_sent = site.upstream().len();
+        for _ in 0..TASKS_QUEUED_PER_BURST {
+            cx.spawn(async |_| std::thread::sleep(ONE_TASK)).detach();
+        }
+        window.type_at_once(typed);
+        wait_until("end of a burst", cx, |_| {
+            site.upstream().len() >= already_sent + expected.len()
+        })
+        .await;
+        let sent = site.upstream()[already_sent..].to_vec();
+        if sent != expected {
+            out_of_order.push(format!("burst {burst}: {}", sent.escape_ascii()));
+        }
+    }
+    assert!(
+        out_of_order.is_empty(),
+        "{} of {BURSTS} bursts were not sent as {}:\n{}",
+        out_of_order.len(),
+        expected.escape_ascii(),
+        out_of_order.join("\n")
+    );
 }
 
 fn key_event(key: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> INPUT {

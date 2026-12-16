@@ -550,6 +550,57 @@ fn the_cursor_stands_out_from_every_background() {
 }
 
 #[test]
+fn the_cursor_stands_out_from_a_block_that_fills_the_bottom_of_the_cell() {
+    let white = foreground(Color::BrightWhite);
+    let on_white = background(Color::BrightWhite);
+    let cases = [
+        ("█", white, [Color::Black, Color::Black]),
+        ("▁", white, [Color::Black, Color::Black]),
+        ("▓", white, [Color::Black, Color::Black]),
+        ("░", white, [Color::BrightWhite, Color::BrightWhite]),
+        ("▀", white, [Color::BrightWhite, Color::BrightWhite]),
+        ("▌", white, [Color::Black, Color::BrightWhite]),
+        ("█", foreground(Color::Blue), [Color::BrightWhite; 2]),
+        (
+            "█",
+            Style {
+                foreground: Color::Blue,
+                ..on_white
+            },
+            [Color::BrightWhite; 2],
+        ),
+    ];
+    for (character, style, expected) in cases {
+        let mut model = ScreenModel::new();
+        put_wide_text(&mut model, at(0, 0), character, style);
+
+        let plan = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+
+        let colors: Vec<Color> = plan.cursor.iter().map(|(_, color)| *color).collect();
+        assert_eq!(colors, expected, "on {character} in {style:?}");
+    }
+}
+
+#[test]
+fn the_cursor_follows_each_color_of_a_two_colored_block() {
+    let mut model = ScreenModel::new();
+    model.put_wide(
+        at(0, 0),
+        '█',
+        foreground(Color::BrightWhite),
+        blinking(foreground(Color::BrightWhite)),
+    );
+
+    let shown = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+    let hidden = PaintPlan::new(&model, METRICS, BLINKING_TEXT_HIDDEN);
+
+    let colors =
+        |plan: &PaintPlan| -> Vec<Color> { plan.cursor.iter().map(|(_, color)| *color).collect() };
+    assert_eq!(colors(&shown), [Color::Black, Color::Black]);
+    assert_eq!(colors(&hidden), [Color::Black, Color::BrightWhite]);
+}
+
+#[test]
 fn a_hidden_cursor_leaves_the_rest_of_the_page() {
     let mut model = ScreenModel::new();
     model.put_narrow(at(0, 0), 'a', blinking(Style::default()));

@@ -49,6 +49,15 @@ impl<'a> Client<'a> {
         self.with_grid(|grid, window, cx| grid.replace_text_in_range(None, text, window, cx));
     }
 
+    fn accepts_text_input(&mut self) -> bool {
+        self.with_grid(|grid, window, cx| grid.accepts_text_input(window, cx))
+    }
+
+    fn next_frame(&mut self) {
+        self.cx.update(|window, cx| window.simulate_next_frame(cx));
+        self.cx.run_until_parked();
+    }
+
     fn shown(&mut self) -> String {
         self.with_grid(|grid, _, cx| grid.shown_page(cx).snapshot())
     }
@@ -83,7 +92,7 @@ fn confirmed_text_reaches_the_site_as_big5_uao(cx: &mut TestAppContext) {
 fn the_grid_turns_the_input_method_on(cx: &mut TestAppContext) {
     let site = site_with_a_page();
     let mut client = Client::on_a_page(&site, cx);
-    assert!(client.with_grid(|grid, window, cx| grid.accepts_text_input(window, cx)));
+    assert!(client.accepts_text_input());
 }
 
 #[gpui::test]
@@ -133,16 +142,16 @@ fn a_composition_that_would_pass_the_right_edge_moves_left(cx: &mut TestAppConte
         .find(|line| line.starts_with("23 text"))
         .unwrap();
     assert_eq!(text, format!("23 text    |{}中文字|", " ".repeat(74)));
-    let last_column = rectangle(790.0, 575.0, 10.0, 25.0);
-    assert_eq!(client.bounds_of(3..3, GRID_AT_THE_ORIGIN), last_column);
+    let last_column = rectangle(770.5, 564.0, 9.5, 24.0);
+    assert_eq!(client.bounds_of(3..3, PAINTED_GRID), last_column);
 
     client.compose(&format!("{}尾", "長".repeat(45)));
     assert!(client.shown().contains(&format!("|{}尾|", "長".repeat(39))));
 }
 
-const GRID_AT_THE_ORIGIN: Bounds<Pixels> = Bounds {
-    origin: point(px(0.0), px(0.0)),
-    size: size(px(800.0), px(600.0)),
+const PAINTED_GRID: Bounds<Pixels> = Bounds {
+    origin: point(px(20.0), px(12.0)),
+    size: size(px(760.0), px(576.0)),
 };
 
 #[gpui::test]
@@ -154,12 +163,12 @@ fn the_input_method_is_told_where_the_cursor_is_on_the_painted_grid(cx: &mut Tes
         .unwrap();
     assert_eq!(selected.range, 0..0);
     assert_eq!(
-        client.bounds_of(0..0, GRID_AT_THE_ORIGIN),
-        rectangle(100.0, 100.0, 10.0, 25.0)
+        client.bounds_of(0..0, PAINTED_GRID),
+        rectangle(115.0, 108.0, 9.5, 24.0)
     );
     assert_eq!(
-        client.bounds_of(0..0, rectangle(80.0, 60.0, 1600.0, 1200.0)),
-        rectangle(280.0, 260.0, 20.0, 50.0)
+        client.bounds_of(0..0, rectangle(80.0, 60.0, 800.0, 612.0)),
+        rectangle(180.0, 162.0, 10.0, 25.5)
     );
 
     client.compose_with_caret("中a文", 2);
@@ -168,8 +177,8 @@ fn the_input_method_is_told_where_the_cursor_is_on_the_painted_grid(cx: &mut Tes
         .unwrap();
     assert_eq!(selected.range, 2..2);
     assert_eq!(
-        client.bounds_of(2..2, GRID_AT_THE_ORIGIN),
-        rectangle(130.0, 100.0, 10.0, 25.0)
+        client.bounds_of(2..2, PAINTED_GRID),
+        rectangle(143.5, 108.0, 9.5, 24.0)
     );
     assert!(client.shown().starts_with("cursor 4,13\n"));
 }
@@ -204,6 +213,79 @@ fn characters_that_cannot_be_sent_are_named_in_the_window(cx: &mut TestAppContex
     assert!(client.cx.debug_bounds(NOT_SENT_NOTICE).is_none());
     let upstream = site.wait_for_upstream(|bytes| bytes.len() >= 4, TIMEOUT);
     assert_eq!(upstream, b"\xa6\x6e\xaa\xba");
+}
+
+#[gpui::test]
+fn the_not_sent_notice_goes_away_with_the_next_key_or_a_reconnect(cx: &mut TestAppContext) {
+    let site = site_with_a_page();
+    let mut client = Client::on_a_page(&site, cx);
+    for key in ["enter", "up", "ctrl-a", "a"] {
+        client.confirm("😀");
+        assert!(client.cx.debug_bounds(NOT_SENT_NOTICE).is_some());
+        client.cx.simulate_keystrokes(key);
+        assert!(
+            client.cx.debug_bounds(NOT_SENT_NOTICE).is_none(),
+            "after {key}"
+        );
+    }
+    client.confirm("😀");
+    client.click_reconnect();
+    client.cx.run_until_parked();
+    assert!(client.cx.debug_bounds(NOT_SENT_NOTICE).is_none());
+}
+
+#[gpui::test]
+fn keys_the_input_method_lets_through_while_composing_are_not_sent(cx: &mut TestAppContext) {
+    let site = site_with_a_page();
+    let mut client = Client::on_a_page(&site, cx);
+    client.compose("ㄋ");
+    client
+        .cx
+        .simulate_keystrokes("enter up escape backspace tab ctrl-x a 1");
+    assert!(client.shown().contains("ㄋ"));
+    client.confirm("你");
+    client.cx.simulate_keystrokes("ctrl-x");
+    let upstream = site.wait_for_upstream(|bytes| bytes.ends_with(b"\x18"), TIMEOUT);
+    assert_eq!(upstream, b"\xa7\x41\x18");
+}
+
+#[gpui::test]
+fn reconnecting_drops_the_composition(cx: &mut TestAppContext) {
+    let site = site_with_a_page();
+    let mut client = Client::on_a_page(&site, cx);
+    client.compose("你好");
+    client.click_reconnect();
+    assert!(!client.shown().contains("你好"));
+
+    assert!(!client.accepts_text_input());
+    client.next_frame();
+    assert!(!client.accepts_text_input());
+    client.wait_for_status(ConnectionStatus::Connected);
+    client.confirm("你好");
+    client.next_frame();
+    assert!(client.accepts_text_input());
+
+    client.compose("好");
+    client.confirm("好");
+    client.cx.simulate_keystrokes("enter");
+    let upstream = site.wait_for_upstream(|bytes| bytes.ends_with(b"\r"), TIMEOUT);
+    assert_eq!(upstream, b"\xa6\x6e\r");
+    assert_eq!(site.connection_count(), 2);
+}
+
+#[gpui::test]
+fn text_confirmed_without_a_connection_is_never_sent(cx: &mut TestAppContext) {
+    let site = site_with_a_page();
+    let mut client = Client::on_a_page(&site, cx);
+    site.hang_up();
+    client.wait_for_status(ConnectionStatus::Disconnected);
+    client.compose("你");
+    client.confirm("你");
+    client.click_reconnect();
+    client.wait_for_status(ConnectionStatus::Connected);
+    client.cx.simulate_keystrokes("enter");
+    let upstream = site.wait_for_upstream(|bytes| bytes.ends_with(b"\r"), TIMEOUT);
+    assert_eq!(upstream, b"\r");
 }
 
 #[gpui::test]

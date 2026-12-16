@@ -18,6 +18,15 @@ pub struct PixelRect {
     pub height: i32,
 }
 
+impl PixelRect {
+    fn contains(self, other: Self) -> bool {
+        self.x <= other.x
+            && self.y <= other.y
+            && self.x + self.width >= other.x + other.width
+            && self.y + self.height >= other.y + other.height
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoundedCorner {
     TopLeft,
@@ -169,9 +178,25 @@ impl PaintPlan {
                 height,
                 ..cell
             };
-            let background = model.cell(position).style.visible_background();
-            self.cursor.push((line, color_against(background)));
+            let behind = self
+                .color_filling(line)
+                .unwrap_or(model.cell(position).style.visible_background());
+            self.cursor.push((line, color_against(behind)));
         }
+    }
+
+    fn color_filling(&self, line: PixelRect) -> Option<Color> {
+        self.shapes
+            .iter()
+            .find(|painted| {
+                let filled = match painted.shape {
+                    Shape::Rect(rect) => rect,
+                    Shape::Shade { rect, quarters } if quarters > 1 => rect,
+                    _ => return false,
+                };
+                filled.contains(line) && painted.clip.is_none_or(|clip| clip.contains(line))
+            })
+            .map(|painted| painted.color)
     }
 
     fn add_backgrounds(&mut self, model: &ScreenModel, metrics: CellMetrics, row: usize) {

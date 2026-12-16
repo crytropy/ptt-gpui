@@ -44,8 +44,8 @@ fn a_cell_is_found_from_the_space_the_grid_is_given() {
     let placement = GridPlacement::within(bounds(0.0, 0.0, 960.0, 720.0), 1.25);
     let position = Position { row: 1, column: 2 };
     assert_eq!(
-        placement.cell_bounds(position, 2),
-        bounds(54.4, 43.2, 22.4, 28.8)
+        placement.cell_bounds(position),
+        bounds(54.4, 43.2, 11.2, 28.8)
     );
 }
 
@@ -67,8 +67,8 @@ fn the_painted_grid_has_the_same_cells_as_the_space_around_it() {
             let placement = GridPlacement::within(available, scale_factor);
             let painted = GridPlacement::within(placement.grid_bounds(), scale_factor);
             assert_eq!(
-                painted.cell_bounds(position, 1),
-                placement.cell_bounds(position, 1),
+                painted.cell_bounds(position),
+                placement.cell_bounds(position),
                 "{width} wide at {scale_factor}"
             );
         }

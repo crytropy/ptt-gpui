@@ -47,18 +47,24 @@ pub struct TextToSend {
     pub without_code: Vec<char>,
 }
 
+impl TextToSend {
+    pub fn all(bytes: Vec<u8>) -> Self {
+        Self {
+            bytes,
+            without_code: vec![],
+        }
+    }
+}
+
 pub fn text_to_send(text: &str) -> TextToSend {
     let printable: String = text.chars().filter(|c| !c.is_control()).collect();
     match encode(&printable) {
-        Ok(bytes) => TextToSend {
-            bytes,
-            without_code: vec![],
-        },
+        Ok(bytes) => TextToSend::all(bytes),
         Err(error) => {
             let without_code = error.characters().to_vec();
             let rest = printable.replace(&without_code[..], "");
             TextToSend {
-                bytes: encode(&rest).unwrap_or_default(),
+                bytes: encode(&rest).expect("every character without a code was taken out"),
                 without_code,
             }
         }

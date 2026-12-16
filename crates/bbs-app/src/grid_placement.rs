@@ -34,8 +34,8 @@ impl GridPlacement {
         })
     }
 
-    pub fn cell_bounds(&self, position: Position, cells: i32) -> Bounds<Pixels> {
-        self.bounds(self.metrics.cells_rect(position, cells))
+    pub fn cell_bounds(&self, position: Position) -> Bounds<Pixels> {
+        self.bounds(self.metrics.cells_rect(position, 1))
     }
 
     pub(crate) fn scale_factor(&self) -> f32 {

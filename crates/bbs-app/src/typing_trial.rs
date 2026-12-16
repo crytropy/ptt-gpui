@@ -4,12 +4,9 @@ use gpui::{
     AppContext, Context, Entity, Focusable, IntoElement, ParentElement, Render, Styled, Window,
     div, prelude::FluentBuilder,
 };
-use gpui_kit::component::{
-    input::{Input, InputState},
-    status_bar::StatusBar,
-};
+use gpui_kit::component::input::{Input, InputState};
 
-use crate::{bundled_font, fake_page::fake_page, grid_view::GridView};
+use crate::{fake_page::fake_page, grid_view::GridView, status_bar::status_bar};
 
 const EMPTY_ROW_OF_THE_FAKE_PAGE: usize = 22;
 const BYTES_SHOWN: usize = 24;
@@ -96,11 +93,7 @@ impl Render for TypingTrial {
             )
             .child(div().p_2().child(Input::new(&self.field)))
             .child(
-                StatusBar::new()
-                    .h_8()
-                    .flex_shrink_0()
-                    .font_family(bundled_font::FAMILY)
-                    .left(format!("會送給站台：{}", self.sent_in_hex()))
+                status_bar(format!("會送給站台：{}", self.sent_in_hex()))
                     .when_some(notice, |bar, notice| bar.right(notice)),
             )
     }

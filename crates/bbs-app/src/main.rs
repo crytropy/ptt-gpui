@@ -12,8 +12,8 @@ use bbs_app::{
 };
 use bbs_net::{ConnectOptions, Endpoint};
 use gpui::{
-    App, AppContext, Bounds, Context, Entity, Render, TitlebarOptions, Window, WindowBounds,
-    WindowOptions, px, size,
+    App, AppContext, Bounds, Entity, Render, TitlebarOptions, Window, WindowBounds, WindowOptions,
+    px, size,
 };
 use gpui_kit::component::{Theme, ThemeMode};
 
@@ -77,26 +77,30 @@ fn run(launch: Launch) {
             Theme::change(ThemeMode::Dark, None, cx);
             bundled_font::install(cx).expect("the bundled font loads");
             quit_when_last_window_closes(cx);
-            let set_up = move |grid: &mut GridView, cx: &mut Context<GridView>| {
-                grid.set_cursor_blinks(launch.cursor_blinks, cx);
+            let follow_the_cursor_setting = move |grid: &Entity<GridView>, cx: &mut App| {
+                grid.update(cx, |grid, cx| {
+                    grid.set_cursor_blinks(launch.cursor_blinks, cx);
+                });
             };
             match launch.mode {
                 LaunchMode::FakePage => open_window(cx, move |_, cx| {
                     let model = cx.new(|_| fake_page());
                     let grid = cx.new(|cx| GridView::new(model, cx));
-                    grid.update(cx, set_up);
+                    follow_the_cursor_setting(&grid, cx);
                     grid
                 }),
                 LaunchMode::TypingTrial => open_window(cx, move |window, cx| {
                     let trial = cx.new(|cx| TypingTrial::new(window, cx));
-                    trial.read(cx).grid().clone().update(cx, set_up);
+                    let grid = trial.read(cx).grid().clone();
+                    follow_the_cursor_setting(&grid, cx);
                     trial
                 }),
                 LaunchMode::Connected => open_window(cx, move |window, cx| {
                     let options = ConnectOptions::new(Endpoint::ptt());
                     let session = cx.new(|cx| Session::start(options, cx));
                     let live = cx.new(|cx| LiveWindow::new(session, window, cx));
-                    live.read(cx).grid().clone().update(cx, set_up);
+                    let grid = live.read(cx).grid().clone();
+                    follow_the_cursor_setting(&grid, cx);
                     live
                 }),
             }

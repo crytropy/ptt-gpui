@@ -17,23 +17,23 @@ use windows::Win32::UI::TextServices::{
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClientRect, SendMessageW, WM_IME_STARTCOMPOSITION,
 };
-use windows::core::GUID;
+use windows::core::{GUID, w};
 
-use crate::test_window::{TestWindow, connected_session, wait_until};
+use crate::test_window::{
+    BURSTS, KeyWithHeld, TestWindow, assert_bursts_keep_their_order, connected_session, wait_until,
+};
 
 const TRADITIONAL_CHINESE: u16 = 0x0404;
 const MICROSOFT_INPUT_METHODS: GUID = GUID::from_u128(0xb115690a_ea02_48d5_a231_e3578d2fdf80);
 const MICROSOFT_BOPOMOFO: GUID = GUID::from_u128(0xb2f9c502_1742_11d4_9790_0080c882687e);
 const LONG_ENOUGH_FOR_THE_INPUT_METHOD: Duration = Duration::from_millis(300);
-const BURSTS: usize = 40;
-const TASKS_QUEUED_PER_BURST: usize = 20;
-const ONE_TASK: Duration = Duration::from_millis(3);
 const NI_HAO: [VIRTUAL_KEY; 6] = [VK_S, VK_U, VK_3, VK_C, VK_L, VK_3];
 const NI_HAO_SENT: &[u8] = b"\xa7\x41\xa6\x6e";
 
 struct TypingInto {
     site: FakeServer,
     window: TestWindow,
+    live: Entity<LiveWindow>,
     grid: Entity<GridView>,
 }
 
@@ -46,17 +46,22 @@ impl TypingInto {
             }],
         });
         let session = connected_session(&site, cx).await;
-        let live = cx.new(|_| None);
-        let opened = live.clone();
+        let opened = cx.new(|_| None);
+        let opening = opened.clone();
         let build = move |window: &mut gpui::Window, cx: &mut gpui::App| {
             let built = cx.new(|cx| LiveWindow::new(session, window, cx));
-            let grid = built.read(cx).grid().clone();
-            opened.write(cx, Some(grid));
+            opening.write(cx, Some(built.clone()));
             built
         };
         let window = TestWindow::open_in_front(cx, build).await;
-        let grid = live.read_with(cx, |grid, _| grid.clone()).unwrap();
-        Self { site, window, grid }
+        let live = opened.read_with(cx, |live, _| live.clone()).unwrap();
+        let grid = live.read_with(cx, |live, _| live.grid().clone());
+        Self {
+            site,
+            window,
+            live,
+            grid,
+        }
     }
 
     fn page(&self, cx: &mut AsyncApp) -> String {
@@ -83,7 +88,7 @@ impl TypingInto {
     }
 }
 
-fn keys(keys: &[VIRTUAL_KEY]) -> Vec<(VIRTUAL_KEY, Option<VIRTUAL_KEY>)> {
+fn keys(keys: &[VIRTUAL_KEY]) -> Vec<KeyWithHeld> {
     keys.iter().map(|key| (*key, None)).collect()
 }
 
@@ -94,8 +99,8 @@ pub async fn candidates_belong_next_to_the_cursor(cx: &mut AsyncApp) {
         let typing = TypingInto::open(page, cx).await;
         typing.wait_for_page_with("x|", cx).await;
         unsafe {
-            SendMessageW(typing.window.0, WM_IME_STARTCOMPOSITION, None, None);
-            GetClientRect(typing.window.0, &mut client).unwrap();
+            SendMessageW(typing.window.win32, WM_IME_STARTCOMPOSITION, None, None);
+            GetClientRect(typing.window.win32, &mut client).unwrap();
         }
         positions.push(typing.window.candidate_position());
     }
@@ -111,6 +116,13 @@ pub async fn candidates_belong_next_to_the_cursor(cx: &mut AsyncApp) {
     let right_margin = client.right - (last.x + cell_width);
     assert!((first.x - right_margin).abs() <= 1, "the grid is centered");
     println!("candidates belong at {first:?} for the first cell and {last:?} for the last");
+}
+
+pub fn use_the_plain_us_layout() {
+    unsafe {
+        let us = LoadKeyboardLayoutW(w!("00000409"), KLF_NOTELLSHELL).unwrap();
+        ActivateKeyboardLayout(us, KLF_SETFORPROCESS).unwrap();
+    }
 }
 
 pub fn use_microsoft_bopomofo() -> bool {
@@ -199,6 +211,43 @@ pub async fn bopomofo_writes_chinese_on_the_grid(cx: &mut AsyncApp) {
     println!("Microsoft Bopomofo wrote Chinese on the grid");
 }
 
+pub async fn reconnecting_drops_what_bopomofo_is_composing(cx: &mut AsyncApp) {
+    let typing = TypingInto::open(b"\x1b[5;11H", cx).await;
+    typing.window.write_chinese(cx).await;
+    typing.window.type_at_once(&keys(&NI_HAO));
+    typing.wait_for_page_with("你好", cx).await;
+
+    let live = typing.live.clone();
+    cx.update_window(typing.window.gpui, |_, window, cx| {
+        live.update(cx, |live, cx| live.reconnect(window, cx));
+    })
+    .unwrap();
+    wait_until("second visit", cx, |cx| {
+        typing.site.connection_count() == 2 && typing.page(cx).starts_with("cursor 4,10\n")
+    })
+    .await;
+    cx.background_executor()
+        .timer(LONG_ENOUGH_FOR_THE_INPUT_METHOD)
+        .await;
+    assert!(!typing.page(cx).contains("你好"));
+    assert_eq!(
+        typing
+            .press(VK_RETURN, None, cx)
+            .await
+            .escape_ascii()
+            .to_string(),
+        "\\r",
+        "Enter after reconnecting"
+    );
+
+    typing.window.write_chinese(cx).await;
+    typing.window.type_at_once(&keys(&NI_HAO));
+    typing.wait_for_page_with("你好", cx).await;
+    let sent = typing.press(VK_RETURN, None, cx).await;
+    assert_eq!(sent, NI_HAO_SENT, "composing after reconnecting");
+    println!("reconnecting dropped what Microsoft Bopomofo was composing");
+}
+
 pub async fn bopomofo_keeps_the_order_of_fast_typing(cx: &mut AsyncApp) {
     let typing = TypingInto::open(b"", cx).await;
     typing.window.write_chinese(cx).await;
@@ -206,23 +255,7 @@ pub async fn bopomofo_keeps_the_order_of_fast_typing(cx: &mut AsyncApp) {
     typed.extend([(VK_RETURN, None), (VK_RETURN, None), (VK_UP, None)]);
     typed.extend([(VK_X, Some(VK_CONTROL))]);
     let expected = [NI_HAO_SENT, b"\r\x1b[A\x18"].concat();
-    let mut out_of_order = Vec::new();
-    for burst in 1..=BURSTS {
-        let already_sent = typing.site.upstream().len();
-        for _ in 0..TASKS_QUEUED_PER_BURST {
-            cx.spawn(async |_| std::thread::sleep(ONE_TASK)).detach();
-        }
-        typing.window.type_at_once(&typed);
-        wait_until("end of a burst", cx, |_| {
-            typing.site.upstream().len() >= already_sent + expected.len()
-        })
-        .await;
-        let sent = typing.site.upstream()[already_sent..].to_vec();
-        if sent != expected {
-            out_of_order.push(format!("burst {burst}: {}", sent.escape_ascii()));
-        }
-    }
-    assert!(out_of_order.is_empty(), "{}", out_of_order.join("\n"));
+    assert_bursts_keep_their_order(&typing.window, &typing.site, &typed, &expected, cx).await;
     println!("{BURSTS} bursts of Chinese and keys kept their order");
 }
 

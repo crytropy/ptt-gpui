@@ -2,7 +2,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use bbs_app::grid_view::{BLINK_INTERVAL, GridView};
+use bbs_app::blinking::BLINK_INTERVAL;
+use bbs_app::grid_view::GridView;
 use bbs_app::paint_plan::Visible;
 use bbs_screen::{Position, ScreenModel, Style};
 use gpui::{
@@ -217,4 +218,29 @@ fn composing_text_shows_the_cursor_at_its_caret(cx: &mut TestAppContext) {
         let cursor = view.read_with(grid.cx, |view, cx| view.shown_page(cx).cursor());
         assert_eq!(cursor, Position { row: 0, column });
     }
+}
+
+#[gpui::test]
+fn a_composition_that_ends_with_the_focus_shows_the_cursor_back_at_its_place(
+    cx: &mut TestAppContext,
+) {
+    let grid = Grid::open(ScreenModel::new(), cx);
+    let view = grid.view.clone();
+    grid.cx.update(|window, cx| {
+        let focus = view.focus_handle(cx);
+        window.focus(&focus, cx);
+        view.update(cx, |view, cx| {
+            view.replace_and_mark_text_in_range(None, "你", None, window, cx);
+        });
+    });
+    grid.cx.run_until_parked();
+    grid.cx.executor().advance_clock(BLINK_INTERVAL * 5 / 4);
+    grid.cx.run_until_parked();
+    assert!(!grid.visible().cursor);
+
+    grid.cx.update(|window, cx| window.blur(cx));
+    grid.cx.run_until_parked();
+    assert!(grid.visible().cursor);
+    let cursor = view.read_with(grid.cx, |view, cx| view.shown_page(cx).cursor());
+    assert_eq!(cursor, Position { row: 0, column: 0 });
 }
