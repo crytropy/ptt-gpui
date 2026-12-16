@@ -192,6 +192,20 @@ fn with_wrapping_off_text_past_the_edge_overwrites_the_end_of_the_row() {
 }
 
 #[test]
+fn turning_wrapping_on_again_keeps_the_wrap_waiting_at_the_edge() {
+    let line = "x".repeat(80);
+
+    assert_snapshot(
+        format!("{line}\x1b[?7hy").as_bytes(),
+        &[
+            "cursor 1,1",
+            &format!("00 text    |{line}|"),
+            "01 text    |y|",
+        ],
+    );
+}
+
+#[test]
 fn wrapping_on_the_last_row_scrolls_every_row_up() {
     assert_snapshot(
         b"\x1b[24;80Hab",

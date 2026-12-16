@@ -111,7 +111,7 @@ impl ScreenModel {
             ScreenEvent::Tab => self.move_to(row, (column / TAB_WIDTH + 1) * TAB_WIDTH),
             ScreenEvent::SetWrapping(wraps) => {
                 self.wraps = wraps;
-                self.wrap_pending = false;
+                self.wrap_pending &= wraps;
             }
             ScreenEvent::EraseInLine(range) => self.erase_in_row(range),
             ScreenEvent::Unsupported(_) => {}
