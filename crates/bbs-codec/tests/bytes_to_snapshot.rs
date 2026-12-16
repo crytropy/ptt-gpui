@@ -170,6 +170,28 @@ fn a_wide_character_that_does_not_fit_moves_to_the_next_row() {
 }
 
 #[test]
+fn with_wrapping_off_text_past_the_edge_overwrites_the_end_of_the_row() {
+    let line = "x".repeat(79);
+
+    assert_snapshot(
+        format!("\x1b[?7l{line}abc").as_bytes(),
+        &["cursor 0,79", &format!("00 text    |{line}c|")],
+    );
+    assert_snapshot(
+        &[b"\x1b[?7l", line.as_bytes(), b"a\xa4\xa4"].concat(),
+        &["cursor 0,79", &format!("00 text    |{}中|", "x".repeat(78))],
+    );
+    assert_snapshot(
+        format!("\x1b[?7l{line}ab\x1b[?7hcd").as_bytes(),
+        &[
+            "cursor 1,1",
+            &format!("00 text    |{line}c|"),
+            "01 text    |d|",
+        ],
+    );
+}
+
+#[test]
 fn wrapping_on_the_last_row_scrolls_every_row_up() {
     assert_snapshot(
         b"\x1b[24;80Hab",

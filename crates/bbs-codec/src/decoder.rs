@@ -126,9 +126,13 @@ impl Decoder {
             }
             (State::Control { parameters }, _) => match (byte, parse_numbers(&parameters)) {
                 (b'm', Some(numbers)) => style::select(&mut self.style, &numbers),
-                (_, numbers) => {
+                (_, Some(numbers)) => {
                     self.give_up_held_lead(events);
-                    events.extend(numbers.and_then(|numbers| control_sequence(byte, &numbers)));
+                    events.extend(control_sequence(byte, &numbers));
+                }
+                (_, None) => {
+                    self.give_up_held_lead(events);
+                    events.extend(private_sequence(byte, &parameters));
                 }
             },
             _ => self.give_up_held_lead(events),
@@ -192,6 +196,14 @@ fn control_sequence(final_byte: u8, numbers: &[usize]) -> Option<ScreenEvent> {
         }),
         b'J' => erase_range(numbers).map(ScreenEvent::EraseInScreen),
         b'K' => erase_range(numbers).map(ScreenEvent::EraseInLine),
+        _ => None,
+    }
+}
+
+fn private_sequence(final_byte: u8, parameters: &[u8]) -> Option<ScreenEvent> {
+    match (parameters, final_byte) {
+        (b"?7", b'h') => Some(ScreenEvent::SetWrapping(true)),
+        (b"?7", b'l') => Some(ScreenEvent::SetWrapping(false)),
         _ => None,
     }
 }

@@ -24,6 +24,7 @@ pub enum ScreenEvent {
         bottom: usize,
     },
     Tab,
+    SetWrapping(bool),
     EraseInLine(EraseRange),
     EraseInScreen(EraseRange),
 }

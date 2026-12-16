@@ -39,6 +39,7 @@ const BLANK_ROW: [Cell; COLUMNS] = [Cell::BLANK; COLUMNS];
 pub struct ScreenModel {
     rows: [[Cell; COLUMNS]; ROWS],
     cursor: Position,
+    wraps: bool,
     wrap_pending: bool,
     scroll_region: RangeInclusive<usize>,
 }
@@ -54,6 +55,7 @@ impl ScreenModel {
         Self {
             rows: [BLANK_ROW; ROWS],
             cursor: Position::default(),
+            wraps: true,
             wrap_pending: false,
             scroll_region: WHOLE_GRID,
         }
@@ -107,6 +109,10 @@ impl ScreenModel {
             ScreenEvent::ReverseLineFeed => self.reverse_line_feed(),
             ScreenEvent::SetScrollRegion { top, bottom } => self.set_scroll_region(top, bottom),
             ScreenEvent::Tab => self.move_to(row, (column / TAB_WIDTH + 1) * TAB_WIDTH),
+            ScreenEvent::SetWrapping(wraps) => {
+                self.wraps = wraps;
+                self.wrap_pending = false;
+            }
             ScreenEvent::EraseInLine(range) => self.erase_in_row(range),
             ScreenEvent::EraseInScreen(range) => {
                 match range {
@@ -150,7 +156,10 @@ impl ScreenModel {
     }
 
     fn make_room(&mut self, width: usize) {
-        if self.wrap_pending || self.cursor.column + width > COLUMNS {
+        let Position { row, column } = self.cursor;
+        if !self.wraps {
+            self.move_to(row, column.min(COLUMNS - width));
+        } else if self.wrap_pending || column + width > COLUMNS {
             self.line_feed();
             self.move_to(self.cursor.row, 0);
         }
@@ -159,7 +168,7 @@ impl ScreenModel {
     fn advance(&mut self, width: usize) {
         let column = self.cursor.column + width;
         self.move_to(self.cursor.row, column);
-        self.wrap_pending = column == COLUMNS;
+        self.wrap_pending = self.wraps && column == COLUMNS;
     }
 
     fn move_up(&mut self, count: usize) {
