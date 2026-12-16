@@ -33,7 +33,7 @@ const TYPED: &[(VIRTUAL_KEY, Option<VIRTUAL_KEY>)] = &[
 ];
 const SENT: &[u8] = b"a\rB\x1b[Ac\x18ab\x1b[B \t\x03x\r";
 
-pub async fn fast_typing_keeps_its_order(cx: &mut AsyncApp) {
+pub async fn english_typed_fast_keeps_its_order(cx: &mut AsyncApp) {
     let page: Vec<u8> = login_recording()
         .chunks_until(RecordedPage::MAIN_MENU.at)
         .filter(|chunk| chunk.at > RecordedPage::LOGIN.at)
@@ -45,6 +45,7 @@ pub async fn fast_typing_keeps_its_order(cx: &mut AsyncApp) {
         cx.new(|cx| LiveWindow::new(session, window, cx))
     })
     .await;
+    window.write_english(cx).await;
 
     let mut out_of_order = Vec::new();
     for burst in 1..=BURSTS {

@@ -15,6 +15,7 @@ use crate::{
 };
 
 pub const RECONNECT_BUTTON: &str = "reconnect";
+pub const NOT_SENT_NOTICE: &str = "not-sent";
 
 pub struct LiveWindow {
     session: Entity<Session>,
@@ -30,6 +31,7 @@ impl LiveWindow {
             GridView::new(model, cx)
                 .on_typed(move |bytes, cx| session.update(cx, |session, _| session.send(bytes)))
         });
+        cx.observe(&grid, |_, _, cx| cx.notify()).detach();
         window.focus(&grid.focus_handle(cx), cx);
         Self { session, grid }
     }
@@ -40,11 +42,19 @@ impl LiveWindow {
 
     fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let status = self.session.read(cx).status();
+        let notice = self.grid.read(cx).not_sent_notice();
         StatusBar::new()
             .h_8()
             .flex_shrink_0()
             .font_family(bundled_font::FAMILY)
             .left(status_text(status))
+            .when_some(notice, |bar, notice| {
+                bar.left(
+                    div()
+                        .debug_selector(|| NOT_SENT_NOTICE.to_owned())
+                        .child(notice),
+                )
+            })
             .when(status.can_reconnect(), |bar| {
                 bar.right(
                     Button::new(RECONNECT_BUTTON)

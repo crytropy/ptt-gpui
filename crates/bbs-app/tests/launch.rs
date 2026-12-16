@@ -9,6 +9,16 @@ fn a_plain_start_connects_and_the_rest_is_asked_for_by_name() {
     let cases = [
         (&[][..], LaunchMode::Connected, true),
         (&["--fake-page"], LaunchMode::FakePage, true),
+        (
+            &["--fake-page", "--try-typing"],
+            LaunchMode::TypingTrial,
+            true,
+        ),
+        (
+            &["--fake-page", "--steady-cursor", "--try-typing"],
+            LaunchMode::TypingTrial,
+            false,
+        ),
         (&["--steady-cursor"], LaunchMode::Connected, false),
         (
             &["--fake-page", "--steady-cursor"],
@@ -38,6 +48,8 @@ fn a_misspelled_or_unknown_argument_never_falls_back_to_connecting() {
         &[""],
         &["--fake-page", "extra"],
         &["--steady-cursor", "--fakepage"],
+        &["--try-typing"],
+        &["--try-typing", "--steady-cursor"],
         &["--url", "ws://example.invalid/bbs"],
         &["ws://127.0.0.1:1/bbs"],
     ] {

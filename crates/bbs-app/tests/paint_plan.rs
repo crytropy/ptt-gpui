@@ -1,3 +1,4 @@
+use bbs_app::composition::Composition;
 use bbs_app::paint_plan::{
     CellMetrics, PaintPlan, PixelRect, RoundedCorner, Shape, Visible, has_blinking_text,
 };
@@ -608,4 +609,32 @@ fn only_characters_with_ink_count_as_blinking_text() {
 
     model.put_wide(at(5, 5), '雙', Style::default(), blinking(Style::default()));
     assert!(has_blinking_text(&model));
+}
+
+#[test]
+fn the_cursor_is_on_the_caret_of_the_text_being_composed() {
+    let mut page = ScreenModel::new();
+    put_wide_text(&mut page, at(1, 4), "中文字", Style::default());
+    let cases = [
+        (4, "你好", 0, vec![40, 50]),
+        (4, "你好", 1, vec![60, 70]),
+        (4, "你好", 2, vec![80, 90]),
+        (5, "你", 0, vec![50, 60]),
+        (5, "你", 1, vec![70]),
+        (5, "a", 1, vec![60, 70]),
+        (79, "你好", 0, vec![760, 770]),
+        (79, "你好", 2, vec![780, 790]),
+    ];
+    for (column, text, caret, expected) in cases {
+        page.set_cursor(at(1, column));
+        let shown = Composition::new(text, Some(caret)).unwrap().shown_on(&page);
+
+        let plan = PaintPlan::new(&shown, METRICS, Visible::EVERYTHING);
+
+        let cells: Vec<i32> = plan.cursor.iter().map(|(line, _)| line.x).collect();
+        assert_eq!(
+            cells, expected,
+            "{text} from column {column}, caret {caret}"
+        );
+    }
 }

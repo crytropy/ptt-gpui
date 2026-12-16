@@ -1,8 +1,8 @@
 # ptt-gpui
 
-打開 `bbs-app.exe` 就會連上 PTT。斷線時狀態列會顯示，要自己按「重新連線」。網路悄悄斷掉時狀態列可能還寫「已連線」，這時也可以按。加上 `--fake-page` 只顯示內建的假**頁面**，不連線。加上 `--steady-cursor` 游標就不閃，兩個可以一起用；設定頁（#19）做好後改在那裡關。
+打開 `bbs-app.exe` 就會連上 PTT。斷線時狀態列會顯示，要自己按「重新連線」。網路悄悄斷掉時狀態列可能還寫「已連線」，這時也可以按。加上 `--fake-page` 只顯示內建的假**頁面**，不連線。`--fake-page --try-typing` 可以試打字：打的字會回顯在假**頁面**上，下面有一個 gpui-kit 的輸入框，狀態列顯示會送給**站台**的位元組，也不連線。
 
-字級跟著視窗大小自動縮放，**格子畫面**一直是 80×24。
+加上 `--steady-cursor` 游標就不閃，三種開法都可以加；設定頁（#19）做好後改在那裡關。字級跟著視窗大小自動縮放，**格子畫面**一直是 80×24。
 
 ## 鍵盤
 
@@ -10,7 +10,9 @@
 
 送給**站台**的鍵：可以印出來的英數字和符號、方向鍵、Enter、Esc、Backspace、Tab、Shift+Tab、PgUp、PgDn、Home、End、Ctrl+A～Z。除了一般的字，這些鍵都排在所有快捷鍵前面，程式和 gpui-kit 的快捷鍵都搶不到。Ctrl+C、Ctrl+V、Ctrl+Q 也是給**站台**的，所以關程式用 Alt+F4 或視窗的 ✕。原因在 `docs/adr/0002-site-keys-first-characters-at-key-down.md`。
 
-中文現在還不能打：**格子畫面**有焦點時輸入法是關掉的（#12、#13）。
+中文用 Windows 的輸入法打。組字中的字用藍底白字顯示在游標的位置，確認後才轉成 Big5-UAO 送出。Big5-UAO 沒有的字（例如 emoji）不會送，同一段的其他字照送，狀態列會寫出是哪些字。輸入法真人還沒驗完，見 `docs/validation-report.md` 的 V-03。
+
+**格子畫面**有焦點時輸入法是開著的，所以打帳號、密碼和單鍵指令前，微軟注音要先按 Shift 切到英文。輸入法在組字時，方向鍵、Enter、Esc 這些鍵由輸入法先用；沒有在組字就照樣送給**站台**。
 
 **保留鍵清單**（不送給**站台**）：
 
@@ -21,7 +23,7 @@
 | 其他 Alt 組合（包括 Ctrl+Alt，但打得出字的 AltGr 會送）、其他 F1～F12（單獨按，或加 Shift、Ctrl）、Insert、Delete、Shift+Delete | 還沒有人用 |
 | Ctrl+Shift 加任何鍵、Ctrl+Insert、Shift+Insert | 還沒有人用（除錯版的 Ctrl+Shift+I 是 gpui-kit 的檢查器）；複製（#16）和貼上（#17）從這裡挑，不要拿 Ctrl+C、Ctrl+V |
 | Ctrl+數字、Ctrl+符號 | 還沒有人用（縮放跟著視窗大小走，不需要快捷鍵） |
-| Ctrl+空白鍵、Enter、Backspace、Tab、Delete、方向鍵、Home、End、PgUp、PgDn | 還沒有人用（有些輸入法用 Ctrl+空白鍵開關，#13 要留意） |
+| Ctrl+空白鍵、Enter、Backspace、Tab、Delete、方向鍵、Home、End、PgUp、PgDn | 還沒有人用（Ctrl+空白鍵不要拿來用，有些輸入法用它開關） |
 | Shift+方向鍵、Home、End、PgUp、PgDn | 還沒有人用 |
 
 要加快捷鍵，就從還沒有人用的挑，用 `cx.bind_keys` 綁，並更新這張表。哪些鍵送什麼位元組在 `crates/bbs-app/src/keys.rs`。`crates/bbs-app/tests/session/keyboard.rs` 和 `crates/bbs-app/tests/keyboard_on_windows/` 按過這張清單，檢查假**站台**什麼都沒收到；Alt+F4、Alt+空白鍵和真的 Alt+Tab 要真人按。

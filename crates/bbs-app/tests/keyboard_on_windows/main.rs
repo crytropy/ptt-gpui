@@ -1,6 +1,8 @@
 #[cfg(windows)]
 mod fast_typing;
 #[cfg(windows)]
+mod input_method;
+#[cfg(windows)]
 mod latency;
 #[cfg(windows)]
 mod posted_keys;
@@ -26,8 +28,15 @@ fn main() {
             posted_keys::keys_reach_the_site(cx).await;
             posted_keys::reserved_keys_send_nothing(cx).await;
             posted_keys::german_characters_reach_the_site(cx).await;
-            fast_typing::fast_typing_keeps_its_order(cx).await;
+            input_method::candidates_belong_next_to_the_cursor(cx).await;
             let is_fast_enough = latency::measure_latency(cx).await;
+            let has_bopomofo = input_method::use_microsoft_bopomofo();
+            fast_typing::english_typed_fast_keeps_its_order(cx).await;
+            if has_bopomofo {
+                input_method::bopomofo_writes_chinese_on_the_grid(cx).await;
+                input_method::bopomofo_keeps_the_order_of_fast_typing(cx).await;
+                input_method::bopomofo_writes_chinese_in_a_component_library_field(cx).await;
+            }
             exit(if is_fast_enough { 0 } else { 1 });
         })
         .detach();

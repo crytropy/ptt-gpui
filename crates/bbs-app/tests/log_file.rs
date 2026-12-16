@@ -10,7 +10,7 @@ use bbs_app::session::{ConnectionStatus, Session};
 use bbs_net::ConnectOptions;
 use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{FakeServer, endpoint_at};
-use gpui::{AppContext, Entity, TestAppContext};
+use gpui::{AppContext, Entity, EntityInputHandler, TestAppContext};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -68,10 +68,20 @@ fn type_password_in_the_window(log: &Path, cx: &mut TestAppContext) {
     let session = cx.new(|cx| Session::start(ConnectOptions::new(site.endpoint()), cx));
     wait_for_status(&session, ConnectionStatus::Connected, cx);
     let shown = session.clone();
-    let (_, window) = cx.add_window_view(|window, cx| LiveWindow::new(shown, window, cx));
+    let (live, window) = cx.add_window_view(|window, cx| LiveWindow::new(shown, window, cx));
     window.simulate_input("hunter2");
+    window.update(|window, cx| {
+        let grid = live.read(cx).grid().clone();
+        grid.update(cx, |grid, cx| {
+            grid.replace_and_mark_text_in_range(None, "ㄇㄧˋ", None, window, cx);
+            grid.replace_text_in_range(None, "祕密🤫", window, cx);
+        });
+    });
     window.simulate_keystrokes("ctrl-x up enter");
-    site.wait_for_upstream(|bytes| bytes == b"hunter2\x18\x1b[A\r", TIMEOUT);
+    site.wait_for_upstream(
+        |bytes| bytes == b"hunter2\xaf\xa6\xb1\x4b\x18\x1b[A\r",
+        TIMEOUT,
+    );
     site.hang_up();
     type_before_the_hang_up_shows(&session, log, cx);
     wait_for_status(&session, ConnectionStatus::Disconnected, cx);
@@ -171,6 +181,11 @@ fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppCo
         "keystroke",
         "Keystroke",
         "ctrl-x",
+        "ㄇ",
+        "祕",
+        "密",
+        "🤫",
+        "1f92b",
         "private-mail",
         "7777",
         "8888",

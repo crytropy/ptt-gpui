@@ -6,8 +6,8 @@ use bbs_app::grid_view::{BLINK_INTERVAL, GridView};
 use bbs_app::paint_plan::Visible;
 use bbs_screen::{Position, ScreenModel, Style};
 use gpui::{
-    AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, TestAppContext,
-    VisualTestContext, Window, div,
+    AppContext, Context, Entity, EntityInputHandler, Focusable, IntoElement, ParentElement, Render,
+    Styled, TestAppContext, VisualTestContext, Window, div,
 };
 
 const EVERYTHING: Visible = Visible::EVERYTHING;
@@ -192,5 +192,29 @@ fn a_still_grid_never_changes(cx: &mut TestAppContext) {
         cx.executor().advance_clock(BLINK_INTERVAL * 3);
         cx.run_until_parked();
         assert_eq!(view.read_with(cx, |view, _| view.visible()), shown);
+    }
+}
+
+#[gpui::test]
+fn composing_text_shows_the_cursor_at_its_caret(cx: &mut TestAppContext) {
+    let grid = Grid::open(ScreenModel::new(), cx);
+    let view = grid.view.clone();
+    grid.cx.update(|window, cx| {
+        let focus = view.focus_handle(cx);
+        window.focus(&focus, cx);
+    });
+    for (text, column) in [("你", 2), ("你好", 4)] {
+        grid.cx.executor().advance_clock(BLINK_INTERVAL * 5 / 4);
+        grid.cx.run_until_parked();
+        assert!(!grid.visible().cursor);
+        grid.cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.replace_and_mark_text_in_range(None, text, None, window, cx);
+            });
+        });
+        grid.cx.run_until_parked();
+        assert!(grid.visible().cursor);
+        let cursor = view.read_with(grid.cx, |view, cx| view.shown_page(cx).cursor());
+        assert_eq!(cursor, Position { row: 0, column });
     }
 }

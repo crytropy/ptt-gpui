@@ -9,7 +9,12 @@ use gpui::{
     px, size,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+use windows::Win32::UI::Input::Ime::{
+    CANDIDATEFORM, HIMC, IME_CMODE_ALPHANUMERIC, IME_CMODE_NATIVE, IME_CONVERSION_MODE,
+    IME_SENTENCE_MODE, ImmGetCandidateWindow, ImmGetContext, ImmGetConversionStatus,
+    ImmGetOpenStatus, ImmReleaseContext, ImmSetConversionStatus,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetFocus, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput, SetKeyboardState, VIRTUAL_KEY,
@@ -23,6 +28,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 const TICK: Duration = Duration::from_millis(1);
 const STEP_TIMEOUT: Duration = Duration::from_secs(10);
+const LONG_ENOUGH_TO_LOAD_AN_INPUT_METHOD: Duration = Duration::from_millis(1000);
 const IS_DOWN: u8 = 0x80;
 const IS_TOGGLED_ON: u8 = 0x01;
 
@@ -80,6 +86,57 @@ impl TestWindow {
 
     fn is_in_front(&self) -> bool {
         unsafe { GetForegroundWindow() == self.0 }
+    }
+
+    fn with_input_method<T>(&self, act: impl FnOnce(HIMC) -> T) -> T {
+        unsafe {
+            let context = ImmGetContext(self.0);
+            assert!(!context.is_invalid(), "the input method is off");
+            let result = act(context);
+            ImmReleaseContext(self.0, context).unwrap();
+            result
+        }
+    }
+
+    fn writes_with_an_input_method(&self) -> bool {
+        self.with_input_method(|context| unsafe { ImmGetOpenStatus(context).as_bool() })
+    }
+
+    pub async fn write_chinese(&self, cx: &mut AsyncApp) {
+        wait_until("input method", cx, |_| self.writes_with_an_input_method()).await;
+        self.switch_input_method_to(IME_CMODE_NATIVE, cx).await;
+    }
+
+    pub async fn write_english(&self, cx: &mut AsyncApp) {
+        cx.background_executor()
+            .timer(LONG_ENOUGH_TO_LOAD_AN_INPUT_METHOD)
+            .await;
+        if self.writes_with_an_input_method() {
+            self.switch_input_method_to(IME_CMODE_ALPHANUMERIC, cx)
+                .await;
+        }
+    }
+
+    async fn switch_input_method_to(&self, wanted: IME_CONVERSION_MODE, cx: &mut AsyncApp) {
+        self.with_input_method(|context| unsafe {
+            ImmSetConversionStatus(context, wanted, IME_SENTENCE_MODE::default()).unwrap();
+        });
+        wait_until("switch of the input method", cx, |_| {
+            self.with_input_method(|context| unsafe {
+                let mut mode = IME_CONVERSION_MODE::default();
+                ImmGetConversionStatus(context, Some(&mut mode), None).unwrap();
+                mode == wanted
+            })
+        })
+        .await;
+    }
+
+    pub fn candidate_position(&self) -> POINT {
+        self.with_input_method(|context| unsafe {
+            let mut form = CANDIDATEFORM::default();
+            ImmGetCandidateWindow(context, 0, &mut form).unwrap();
+            form.ptCurrentPos
+        })
     }
 
     pub fn post(&self, key: VIRTUAL_KEY, held: &[VIRTUAL_KEY]) {
