@@ -34,6 +34,25 @@ fn wait_for_status(
     session.read_with(cx, |session, cx| session.model().read(cx).snapshot())
 }
 
+fn wait_for_text(session: &Entity<Session>, text: &str, cx: &mut TestAppContext) {
+    let deadline = Instant::now() + TIMEOUT;
+    while !session
+        .read_with(cx, |session, cx| session.model().read(cx).snapshot())
+        .contains(text)
+    {
+        assert!(Instant::now() < deadline, "never shows {text:?}");
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+fn without_timestamps(log: &str) -> String {
+    log.lines()
+        .map(|line| line.split_once(' ').expect("a timestamp comes first").1)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn site_refusing_with(body: &'static str) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
@@ -125,6 +144,7 @@ fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppCo
     });
     let session = cx.new(|cx| Session::start(ConnectOptions::new(site.endpoint()), cx));
     wait_for_status(&session, ConnectionStatus::Connected, cx);
+    wait_for_text(&session, "private-mail", cx);
     site.hang_up();
     let page = wait_for_status(&session, ConnectionStatus::Disconnected, cx);
     assert!(page.contains("private-mail"));
@@ -153,6 +173,7 @@ fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppCo
     ] {
         assert!(log.contains(expected), "no {expected:?} in\n{log}");
     }
+    let messages = without_timestamps(&log);
     for leaked in [
         "hunter2",
         "swordfish",
@@ -167,6 +188,6 @@ fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppCo
         "chatty",
         "unvetted",
     ] {
-        assert!(!log.contains(leaked), "{leaked:?} is in\n{log}");
+        assert!(!messages.contains(leaked), "{leaked:?} is in\n{log}");
     }
 }
