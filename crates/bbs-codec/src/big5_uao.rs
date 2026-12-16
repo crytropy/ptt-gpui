@@ -27,3 +27,10 @@ pub(crate) fn decode(lead: u8, trail: u8) -> Option<char> {
         .or_else(|| position(HIGH_TRAILS, trail).map(|high| count(LOW_TRAILS) + high))?;
     Some(B2U[row][column])
 }
+
+static U2B: &[(char, [u8; 2])] = &include!("../data/pyuao/u2b.rs");
+
+pub(crate) fn encode(character: char) -> Option<[u8; 2]> {
+    let index = U2B.binary_search_by_key(&character, |entry| entry.0).ok()?;
+    Some(U2B[index].1)
+}
