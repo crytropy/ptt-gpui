@@ -114,6 +114,7 @@ impl ScreenModel {
                 self.wrap_pending = false;
             }
             ScreenEvent::EraseInLine(range) => self.erase_in_row(range),
+            ScreenEvent::Unsupported(_) => {}
             ScreenEvent::EraseInScreen(range) => {
                 match range {
                     EraseRange::CursorToEnd => self.rows[row + 1..].fill(BLANK_ROW),

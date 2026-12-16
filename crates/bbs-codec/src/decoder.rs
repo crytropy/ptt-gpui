@@ -5,14 +5,14 @@ use crate::{big5_uao, style};
 const ESCAPE: u8 = 0x1B;
 const CANCEL: u8 = 0x18;
 const SUBSTITUTE: u8 = 0x1A;
-const LONGEST_PARAMETERS: usize = 256;
+const LONGEST_SEQUENCE: usize = 256;
 
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default)]
 enum State {
     #[default]
     Text,
     Escape {
-        has_intermediate: bool,
+        intermediates: Vec<u8>,
     },
     Control {
         parameters: Vec<u8>,
@@ -21,7 +21,7 @@ enum State {
 
 impl State {
     const ESCAPE: State = State::Escape {
-        has_intermediate: false,
+        intermediates: Vec::new(),
     };
 }
 
@@ -77,7 +77,7 @@ impl Decoder {
         self.give_up_held_lead(events);
         match byte {
             0x20..=0x7E => events.push(self.narrow(char::from(byte))),
-            0x00..=0x1F | 0x7F => events.extend(control_character(byte)),
+            0x00..=0x1F | 0x7F => events.push(control_character(byte)),
             lead if big5_uao::is_lead(lead) => {
                 self.held_lead = Some(HeldLead {
                     byte: lead,
@@ -101,41 +101,48 @@ impl Decoder {
             }
             (sequence, 0x00..=0x1F | 0x7F) => {
                 self.give_up_held_lead(events);
-                events.extend(control_character(byte));
+                events.push(control_character(byte));
                 self.state = sequence;
             }
-            (State::ESCAPE, b'[') => {
+            (State::Escape { intermediates }, b'[') if intermediates.is_empty() => {
                 self.state = State::Control {
                     parameters: Vec::new(),
                 };
             }
-            (State::Escape { .. }, 0x20..=0x2F) => {
-                self.state = State::Escape {
-                    has_intermediate: true,
-                };
+            (State::Escape { mut intermediates }, 0x20..=0x2F) => {
+                collect(&mut intermediates, byte);
+                self.state = State::Escape { intermediates };
             }
-            (State::ESCAPE, b'M') => {
+            (State::Escape { intermediates }, _) => {
                 self.give_up_held_lead(events);
-                events.push(ScreenEvent::ReverseLineFeed);
+                events.push(match (intermediates.as_slice(), byte) {
+                    ([], b'M') => ScreenEvent::ReverseLineFeed,
+                    _ => unsupported("ESC", &intermediates, byte),
+                });
             }
             (State::Control { mut parameters }, 0x20..=0x3F) => {
-                if parameters.len() < LONGEST_PARAMETERS {
-                    parameters.push(byte);
-                }
+                collect(&mut parameters, byte);
                 self.state = State::Control { parameters };
             }
             (State::Control { parameters }, _) => match (byte, parse_numbers(&parameters)) {
-                (b'm', Some(numbers)) => style::select(&mut self.style, &numbers),
-                (_, Some(numbers)) => {
-                    self.give_up_held_lead(events);
-                    events.extend(control_sequence(byte, &numbers));
+                (b'm', Some(numbers)) => {
+                    let ignored = style::select(&mut self.style, &numbers);
+                    events.extend(
+                        ignored
+                            .iter()
+                            .map(|code| unsupported("ESC[", code.to_string().as_bytes(), byte)),
+                    );
                 }
-                (_, None) => {
+                (_, numbers) => {
                     self.give_up_held_lead(events);
-                    events.extend(private_sequence(byte, &parameters));
+                    let event = match numbers {
+                        Some(numbers) => control_sequence(byte, &numbers),
+                        None => private_sequence(byte, &parameters),
+                    };
+                    events.push(event.unwrap_or_else(|| unsupported("ESC[", &parameters, byte)));
                 }
             },
-            _ => self.give_up_held_lead(events),
+            (State::Text, _) => self.decode_text(byte, events),
         }
     }
 
@@ -154,13 +161,25 @@ impl Decoder {
     }
 }
 
-fn control_character(byte: u8) -> Option<ScreenEvent> {
+fn collect(sequence: &mut Vec<u8>, byte: u8) {
+    if sequence.len() < LONGEST_SEQUENCE {
+        sequence.push(byte);
+    }
+}
+
+fn unsupported(introducer: &str, middle: &[u8], final_byte: u8) -> ScreenEvent {
+    let middle = String::from_utf8_lossy(middle);
+    let final_character = char::from(final_byte);
+    ScreenEvent::Unsupported(format!("{introducer}{middle}{final_character}"))
+}
+
+fn control_character(byte: u8) -> ScreenEvent {
     match byte {
-        0x08 => Some(ScreenEvent::MoveLeft(1)),
-        b'\t' => Some(ScreenEvent::Tab),
-        b'\n' => Some(ScreenEvent::LineFeed),
-        b'\r' => Some(ScreenEvent::CarriageReturn),
-        _ => None,
+        0x08 => ScreenEvent::MoveLeft(1),
+        b'\t' => ScreenEvent::Tab,
+        b'\n' => ScreenEvent::LineFeed,
+        b'\r' => ScreenEvent::CarriageReturn,
+        _ => ScreenEvent::Unsupported(format!("^{}", char::from(byte ^ 0x40))),
     }
 }
 

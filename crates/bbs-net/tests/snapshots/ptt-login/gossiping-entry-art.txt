@@ -1,0 +1,97 @@
+cursor 23,79
+00 text    |           ▄█▃▄█   │       ◢    (╱∕╱∕     眾 三 凹凹凹凹凹凹凹凹凹凹|
+00 fg      |wwwwwwwwwwwrrrrkkkkrrkkkkkkkkkkkkwwwwwwwwwwwwwwwwwwwwwwwwwwyyyyyyyyyyyyyyyyyyyy|
+00 bg      |kkkkkkkkkkkkkkkrrrrrrkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrrrrrrrrrrrrrrrrrrrr|
+00 bold    |.....................xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+01 text    |     ▄▄▄▄  ▄▌█   │       █    △△△△_     將 國           ▄        |
+01 fg      |wwwwwkrrrrkkkwwykyyrrkkkkkkkkkkkkwwwwwwwwwwwwwwwwwwwwwwwwwwrrrrrrrrrrrrrrrrrrrr|
+01 bg      |kkkkkkkkkrrrrkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkyyyyyyyyyyyyyyyyyyyy|
+01 bold    |.....................xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx....................|
+02 text    |    █▄▄▌▄▌▄ █   │       █  ◢▁  ▁││    商 演      ◢▌  ◥◣     |
+02 fg      |wwwwrrkkkykkkykkyywrrkkkkkkkkkkkkwwwwkykkkkykyyywwwwwwwwwwwrrrrrrrrrrrrrrrrrrrr|
+02 bg      |kkkkkkrkkkyykkyykykkkkkkkkkkkkkkkkkkkkkyyyyyyykkkkkkkkkkkkkyyyyyyyyyyyyyyyyyyyy|
+02 bold    |.....................xxxxxxxxxxxxxx..................xxxxxx....................|
+03 text    |    █▌▌▄ ◤▄▄█   │    ◢ ▼  ︿▇/ ▆_╭┐   議 義 ▄▄▄█     ◥▇▄ |
+03 fg      |wwwwrrkkkkyywyyyyykrrkkkkkkkkkwkkkwyykkyykkyykwwwwwwwwwwwwwrrryyyyywwwwwrrrrryy|
+03 bg      |kkkkkkyyyykykykykkkkkkkkkkkkkkkkkkwkkkyykyykkykkkkkkkkkkkkkyrrrrrrryyyyyyyryyyy|
+03 bold    |.....................xxxxxxxxxx..x............xxxxxxxxxxxxx....................|
+04 text    |    █ ◤▄▄▄◤▌█   │ ▆█   ▌  罒丿罒︿├╮   ， 第                ◥ ◤|
+04 fg      |wwwwrrryyyyykyyyyyyrrkkkkkkkwwwwwwkkkkkkkkkkkykkkwwwwwwwwwwwwwwwwwwwwwwwwwrrrrr|
+04 bg      |kkkkkkkykykkkkyykkkkkkkkkkkkkkkkkkkkkkyyyyyyyyyyykkkkkkkkkkyyyyyyyyyyyyyyyyyryy|
+04 bold    |.....................xxxxxx..xxxxxxxxx...........xxxxxxxxxx....................|
+05 text    |    █▄▄◢ ▄▄▌█   │ ▄▄   ▌ │╰へ   │╯   只 四                     |
+05 fg      |wwwwrrkykyyywyyykyyrrkkkkkkkkkkkkkkkkwkkkkkkkkkkkwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+05 bg      |kkkkkkkkyykykykyykkkkkkkkkkkwwkkkkkkkkyyyyyyyyyyykkkkkkkkkkyyyyyyyyyyyyyyyyyyyy|
+05 bold    |.....................xxxxxx..x....xxx............xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+06 text    |    █ ◤ ◢ ▄◢▌█ _ │ ◥▆▅ ▌  ◢日◣ ◤      等 十                     |
+06 fg      |wwwwrrryyyyywkyyyyyrrwwwkkkrrrrrrrkkkkkkkkkkkyyywwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+06 bg      |kkkkkkkykykykykykkkkkkkkkkkrkrkkkkkkkkykyykyywwwkkkkkkkkkkkyyyyyyyyyyyyyyyyyyyy|
+06 bold    |.....................xxxxxx.......xxxx...............xxxxxxxxxxxxxxxxxxxxxxxxxx|
+07 text    |    █ ▄▄▄▄▂▄ ∕/￣﹨▄▌ ▄▄▄◤▅◥▄ ◢◣  黃 九   ▂▄▄            |
+07 fg      |wwwwrrrkkyyykykkkkkkwwwwwwwrrkkkkkkrrwkkkkkkwwwbbbkkkwwwwwwyyyrrrrrrrrrrrrrrrrr|
+07 bg      |kkkkkkkyyykkkyyykykrkkkkkkkrkkkkrrrrkkwwyywwywwwwkkkkkkkkkkyyyyryyyyyyyyyyyyyyy|
+07 bold    |....................xxxxxxx..xxx..x............xxx...xxxxxx....................|
+08 text    |    █ ◤▌ ▇▄▉ ∕ / ∕) ◥▄▄ ◢◣      ◢◤ ◣ 蓋 回  ▄▄▆   ▎        |
+08 fg      |wwwwrrryyyyykykkyyywwwwwwwwwrrrrrrrbbbbbwwwwwbbbbbbbbwwwwwwyyyyryyyyyyyyyyyyyyy|
+08 bg      |kkkkkkkykkkykkyykkkkkkkkkkkrkwrkkkwkkwwwkkkwwwwbbbbkkkkkkkkyrrrrryyyyrryyyyyyyy|
+08 bold    |...................xxxxxxxx.........xxxx.....xxxxx...xxxxxx....................|
+09 text    |    █▄▆▂▄▄▉ \ ∕∕∕ ▄  ▄▌ ◥◣◥◢◤      消 、  ▄▆▄▄  ▌       |
+09 fg      |wwwwrrkkkkkyyykkyyywwwwwwwwwrrwwkkrrrbbbbkkbbbbbbbbbwwwwwwwrrrrryyyyrrrrrrrrrrr|
+09 bg      |kkkkkkkykykkkkyykkkkkkkkkkkrkwkkrrkbbbbwwwwwwbbbbbbbkkkkkkkyyyyrrrryyyyyyyyyyyy|
+09 bold    |...................xxxxxxxx..........xxxx..xxxxxxxxxxxxxxxx....................|
+10 text    |    █  █▄▄◤ ╱ ‵\_∕  ▄▄▄▄│ ◥█◤    │  息 ﹁   ▄▄▄   ▄▂ˍ ◢|
+10 fg      |wwwwrrrryykkyyyyywwwwwwwwwwwkkkkrrrbkkkbbbbbbbbbbkkkwwwwwwwyyyrrrrrrrrryyyyyyyy|
+10 bg      |kkkkkkkkkkykkkkkkkkkkkkkkkkkkrrrrkwbbbbbbbbbbbbbbbbbkkkkkkkyyyyryyyyyyrrrrrrrrr|
+10 bold    |.................xxxxxxxxxxx...........xxxxxxxxxx...xxxxxxx....................|
+11 text    |    █   ▄▄█∕      □   丞      │  ◢◤     │  。 ：  ▄▌▄▄  ▌       |
+11 fg      |wwwwrrrrrkkrrrrwwwwwwwwkwwwwcccccccwkkkkbbbbbbbbbkkkwwwwwwwyyyyyrrryyyrrrrrrrrr|
+11 bg      |kkkkkkkkkyyykkkkkkkkkkkkkkkkkkkkkkkbbbbbbbbbbbbbbbbbkkkkkkkyrrrryyyyyyyyyyyyyyy|
+11 bold    |...............xxxxxxxx.xxxxxxxxxxx.....xxxxxxxxx...xxxxxxx....................|
+12 text    |    █▄▄█▄ ︳       ▌  相      │ ◢◤      │  當 ： ◢▄▆▇ ▉         |
+12 fg      |wwwwrrkrrrrrkkwwwwwwwwwwyyyycccccccwkkkbbbbbbbbbbkkkwwwwwwwrryyyyyyyyyyyyyyyyyy|
+12 bg      |kkkkkkkkkkkkrrkkkkkkkkkkkkkkkkkkkkkbbbbbbbbbbbbbbbbbkkkkkkkyyrrrrrryrrryyyyyyyy|
+12 bold    |..............xxxxxxxxxx....xxxxxxx....xxxxxxxxxx...xxxxxxx....................|
+13 text    |    █▄▄     ︳     ▄◤  ，      │◢◤       │  日 卻                     |
+13 fg      |wwwwrrrkkkwwwwwwwwwwwkkyyyyycccccccwkkbbbbbbbbbbbkkkwwwwwwwwwwwwwwwwwwwwwwwwwww|
+13 bg      |kkkkkkrrrkkkkkkkkkkkkkkkkkkkkkkkkkkbbbbbbbbbbbbbbbbbkkkkkkkyyyyyyyyyyyyyyyyyyyy|
+13 bold    |..........xxxxxxxxxxx..xxxxxxxxxxxx...xxxxxxxxxxx...xxxxxxxxxxxxxxxxxxxxxxxxxxx|
+14 text    |    ▄      ◢◥◣╴╴◤  ╯起       █▇▆▆▇█ ◤ 東 說                     |
+14 fg      |wwwwkkkkkkkkggkkkkwwwwyrrrcccccccccwwmmmmmmmmmmmmmbbbwwwwwwwwwwwwwwwwwwwwwwwwww|
+14 bg      |kkkkrkkkkkkkkkggkkkkkkkkkkkkkkkkkkkbbbbbbbbbbbbbbmkkkkkkkkkyyyyyyyyyyyyyyyyyyyy|
+14 bold    |..............xxxxxxxxxxxxxxxxxxxxx..................xxxxxxxxxxxxxxxxxxxxxxxxxx|
+15 text    |          ▄██◥██◣    風                       南 曹     ▌    ▁▂▄▄  |
+15 fg      |wwwwwwwwwwggggggkkkkkkkkkkkkcccccccccwwwwwwwwwwwwwwwwwwwwwwrrrrrrrrrrrrrrrrrrrr|
+15 bg      |kkkkkkkkkkkgggggggggggkkkkkkkkkkkkkkkbbbbbbbbbbbbbkkkkkkkkkyyyyyyyyyyyyyyyyyyyy|
+15 bold    |................xxxxxxxxxxxxxxxxxxxxx.............xxxxxxxxx....................|
+16 text    |                        ◣  了                       風 操 ▅▄▄▄▄▂▂▃▃  |
+16 fg      |wwwwwwwwwwwwwwwwwwwwwwwwgkkkcccccccccwwwwwwwwwwwwwwwwwwwwwwrrryryyyyyryyrrrryyy|
+16 bg      |kkkkkkkkkgggggggggggggggkkkkkkkkkkkkkbbbbbbbbbbbbbkkkkkkkkkyyyrrrrryrrryyyyyyyy|
+16 bold    |............................xxxxxxxxx.............xxxxxxxxx....................|
+17 text    |                            ！                       起 在   ◢ ◣  ▌    ◤   |
+17 fg      |wwwwwwwwwwwwwwwwwwwwwwwwwwwwcccccccccwwwwwwwwwwwwwwwwwwwwwwrrrrrrrrryyyyyyrrrrr|
+17 bg      |kkkkkkkkgggggggggggggggggkkkkkkkkkkkkbbbbbbbbbbbbbkkkkkkkkkyyyyryyyyrryrryryyyy|
+17 bold    |............................xxxxxxxxx.............xxxxxxxxx....................|
+18 text    |                    ◣                               甚 大 ▄◤▌▅◤▄ ◥▄▂ |
+18 fg      |wwwwwwwwwwwwwwwwwwwwkkkkkwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrrrrrryyyyyyyrrrrryy|
+18 bg      |kkkkkkkggggggggggggggggggkkkkkkkkkkkkbbbbbbbbbbbbbkkkkkkkkkyryyyyrrrrryyyrryyyy|
+18 bold    |..................................................xxxxxxxxx....................|
+19 text    |                                                     緊 寨     ▌▄◤ ▆▂ ◥◣|
+19 fg      |wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrrrrrrrrrrrrryyyrrrr|
+19 bg      |kkkkkkkgggggggggggggkkkkkkkkkkkkkkkkkbbbbbbbbbbbbbkkkkkkkkkyyyyyyyryyyyyryyyyyy|
+19 bold    |..................................................xxxxxxxxx....................|
+20 text    |                                                     ： 中    ▎               |
+20 fg      |wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwyyyyyyyyyyyyyyyyyyyy|
+20 bg      |kkkkkkggggggggggggggkkkkkkkkkkkkkkkkkbbbbbbbbbbbbbkkkkkkkkkyyyrryyyyyyyyyyyyyyy|
+20 bold    |..................................................xxxxxxxxx....................|
+21 text    |                                                     ： ，            By duckie|
+21 fg      |wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwkkkkkkkkkkkkkkkkkkkk|
+21 bg      |kkkkkkggggggggggggggkkkkkkkkkkkkkkkkkbbbbbbbbbbbbbkkkkkkkkkyyyyyyyyyyyyyyyyyyyy|
+21 bold    |..................................................xxxxxxxxx....................|
+22 text    |                     程昱      https://goo.gl/2HJlNR ﹂ 與 凹凹凹凹凹凹凹凹凹凹|
+22 fg      |wwwwwwwwwwwwwwwwwwwwccccccccccckkkkkkkkkkkkkkkkkkkkkkwwwwwwyyyyyyyyyyyyyyyyyyyy|
+22 bg      |kkkkkkggggggggggggggkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrrrrrrrrrrrrrrrrrrrr|
+22 bold    |....................xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+23 text    | ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ 請按任意鍵繼續 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  |
+23 fg      |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbwwwwwwwwwwwwwwwwbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+23 bg      |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+23 bold    |xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|

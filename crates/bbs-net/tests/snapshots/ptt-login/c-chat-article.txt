@@ -1,0 +1,36 @@
+cursor 23,79
+00 text    | 作者  dragon803 (AZKiちゃん大好き)                              看板  C_Chat |
+00 fg      |bbbbbbwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwbbbbbbwwwwwwww|
+00 bg      |wwwwwwbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbwwwwwwbbbbbbbb|
+01 text    | 標題  [閒聊] 藥師少女作者:不太喜歡本篇放劇場版                               |
+01 fg      |bbbbbbwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+01 bg      |wwwwwwbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+02 text    | 時間  Tue Dec 15 00:26:16 2026                                               |
+02 fg      |bbbbbbwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+02 bg      |wwwwwwbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+03 text    |───────────────────────────────────────|
+03 fg      |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+05 text    |https://youtu.be/svtWY6BoTek|
+07 text    |https://pbs.twimg.com/media/HZQKToGaUAAQHj_.jpg|
+09 text    |老師在這一次入場特典訪談提到的一段|
+11 text    |這一次劇場版是在一期提出的，至於為什麼會決定採用完全原創的故事|
+12 text    |，老師是這樣說的|
+14 text    |從一開始就決定，要讓劇場版的故事獨立於動畫本篇之外。|
+14 fg      |yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy|
+14 bold    |xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+16 text    |我個人其實不太喜歡那種|
+16 fg      |yyyyyyyyyyyyyyyyyyyyyy|
+16 bold    |xxxxxxxxxxxxxxxxxxxxxx|
+18 text    |「電視動畫演到一半，接下來的故事要到劇場版才能看到……」的形式。|
+18 fg      |yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy|
+18 bold    |xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+20 text    |而且，要維持故事時間線上的一致性也相當不容易，所以我想，既然如此，不如一開始就|
+20 fg      |yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy|
+20 bold    |xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+21 text    |由自己來寫於是便以原案的形式接下了這份工作。|
+21 fg      |yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy|
+21 bold    |xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+23 text    |  瀏覽 第 1/3 頁 ( 32%)  目前顯示: 第 01~22 行 (y)回應(X)推文  (←)離開(h)說明 |
+23 fg      |yyyyyyyyyyyyyyyyyyyyyyyykkkkkkkkkkkkkkkkkkkkkkkrrrkkkkrrrkkkkkkrrrrkkkkrrrkkkkk|
+23 bg      |mmmmmmmmmmmmmmmmmmmmmmmmwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+23 bold    |........................xxxxxxxxxxxxxxxxxxxxxx.................................|

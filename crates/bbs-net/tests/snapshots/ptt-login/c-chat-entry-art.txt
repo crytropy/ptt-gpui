@@ -1,0 +1,93 @@
+cursor 23,79
+00 text    |         ◤▄▆ ˙▉▎ ▼                              ◣◣ ◣|
+00 fg      |wwwwwwwwwkgkbbbbywggbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbggbbbgg|
+00 bg      |kkkkkkkkkgbbkkbbbgbbgggggggggggggggggggggggggggggggggggbbgggkk|
+00 bold    |................xx............................................|
+01 text    |       ▄ ▆    ▏▊▍▄                                 ▼◣▉    C_Chat|
+01 fg      |wwwwwwwbbbbbbbbbbbggbbbgbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbgggyyyyyyyyyy|
+01 bg      |kkkkkkkkkbkbbbbbggbbgggbggggggggggggggggggggggggggggggggggbggbbkkkkkkkkkk|
+01 bold    |...............................................................xxxxxxxxxx|
+02 text    |   ▁▄◤◤     ▎ ▏◤     /                      ▉▏   ▎▎▋▎|
+02 fg      |wwwbbbkkkbbbbbbbbbbggbggggggbbbbbbbbbbbbbbbbbbbbbbbggbbbbbggbbggbb|
+02 bg      |kkkkkkbbbgggbbbggggbbggggggggggggggggggggggggggggggbbgggggbbggbbkk|
+03 text    |▄▅ ▼▄  ▎▊▎ ◤▲  ▼◤ |                     ▉▎▉ ▌▋ ▋▼   ◢◢▄▄|
+03 fg      |bkkkkkkggggggbbggggggggggggggggggggggggggggggggggggggbbgggggbbbggkkkkkkykykkyk|
+03 bg      |kbbbkkbbgggbbggbggbbbggggbgbgggggggggggggggggggggggbbggbbgbbgggbbbkkkkkkkkyyyk|
+03 bold    |....................x.......xxxxxxxxxxxxxxxxxxxxxxx....................x.x..x.|
+04 text    |    ◤   ◤▼▏▏ ▊▎ ▊▎▎▏                    ▊▎▊▏▎▍▉▲    ▌▌ ▌|
+04 fg      |wwwwkkkkkggbbggggggggwwggbbbgggggggggggggggggggggggggbbggbbggbbggbbbbbbyyyyyyk|
+04 bg      |kkkkgggggbbbgbgbggbbgggbbgbggggggggggggggggggggggggbbggbbggbbggbbbkkkkkkkkkkkk|
+04 bold    |....................xxx.....xxxxxxxxxxxxxxxxxxxxxxx....................xxxxxx.|
+05 text    |  ◤   ▄ ◤▋▊▏▊|  ▌▉ |    |    ▎∥         ▊▍▃▄▌▊ ▊ ◣  ▌ ▄◤|
+05 fg      |wwkkkkkbbbbbggggbbgbgggggbbggggggbbbbbgbgggggggggggggbbgyyyggbbbgggbbbbyyyyyyk|
+05 bg      |kkggggggbbggbbbbgggggggbbkbgggggggggggbggggggggggggbbgggbggbbgggbbbkkkkkkykkkk|
+05 bold    |....................xxx....xxxxxx.......x...............xxx............xxxxxx.|
+06 text    |◤   ▄ ◤  ▊▉▎▏  ▊ ▉ ▏▎▉  ▉▎|         ▏ ▍ ▍◥▏   ▍▄◣      th|
+06 fg      |kkkkkbbbbbbbggggbbgggggggbbgggbbggggggbbggggggggggbbbbbbyyyggggggggkbbkkkkkkkyy|
+06 bg      |ggggggbbggggbbbbggbgggbbbwbgggggbbggbbggggggggggggggbgggggggbbbggbbbbkkkkkkkkkk|
+06 bold    |...........................xxx..........xxxxxxxxxx......xxx..................xx|
+07 text    | ▄  ▄     ▊ ▍▉   ▋ ▋   ▏▼▏▊▎▏      ▉ ▎▌◥▄▊ ▋▎▊▄▎|
+07 fg      |bbbgggggggggggggggbbbbgggbyyyyywggbbggbbgggggggggggggbbgyyygggbbggbbkkbb|
+07 bg      |gggbbbbgggggbbgbbgggggbbbbbgggbggyggbbggggggggggbbgbbgggbggbbbggbgbkkbkk|
+07 bold    |........................................xxxxxxxx........xxx.............|
+08 text    |  ▄        ▉  ▊▏  ▌▉▍▉▎▋▎▊▍◥      ▊▊  ▊▏  ▎▊▊▏ ▉|
+08 fg      |ggggggggggggggbbbbbbbbggbbbbggyygwbbggbbggggggggggggggggbbbbggbbgbgbbkk|
+08 bg      |bbbbggggggggbbggggggggbbwyggwybgyyggbbggggggggggbbbbbbbbggggbbgggbbbkbb|
+09 text    |            ▉▎ ▋｜ ▍▊▏▊  ▊▎▉▍◥      ▉▊ ▋▎   ▏▊▍▏▏      今|
+09 fg      |wwwwwwwwwwwwggbbbbbgggggbbwbgggggwywggbbgggggggggbgggbbbbbbbggbbggbgbbbbbbbbyy|
+09 bg      |bgggggggggggbbggbgggggbbwybgwwyggybgbbggggggggggggwybgggggggbbggbbbbkkkkkkkkkk|
+09 bold    |...................xxx..................x...................................xx|
+10 text    |            ◤◣▂ ∥ ▍▊▍ ▊▎ ▊▊         ▊▍▊▊▏     ▉▎▏    還  天|
+10 fg      |wwwwwwwwwwwwggbbbwggggggbbwggwwywwybgggggggggggggbbwybbbbbbbbbbbgggbyyyyyyyyyy|
+10 bg      |ggggggggggggbbbgbbggggbbwybggyybgwygwybggggggggwyggwbgggggggbbggbbbbkkkkkkkkkk|
+10 bold    |..................xx................................................xxxxxxxxxx|
+11 text    |          ◤ ／ ◤ | ▉▂▅▄▃▂▁▎  ▎      ▲▎▉◤    ▎ ▉▉▏▏  是  想|
+11 fg      |wwwwwwwwwwgbbkkkbwgggggbkkkkkkkkkkkygggbbbbbbbbwwygwwbbbbbbgggbbbbggbbbbyyyyyy|
+11 bg      |ggggggggggbbbbbbbwgggbbbbywggwwybwybgybgggggggggybgkyggggggbbbggggbbkkkkkkkkkk|
+11 bold    |..................xxx...................................................xxxxxx|
+12 text    |       ◤  ／  ▉▎   ▌▊˙    ▂▂▎▎ ▏  ▃▄▆▂▄         ▊      先  先|
+12 fg      |wwwwwwwggggkkkkbbgggggggkkwwwwwwkwwwbyywbbbbbkkkkkkkwkkkkkkkkkkkbbbbyyyyyyyyyy|
+12 bg      |gggggggbbbbbbbbwwwggggbbwwbbbbbbkkkkgybbggggggwwwygkkkgggggbbbbbggbbkkkkkkkkkk|
+12 bold    |..........................xxxxxx....................................xxxxxxxxxx|
+13 text    |    ▄   ／     ◣    ▋◣ ◣ ▼● ▊◣▉▎ ◣˙   ▲◤  ▊      ▏▍   ☆  上|
+13 fg      |bbbbbbkkkkkkkkkkbbbbbbgggwccccbbwwwwwwybgbbbgwwwwwwwwkkkkggggggggggbbbbbyyyyyy|
+13 bg      |ggggggbbbbbbbbbbbwggggbbkkbbbbbccwwbbyywyggggkbbbbkkwggggbbbbbbbbbbkkkkkkkkkkk|
+13 bold    |................................xxx...........xxxx......................xxxxxx|
+14 text    | ▆    ◤       /     ▊▎ ▄▄▄     ▊▎▄ ◣▃●▊▏   ▎   ▊  ▎   上  裏|
+14 fg      |bbbbbbbbkkkkkkkkkkkkkkgggggwbbbbwwwwwwwywwgwwwbccwwwwbbbbbkkkkkbbbbbbbbbyyyyrr|
+14 bg      |gggbbbbkbbbbbbbbbbggggbbwwwbccccbwwwwwbbbgggwwcbbcwbbgggggbbbbbkkbbkkkkkkkkkkk|
+14 bold    |.................................................xx.....................xxxxxx|
+15 text    |     ◤▲     ▼      ▊▼              ◤   ▅▄▆     ▋    ▉   ▏   ☆  洽|
+15 fg      |wwwwwbbbbbbbbbbbbbbbbbggwwwwwwwwwwwwwwwwgggggwwwwwwwwwwwggggggbbbbbbbbbbyyyyrr|
+15 bg      |bbbbbkkkbbbbbbbkbbggggbbywwwwwwwwwwwwwwwwwwwwwbbbbwwbgggkkbbbbkkkbbkkkkkkkkkkk|
+15 bold    |........................................................................xxxxxx|
+16 text    |▄▅▆▆▆▇ ◣       ▋▲  〃 "              〞'  ▊  ◤▏   ▍▍▎    我|
+16 fg      |wwwwwwwcwwwwwwwwwwwwwwggyyyyrrrrrrrrrrrrrrrrrrrrrrrbbbbggkkkkkbbkkbbbbbbgg|
+16 bg      |bbbbbkkbbbbbwcccccggggbbywwwwwwwwwwwwwwwwwwwwwwwwwwggggbkbbbbbkkbbkkkkkkkk|
+16 bold    |............................xxxxxxxxxxxxxxxxxxxxxxx.....................xx|
+17 text    |        】     ◣     ▋  ◣             儿      ◤▄ ▲▎   ▲▊       ☆|
+17 fg      |cccccccccccccccwccccccggggyyyyyyyyyyyyyyykwwwwwwwwbgggbkkkkkkkkkkkyyyyyyyy|
+17 bg      |wwwwwwwwwwwwwwwcccggggbbyywwwwwwwwwwwwwwwwwwwwwwwbbbgggkbbbbbbkbbbkkkkkkkk|
+17 bold    |..................................................................xxxxxxxx|
+18 text    |         ▎  ▁▊ ▊  ▊    ◣    ▂▁▁▁     ◤▊ ▄ ▍  ◤  ▋▎     呢|
+18 fg      |cccccccccccccwcwwwgggggwwwwwyyyyyywrrrrrrrrrrrrwwbbbbggkkkkbbbbkkbbbbbbbyy|
+18 bg      |wwwwwwwwwwwwwwwcccbbggbbyyyywwwwwwwwwwwwwwwwwwwcbggggbkbbbbkkkkbbkkkkkkkkk|
+18 bold    |........................................................................xx|
+19 text    |        ▊▆▇ ▇▎▍▉▊     ▅▂  ▇▆▇ ▂▄ ▼◤▄ ▏ ▃    ▍|
+19 fg      |wwwwwwwwwwwwwwwwwccbbggwbbbbbbyyywwwwwwwwwwwccwwbbggkkkkkkkkkkkkbb|
+19 bg      |wwwwwwwwccccccwccggggwwkyyyyyyywwwwwrrrrrwwwwwccbgbbgkkbbbbkkkkkkk|
+20 text    | ▼      ▎    ▉▋▏▊ ▏       ▅▃  ▂▆▄ ▊▄▉◣▲▄    ▉▏    ／|
+20 fg      |wwwwwwwwwccccccwwggbbgggcccccccccyyywwwwyycwwwwwbggbwkbbkkkkkkkkbbbbbbyy|
+20 bg      |wcwwwwwwwwwwwwwccbbggwwwyyyyyyyyyywwwwwwwwwcwwccgbwwkkkbbkkkkkbbkkkkkkkk|
+20 bold    |......................................................................xx|
+21 text    | ◣◣  ▉      ▊▎   ▉         ▃▅▇ ▇▍   ▍▊ ◤▄|
+21 fg      |wwwccccwwwwwwwwwcgggggwwwwwwwwwwwwwwwwwwwwywwwwccggwwkkk|
+21 bg      |wccwwwwccwwwwwwggbbgggccyyyyyyyyyyyyyyywwycwwwwggbbwwbbk|
+22 text    |▆▃▃◣▎    ▉▌▎▊▊                   ▏  ▎▉ ▍                 ψyam276|
+22 fg      |ccccwcccccccccwwggbbggwwccccccccccccccccccccccccwgbbwwwwwwwwwwwwwwwwwwwkkkkkkkk|
+22 bg      |cwwwccwwwwwwwwccbbggwwccwwwwwwwwwwwwwwwwwwwwwwwggwwwkkkkkkkkkkkkkkkkkkkkkkkkkkk|
+22 bold    |.......................................................................xxxxxxxx|
+23 text    | ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ 請按任意鍵繼續 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  |
+23 fg      |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbwwwwwwwwwwwwwwwwbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+23 bg      |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+23 bold    |xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|

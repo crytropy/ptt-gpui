@@ -7,6 +7,8 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+bbs-codec = { path = "../bbs-codec", optional = true }
+bbs-screen = { path = "../bbs-screen", optional = true }
 crossterm = { version = "0.29.0", optional = true }
 encoding_rs = { version = "0.8.44", optional = true }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
@@ -15,13 +17,19 @@ tokio-tungstenite = { version = "0.30.0", features = ["native-tls"] }
 
 [features]
 test-support = []
+replay = ["dep:bbs-codec", "dep:bbs-screen"]
 # Only the ptt-record debug binary needs these.
-cli = ["dep:crossterm", "dep:encoding_rs"]
+cli = ["replay", "dep:crossterm", "dep:encoding_rs"]
 
 [[bin]]
 name = "ptt-record"
 path = "src/bin/ptt-record.rs"
 required-features = ["cli"]
 
+[[bin]]
+name = "ptt-replay"
+path = "src/bin/ptt-replay.rs"
+required-features = ["replay"]
+
 [dev-dependencies]
-bbs-net = { path = ".", features = ["test-support"] }
+bbs-net = { path = ".", features = ["replay", "test-support"] }

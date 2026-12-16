@@ -1,0 +1,75 @@
+cursor 20,52
+01 text    |╭╦╯◢                                                     ψhacoolman◣╰╦╮|
+01 fg      |yyyyyykkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkyyyyyy|
+01 bg      |rrrrrrrrkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrrrrrrrr|
+01 bold    |xxxxxx.......................................................xxxxxxxxxxx..xxxxxx|
+02 text    |╠╯◢      ＊        ▁       *       ＊    ˙                        ∵ ◣╰╣|
+02 fg      |yyyykkkkkkkkmmmmmmmmmmrrrrrrrrrrrrrrrrryyyyyymmmmmmmmmmmmmmmmmmmmmmmmmmkkkkkyyyy|
+02 bg      |rrrrrrkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrrrrrr|
+02 bold    |xxxx........xxxxxxxxxx.........xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.....xxxx|
+03 text    |╯◢             ◣◢▆▲▂▃︻                                             ◣╰|
+03 fg      |yykkkkkkkkkkkkkkkrrrrrrkkrrrrkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkyy|
+03 bg      |rrrrkkkkkkkkkkkkkkkkkrrkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrrrr|
+03 bold    |xx............................................................................xx|
+04 text    |◢     ˙        ◤        ▅▃▂▁                               ＊       *  ◣|
+04 fg      |kkkkkkkyyyyyyyyyyrrrrrrrrrrrrrrrrkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkyyyyyyyyyrrrkk|
+04 bg      |rrkkkkkkkkkkkkkkkrrrrrrrrrrkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrr|
+04 bold    |.......xxxxxxxxxx.................................................xxxxxxxxxxxx..|
+05 text    |               ◤◤        ㄧ  ◤               ＊                              |
+05 fg      |wwwwwwwwwwwwwwwkkyyyyyyyyyykkkkrrrrrrrrrrrrrrrrrmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm|
+05 bg      |kkkkkkkkkkkkkkkrrrrrrrrrrrrrrrrkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk|
+05 bold    |.................xxxxxxxxxx.....................xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+06 text    |              ◤     ◢      ﹀ ▇▇◢    *            ˙                       |
+06 fg      |wwwwwwwwwwwwwwkkkkkkkrrrrrrrrrrrrrrrkkkkkkrrrrrrrrrrrrryyyyyyyyyyyyyyyyyyyyyyyyy|
+06 bg      |kkkkkkkkkkkkkkrrrrrrrrrrrrrrrrrrkkkkrrkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk|
+06 bold    |..........................................xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+07 text    |  ＊        ◤   ▃▅▋       ╲ ▼                           ▂▄︻        ˙  |
+07 fg      |wwmmmmmmmmmmkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrrrrkkkkkkkkkkyyyy|
+07 bg      |kkkkkkkkkkkkrrrrrrrrrrrrrrrrrrrrrkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk|
+07 bold    |..xxxxxxxxxx................................................................xxxx|
+08 text    |            ◥ ▃▔  ▊         ◥◥                       ▃▆▂▆             |
+08 fg      |wwwwwwwwwwwwrrrkkkkkkkkkkkkkkkkkrrkkkkkkkkkkkkkkkkkkkkkkkkkrrrrkkkkkkkkkkkkkkkkk|
+08 bg      |kkkkkkkkkkkkkkrrrkkkkrrrrrrrrrrrkkrrkkkkkkkkkkkkkkkkkkkkkkkkkrrrrkkkkkkkkkkkkkkk|
+09 text    |        *      ▔    ▍         ▋  ▃▄▃▂▃▅▇▆▄  ▁▅ ▃▆        ＊     |
+09 fg      |wwwwwwwwrrrrrrrkkkkkkkkkkkkkkkkkrrrrrrrrrrkkrrrrrrrrrrrrrrrrrkkkkkkkkkkkkmmmmmmm|
+09 bg      |kkkkkkkkkkkkkkkkkkkkkrrrrrrrrrrrkkkkkkkkkkkkkkkkkkkkkkkkkkrrrrrkkkkkkkkkkkkkkkkk|
+09 bold    |........xxxxxxx..........................................................xxxxxxx|
+10 text    |                    ▌▂▅▇◥  ▊▄  ▄◣◣▂▅▄   ▊ ▄ ▃▅▂▁             |
+10 fg      |wwwwwwwwwwwwwwwwwwwwkkkkkkkkrrrrrrrrrrkkrrkkkkkkrrrrrrrrrrrkkkkrrkkkkkkkkkkkkkkk|
+10 bg      |kkkkkkkkkkkkkkkkkkkkrrrrrrkkrrrrkkkkrrkkkkkkrrrrrrrrrkkkrrrrrkkkkkkkkkkkkkkkkkkk|
+11 text    |    ＊             ▊◢    ▊   ◢▆▋ ▍       ▊   ▋▎ ▅◢    ◣            |
+11 fg      |wwwwyyyyyyyyyyyyyyykkkkkkkkkkkkkkkrrrrrkkkkkkkkkkkkkkrrkkkkkrrrrrrkkkkkkkkkkkkkk|
+11 bg      |kkkkkkkkkkkkkkkkkkkrrrrkkkkrrrrrkkrrkkkrrrkkkkkkrrrrrkkrrrrrkkrrrrkkkkkkkkkkkkkk|
+11 bold    |....xxxxxxxxxxxxxxx.............................................................|
+12 text    |                _▁◣▎  ▂▅ ◢▊ ▊  ▏▍     ▂ ▃▅   ▎  ◣   ▎  *   ˙   |
+12 fg      |wwwwwwwwwwwwwwwwrrrkkrrrrrrrrrkkkkkrrrrkkrrrrrrrrrrkkkkkkkrrrrrrrrrrrrrrrrrmmmmm|
+12 bg      |kkkkkkkkkkkkkkkkkkkrrkkkkkkrrrrrrrrkkkkrrkkkkkkkrrrrrkkrrrkkkkrrrrrkkkkkkkkkkkkk|
+12 bold    |.......................................................................xxxxxxxxx|
+13 text    |        ˙   ◤ ▃▄▃▅▂▃▅     ▍ ▍ ▏  ▃▆▃   ▍ ▌   ▊   ▏           |
+13 fg      |wwwwwwwwmmmmmkkkkkkkrrrrkkkkkkkkkkkrrrkkkrrrrrrrrkkkkkkkkrrrrrkkkkkrrrrrrrrrrrrr|
+13 bg      |kkkkkkkkkkkkkrrrrrrrkkkkrrrrkkkkkrrkkkrrrkkkkkkrrrrkkkrrrkkkkkrrrrrkkkkkkkkkkkkk|
+13 bold    |........xxxxx...................................................................|
+14 text    |              ▃▆         ▔▊ ▋▊ ◤ ◢ ▄▂▅  ▁ ◥ ▎   ▋  ▍            |
+14 fg      |wwwwwwwwwwwwwwrrrrrrrrrrrrrkkrrrkkrrrrrrkkkrrkkkkkkrrrrrrrrrrrkkkkrrrrrrrrrrrrrr|
+14 bg      |kkkkkkkkkkkkkkkkkkrrrrrrrrrrrkkkrrkkkrrrkkkkkrrkkkkkkkkkrkkkkkrrrrkkkkkkkkkkkkkk|
+15 text    |         ▂▅▂▄▅▆▅▄▂▁ ◣ ▅▃▅  ◤  ▔￣   ▄▂◥▁▃▆ ▄      ＊     |
+15 fg      |wwwwwwwwwrrrrkkkkkkkkkkkkkkrrrrrrkkkkkkkkkkkkkkkkkkkrrkkrrrrrrrrrkkkkkkkkyyyyyyy|
+15 bg      |kkkkkkkkkkkkkrrrrrrrrrrrrrrrrrkkkrrrrrrkkrrrrrrrrrrrkkkkkkkkkkrrrkkkkkkkkkkkkkkk|
+15 bold    |.........................................................................xxxxxxx|
+16 text    |      ▂▅▃▆   ▼◣▂▁    ▇▆▇      ▄▅▆▅▃▂ ▔▆▔ ▃▅               |
+16 fg      |wwwwwwrrrrkkkkkkkrrrrrrkkkkkkkkkkkkkkkkkkkkkkkkkkkkrrrkkrrrrrkkkkkkkkkkkkkkkkkkk|
+16 bg      |kkkkkkkkrrrrkkkkkrrkkkkkkkkkkrrrrkkkkkkkkrrrrrrrrrrrrrrrkkrrrrrkkkkkkkkkkkkkkkkk|
+17 text    |    ◢ ▅▄       ▅▃ ▲                             ▇▆▇   ◥◣             |
+17 fg      |wwwwrrrkkkkkkkkkkkkkrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrkkkkkkkkkrrrrrrrrrrrrrrrrr|
+17 bg      |kkkkkkrrrkkkkkkkkkrrrrrkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrrrrrrkkkkkkkkkkkkkkkkkkkk|
+18 text    |    ▃▄              ▔                                         ◥ ▄ ◣       |
+18 fg      |wwwwkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrrrrrrrrrrrrrrr|
+18 bg      |kkkkrrrrkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkrkkrkkkkkkkkk|
+19 text    |             目前有【22323】位訪客在 批踢踢實業坊 喜迎 馬到成功                |
+19 fg      |wwwwwwwwwwwwwwwwwwwrrrrrrrrrwwwwwwwwwyyyyyyyyyyyyywwwwwrrrrrrrrrrrrrrrrrrrrrrrr|
+19 bold    |.............xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+20 text    |請輸入代號，或以 guest 參觀，或以 new 註冊: xxxxxxxx      |
+20 reverse |............................................xxxxxxxxxxxxxx|
+22 text    |忘記密碼可參考 https://www.ptt.cc/bbs/ID_GetBack/M.1603329678.A.726.html |
+22 fg      |kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk|
+22 bold    |xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
