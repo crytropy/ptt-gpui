@@ -15,6 +15,10 @@ impl ConnectionStatus {
     pub fn is_over(self) -> bool {
         matches!(self, Self::Unreachable | Self::Disconnected)
     }
+
+    pub fn can_reconnect(self) -> bool {
+        self != Self::Connecting
+    }
 }
 
 pub struct Session {
@@ -44,7 +48,7 @@ impl Session {
     }
 
     pub fn reconnect(&mut self, cx: &mut Context<Self>) {
-        if !self.status.is_over() {
+        if !self.status.can_reconnect() {
             return;
         }
         self.model.update(cx, |model, cx| {

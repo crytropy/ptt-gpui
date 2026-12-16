@@ -39,6 +39,14 @@ pub struct FakeServer {
 
 impl FakeServer {
     pub fn start(script: Recording) -> Self {
+        Self::start_with_one_script_per_visit([script])
+    }
+
+    pub fn start_with_one_script_per_visit<const VISITS: usize>(
+        scripts: [Recording; VISITS],
+    ) -> Self {
+        const { assert!(VISITS > 0) };
+        let scripts = scripts.to_vec();
         let observed = Arc::new((Mutex::new(Observed::default()), Condvar::new()));
         let hang_up = Arc::new(Notify::new());
         let (address_tx, address_rx) = std::sync::mpsc::channel();
@@ -47,7 +55,7 @@ impl FakeServer {
             let hang_up = hang_up.clone();
             spawn_on_own_runtime(
                 "fake-server",
-                move || serve(script, observed, hang_up, address_tx),
+                move || serve(scripts, observed, hang_up, address_tx),
                 |error| panic!("fake server runtime: {error}"),
             )
         };
@@ -102,7 +110,7 @@ impl FakeServer {
 }
 
 async fn serve(
-    script: Recording,
+    scripts: Vec<Recording>,
     observed: Arc<(Mutex<Observed>, Condvar)>,
     hang_up: Arc<Notify>,
     address_tx: std::sync::mpsc::Sender<SocketAddr>,
@@ -113,9 +121,14 @@ async fn serve(
     address_tx
         .send(listener.local_addr().expect("fake server address"))
         .expect("send fake server address");
-    while let Ok((stream, _)) = listener.accept().await {
+    let last = scripts.len() - 1;
+    for visit in 0.. {
+        let Ok((stream, _)) = listener.accept().await else {
+            return;
+        };
+        let script = scripts[visit.min(last)].clone();
         observed.0.lock().unwrap().connection_count += 1;
-        serve_one_connection(stream, script.clone(), observed.clone(), &hang_up).await;
+        serve_one_connection(stream, script, observed.clone(), &hang_up).await;
     }
 }
 

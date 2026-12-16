@@ -38,10 +38,10 @@ impl LiveWindow {
             .flex_shrink_0()
             .font_family(bundled_font::FAMILY)
             .left(status_text(status))
-            .when(status.is_over(), |bar| {
+            .when(status.can_reconnect(), |bar| {
                 bar.right(
                     Button::new(RECONNECT_BUTTON)
-                        .primary()
+                        .when(status.is_over(), |button| button.primary())
                         .small()
                         .label("重新連線")
                         .debug_selector(|| RECONNECT_BUTTON.to_owned())
