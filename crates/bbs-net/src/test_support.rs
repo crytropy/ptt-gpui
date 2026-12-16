@@ -4,7 +4,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::mpsc::error::TryRecvError;
@@ -19,6 +19,7 @@ use crate::worker::{Frame, spawn_on_own_runtime};
 struct Observed {
     headers: Vec<(String, String)>,
     upstream: Vec<u8>,
+    connection_count: usize,
 }
 
 pub struct FakeServer {
@@ -69,6 +70,14 @@ impl FakeServer {
             .map(|(_, value)| value.clone())
     }
 
+    pub fn connection_count(&self) -> usize {
+        self.observed.0.lock().unwrap().connection_count
+    }
+
+    pub fn upstream(&self) -> Vec<u8> {
+        self.observed.0.lock().unwrap().upstream.clone()
+    }
+
     pub fn wait_for_upstream(&self, done: impl Fn(&[u8]) -> bool, timeout: Duration) -> Vec<u8> {
         let (lock, changed) = &*self.observed;
         let guard = lock.lock().unwrap();
@@ -100,9 +109,18 @@ async fn serve(
     address_tx
         .send(listener.local_addr().expect("fake server address"))
         .expect("send fake server address");
-    let Ok((stream, _)) = listener.accept().await else {
-        return;
-    };
+    while let Ok((stream, _)) = listener.accept().await {
+        observed.0.lock().unwrap().connection_count += 1;
+        serve_one_connection(stream, script.clone(), observed.clone(), &hang_up).await;
+    }
+}
+
+async fn serve_one_connection(
+    stream: TcpStream,
+    script: Recording,
+    observed: Arc<(Mutex<Observed>, Condvar)>,
+    hang_up: &Notify,
+) {
     let header_sink = observed.clone();
     let capture_headers = move |request: &Request, response: Response| {
         let headers = request

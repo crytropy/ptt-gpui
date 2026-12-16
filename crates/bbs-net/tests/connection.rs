@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{FakeServer, receive_until};
-use bbs_net::{ConnectOptions, Endpoint, connect};
+use bbs_net::{ConnectOptions, Endpoint, NetError, connect};
 
 const IAC: u8 = 255;
 const DO: u8 = 253;
@@ -168,6 +168,63 @@ fn fake_server_replays_recording_by_its_times() {
         third_gap < Duration::from_millis(2000),
         "third after {third_gap:?}"
     );
+}
+
+#[test]
+fn established_is_signalled_before_the_site_sends_anything() {
+    let server = FakeServer::start(script(&[]));
+    let connection = connect(ConnectOptions::new(server.endpoint()));
+    assert_eq!(connection.established.blocking_recv(), Ok(()));
+}
+
+#[test]
+fn established_is_never_signalled_when_the_site_is_unreachable() {
+    let nobody_listens_here = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let endpoint = Endpoint::insecure_for_tests(
+        &format!("ws://{nobody_listens_here}/bbs"),
+        Endpoint::ptt().origin(),
+    );
+    let connection = connect(ConnectOptions::new(endpoint));
+    assert!(connection.established.blocking_recv().is_err());
+    assert!(matches!(
+        connection.worker.join().unwrap(),
+        Err(NetError::WebSocket(_))
+    ));
+}
+
+#[test]
+fn connecting_gives_up_on_a_site_that_never_answers() {
+    let silent_site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = Endpoint::insecure_for_tests(
+        &format!("ws://{}/bbs", silent_site.local_addr().unwrap()),
+        Endpoint::ptt().origin(),
+    );
+    let connection =
+        connect(ConnectOptions::new(endpoint).connect_timeout(Duration::from_millis(100)));
+    assert!(connection.established.blocking_recv().is_err());
+    assert!(matches!(
+        connection.worker.join().unwrap(),
+        Err(NetError::ConnectTimedOut)
+    ));
+}
+
+#[test]
+fn fake_server_replays_again_for_every_new_connection() {
+    let server = FakeServer::start(script(&[(0, b"welcome")]));
+    for round in 1..=3 {
+        let mut connection = connect(ConnectOptions::new(server.endpoint()));
+        receive_until(
+            &mut connection.incoming,
+            |bytes| bytes == b"welcome",
+            TIMEOUT,
+        );
+        assert_eq!(server.connection_count(), round);
+        server.hang_up();
+        connection.worker.join().unwrap().unwrap();
+    }
 }
 
 #[test]

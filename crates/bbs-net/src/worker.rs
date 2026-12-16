@@ -25,7 +25,11 @@ where
                 .enable_all()
                 .build()
             {
-                Ok(runtime) => runtime.block_on(make_future()),
+                Ok(runtime) => {
+                    let outcome = runtime.block_on(make_future());
+                    runtime.shutdown_background();
+                    outcome
+                }
                 Err(error) => on_runtime_error(error),
             }
         })
