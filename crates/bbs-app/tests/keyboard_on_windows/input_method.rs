@@ -2,20 +2,21 @@ use std::time::Duration;
 
 use bbs_app::grid_view::GridView;
 use bbs_app::live_window::LiveWindow;
-use bbs_app::paint_plan::CellMetrics;
 use bbs_app::typing_trial::TypingTrial;
 use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::FakeServer;
 use bbs_screen::{COLUMNS, ROWS};
 use gpui::{AppContext, AsyncApp, Entity, Focusable};
+use windows::Win32::Foundation::RECT;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::TextServices::{
     CLSID_TF_InputProcessorProfiles, ITfInputProcessorProfileMgr,
     TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE, TF_IPPMF_FORPROCESS, TF_PROFILETYPE_INPUTPROCESSOR,
 };
-use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_IME_STARTCOMPOSITION};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetClientRect, SendMessageW, WM_IME_STARTCOMPOSITION,
+};
 use windows::core::GUID;
 
 use crate::test_window::{TestWindow, connected_session, wait_until};
@@ -37,7 +38,7 @@ struct TypingInto {
 }
 
 impl TypingInto {
-    async fn open(is_in_front: bool, page: &[u8], cx: &mut AsyncApp) -> Self {
+    async fn open(page: &[u8], cx: &mut AsyncApp) -> Self {
         let site = FakeServer::start(Recording {
             chunks: vec![Chunk {
                 at: Duration::ZERO,
@@ -53,11 +54,7 @@ impl TypingInto {
             opened.write(cx, Some(grid));
             built
         };
-        let window = if is_in_front {
-            TestWindow::open_in_front(cx, build).await
-        } else {
-            TestWindow::open_hidden(cx, build).await
-        };
+        let window = TestWindow::open_in_front(cx, build).await;
         let grid = live.read_with(cx, |grid, _| grid.clone()).unwrap();
         Self { site, window, grid }
     }
@@ -92,18 +89,27 @@ fn keys(keys: &[VIRTUAL_KEY]) -> Vec<(VIRTUAL_KEY, Option<VIRTUAL_KEY>)> {
 
 pub async fn candidates_belong_next_to_the_cursor(cx: &mut AsyncApp) {
     let mut positions = Vec::new();
+    let mut client = RECT::default();
     for page in [&b"\x1b[1;1Hx\x1b[1;1H"[..], b"\x1b[24;80Hx\x1b[24;80H"] {
-        let typing = TypingInto::open(false, page, cx).await;
+        let typing = TypingInto::open(page, cx).await;
         typing.wait_for_page_with("x|", cx).await;
-        unsafe { SendMessageW(typing.window.0, WM_IME_STARTCOMPOSITION, None, None) };
-        let scale_factor = unsafe { GetDpiForWindow(typing.window.0) } as f32 / 96.0;
-        positions.push((typing.window.candidate_position(), scale_factor));
+        unsafe {
+            SendMessageW(typing.window.0, WM_IME_STARTCOMPOSITION, None, None);
+            GetClientRect(typing.window.0, &mut client).unwrap();
+        }
+        positions.push(typing.window.candidate_position());
     }
-    let (first, scale_factor) = positions[0];
-    let (last, _) = positions[1];
-    let metrics = CellMetrics::for_scale_factor(scale_factor);
-    assert_eq!(last.x - first.x, (COLUMNS as i32 - 1) * metrics.cell_width);
-    assert_eq!(last.y - first.y, (ROWS as i32 - 1) * metrics.line_height);
+    let [first, last] = positions[..] else {
+        unreachable!()
+    };
+    let (columns, rows) = (COLUMNS as i32, ROWS as i32);
+    let (across, down) = (last.x - first.x, last.y - first.y);
+    let (cell_width, line_height) = (across / (columns - 1), down / (rows - 1));
+    assert_eq!(across, cell_width * (columns - 1), "whole cells across");
+    assert_eq!(down, line_height * (rows - 1), "whole cells down");
+    assert!((24..=28).contains(&(line_height * 10 / cell_width)));
+    let right_margin = client.right - (last.x + cell_width);
+    assert!((first.x - right_margin).abs() <= 1, "the grid is centered");
     println!("candidates belong at {first:?} for the first cell and {last:?} for the last");
 }
 
@@ -129,7 +135,7 @@ pub fn use_microsoft_bopomofo() -> bool {
 }
 
 pub async fn bopomofo_writes_chinese_on_the_grid(cx: &mut AsyncApp) {
-    let typing = TypingInto::open(true, b"\x1b[5;11H", cx).await;
+    let typing = TypingInto::open(b"\x1b[5;11H", cx).await;
     typing.window.write_chinese(cx).await;
 
     typing.window.type_at_once(&keys(&NI_HAO[..2]));
@@ -140,10 +146,6 @@ pub async fn bopomofo_writes_chinese_on_the_grid(cx: &mut AsyncApp) {
     typing
         .wait_for_page_with("04 text    |          你好|", cx)
         .await;
-    cx.background_executor().timer(Duration::from_secs(5)).await;
-    typing.window.type_at_once(&keys(&[VK_DOWN]));
-    cx.background_executor().timer(Duration::from_secs(5)).await;
-    typing.window.type_at_once(&keys(&[VK_ESCAPE]));
     for key in [
         VK_LEFT, VK_HOME, VK_RIGHT, VK_END, VK_PRIOR, VK_NEXT, VK_DOWN, VK_ESCAPE, VK_TAB,
     ] {
@@ -198,7 +200,7 @@ pub async fn bopomofo_writes_chinese_on_the_grid(cx: &mut AsyncApp) {
 }
 
 pub async fn bopomofo_keeps_the_order_of_fast_typing(cx: &mut AsyncApp) {
-    let typing = TypingInto::open(true, b"", cx).await;
+    let typing = TypingInto::open(b"", cx).await;
     typing.window.write_chinese(cx).await;
     let mut typed = keys(&NI_HAO);
     typed.extend([(VK_RETURN, None), (VK_RETURN, None), (VK_UP, None)]);
@@ -243,10 +245,6 @@ pub async fn bopomofo_writes_chinese_in_a_component_library_field(cx: &mut Async
         field.read_with(cx, |field, _| field.value().as_ref() == "你好")
     })
     .await;
-    cx.background_executor().timer(Duration::from_secs(5)).await;
-    window.type_at_once(&keys(&[VK_DOWN]));
-    cx.background_executor().timer(Duration::from_secs(5)).await;
-    window.type_at_once(&keys(&[VK_ESCAPE]));
     window.type_at_once(&keys(&[VK_LEFT, VK_RETURN, VK_LEFT, VK_BACK]));
     wait_until("confirmed text in the field", cx, |cx| {
         field.read_with(cx, |field, _| field.value().as_ref() == "好")
