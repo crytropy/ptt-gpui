@@ -10,7 +10,7 @@
 
 送給**站台**的鍵：可以印出來的英數字和符號、方向鍵、Enter、Esc、Backspace、Tab、Shift+Tab、PgUp、PgDn、Home、End、Ctrl+A～Z。除了一般的字，這些鍵都排在所有快捷鍵前面，程式和 gpui-kit 的快捷鍵都搶不到。Ctrl+C、Ctrl+V、Ctrl+Q 也是給**站台**的，所以關程式用 Alt+F4 或視窗的 ✕。原因在 `docs/adr/0002-site-keys-first-characters-at-key-down.md`。
 
-中文用 Windows 的輸入法打。組字中的字用藍底白字顯示在游標的位置，確認後才轉成 Big5-UAO 送出。Big5-UAO 沒有的字（例如 emoji）不會送，同一段的其他字照送，狀態列會寫出是哪些字，按下一個鍵就消失。沒有連線時確認的字不會送，跟一般的鍵一樣。按「重新連線」會丟掉組到一半的字。輸入法真人還沒驗完，見 `docs/validation-report.md` 的 V-03。
+中文用 Windows 的輸入法打。組字中的字用藍底白字顯示在游標的位置，確認後才轉成 Big5-UAO 送出。Big5-UAO 沒有的字（例如 emoji）不會送，同一段的其他字照送，狀態列會寫出是哪些字，按下一個鍵就消失。沒有連線時確認的字不會送，跟一般的鍵一樣。按「重新連線」會丟掉組到一半的字。真人用微軟注音試過，還沒試的見 `docs/validation-report.md` 的 V-03。
 
 **格子畫面**有焦點時輸入法是開著的，所以打帳號、密碼和單鍵指令前，微軟注音要先按 Shift 切到英文。輸入法在組字時，方向鍵、Enter、Esc 這些鍵由輸入法先用；沒有在組字就照樣送給**站台**。
 

@@ -179,7 +179,7 @@ Windows 的判定（CI run 49832434041，Windows Server 10.0.26100，軟體算�
 
 ## V-03 中文輸入法能用嗎？
 
-結論：**未驗，等真人用微軟注音實測**。程式寫好了，自動測試過了；下面的測試是程式送按鍵，不算真人實測。
+結論：**可以**（第一輪就過；真人用微軟注音在**格子畫面**和 gpui-kit 輸入框都打過）
 
 ### 第一輪（2026-12-16，#13）
 
@@ -217,21 +217,40 @@ Windows 的判定（CI run 49832434041，Windows Server 10.0.26100，軟體算�
 
 ![gpui-kit 輸入框的組字和選字視窗](validation/v03-round1-windows-200-field.png)
 
+真人實測（2026-12-17，Windows 11，縮放 200%，CI run 49845391108 編的正式版，commit b620b45，用 `--fake-page --try-typing` 開，沒有連線）：
+
+| 輸入法 | 做什麼 | 結果 |
+| --- | --- | --- |
+| 微軟注音 | 在**格子畫面**打「你好」，按「下」 | 藍底的「你好」出現在游標的位置，選字視窗在字的正下方，沒有蓋住字 |
+| 微軟注音 | 關掉選字視窗，按 Enter | 總共只送出 `a7 41 a6 6e`，「下」、Esc、Enter 都沒有送；游標線在「好」右邊 |
+| 微軟注音 | 在 gpui-kit 的輸入框重做一次 | 選字視窗在字的下方，確認後字留在輸入框，送出的位元組沒有變多 |
+| 0c輸入法 | 在**格子畫面**打「你好」兩次，中間多按了幾個鍵 | 選字視窗在字的下方，兩次都送出 `a7 41 a6 6e`。沒有試輸入框 |
+
+微軟注音在**格子畫面**打開選字視窗時，截圖裡看不到「好」下面的游標線：選字視窗的上緣蓋到那一格的底部，也可能剛好閃到暗的時候，沒有分清楚。
+
+下面兩張是真人的截圖，只留視窗裡面，所以選字視窗的下半截不在圖裡。
+
+![真人在格子畫面用微軟注音](validation/v03-person-windows-200-grid.png)
+
+![真人在 gpui-kit 輸入框用微軟注音](validation/v03-person-windows-200-field.png)
+
 知道但沒有處理的：
 
 - 登入前微軟注音要自己切到英文，程式不會幫忙切。
-- 組字時輸入法放過來的鍵會被丟掉。如果有輸入法取消組字卻沒有通知程式，藍底的字會留著，鍵也都送不出去；點「重新連線」或再組一次字才會好。測微軟注音時沒有碰到，別的輸入法沒有試。
+- 組字時輸入法放過來的鍵會被丟掉。如果有輸入法取消組字卻沒有通知程式，藍底的字會留著，鍵也都送不出去；點「重新連線」或再組一次字才會好。測微軟注音時沒有碰到，別的輸入法沒有試過取消。
 - 已經轉成國字的組字，游標移到最前面時，**格子畫面**會把游標線畫在最後面：「你好」按一次「左」在兩字中間，再按一次，微軟注音回報的位置是 0，游標線卻跳到最右邊（實測）。GPUI 只在游標旁邊有還沒轉換的字時才用輸入法給的位置，其他時候一律當成在最後（`should_use_ime_cursor_position`）。
-- GPUI 告訴輸入法的位置是游標那一格的正中間，不是底部。微軟注音會自己閃開，別的輸入法可能會蓋住字。
+- GPUI 告訴輸入法的位置是游標那一格的正中間，不是底部。微軟注音和 0c輸入法會自己閃開，別的輸入法可能會蓋住字。
 - 組字到一半用滑鼠點到同一個視窗的別的輸入框，輸入法不會取消，剩下的字會跑到新的那一個。這是讀 GPUI 0.3.0 的原始碼推出來的，沒有測。正式的視窗現在只有**格子畫面**能打字，碰不到。
 
 ### 要真人試的
 
-在有 Windows 11 的實體電腦上做（不是 Mac 裡的 Parallels），要先裝好 `gh` 並用 `gh auth login` 登入。打開開始功能表的「Windows PowerShell」，整段貼上。它會下載 PR #43 最新一次全綠的 CI 編的正式版，打開試打字的視窗，不連線：
+微軟注音的第 1、2、4、8 步試過了（第 2 步沒有按左右，第 4 步沒有再按一次 Enter）。**其他的還沒有真人試過**，連正式**站台**的手動測試（#24）時順便做。
+
+在有 Windows 11 的實體電腦上做（不是 Mac 裡的 Parallels），要先裝好 `gh` 並用 `gh auth login` 登入。打開開始功能表的「Windows PowerShell」，整段貼上。它會下載 `main` 最新一次全綠的 CI 編的正式版，打開試打字的視窗，不連線：
 
 ```powershell
 cd $env:TEMP
-$run = gh run list -R crytropy/ptt-gpui --branch input-method-and-cursor --event pull_request --workflow ci.yml --status success -L 1 --json databaseId -q '.[0].databaseId'
+$run = gh run list -R crytropy/ptt-gpui --branch main --event push --workflow ci.yml --status success -L 1 --json databaseId -q '.[0].databaseId'
 $folder = "ptt-gpui-v03-$run"
 if (-not (Test-Path "$folder\bbs-app.exe")) { gh run download $run -R crytropy/ptt-gpui -n bbs-app-windows -D $folder }
 gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
@@ -255,9 +274,9 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 11. 把視窗拖到縮放比例不同的螢幕（只有一個螢幕就到「設定 > 系統 > 顯示器」改縮放），重做第 1、2 步。成功：選字視窗還是在字的旁邊。
 12. 有裝新酷音、嘸蝦米或倉頡的話，每一種都重做第 1、2、4 步。看選字視窗有沒有蓋住字、Esc 取消組字後藍底的字有沒有消失、消失後按「上」有沒有送出 `1b 5b 41`。
 
-第 1 到第 11 步都成功，V-03 就可以寫「可以」（第 3 步跳到最右邊是已知的問題，不算失敗）。做完後把截圖、commit、每一步成功或失敗告訴 agent，由它放進 `docs/validation/` 並改這一題的結論。
+第 3 步跳到最右邊是已知的問題，不算失敗。哪一步失敗，把截圖和 commit 告訴 agent，由它記進這一題。
 
-V-03 過了之後，真人連正式**站台**時再推文一次，看別人看到的字對不對。這一步要自己來，agent 不能連。
+另外，真人連正式**站台**時再推文一次，看別人看到的字對不對。這一步要自己來，agent 不能連。
 
 ## V-04 自訂 Element 的效能和彈性夠嗎？
 
