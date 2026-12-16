@@ -2,12 +2,13 @@ use std::collections::HashMap;
 
 use bbs_screen::{Color, DEFAULT_BACKGROUND, ScreenModel};
 use gpui::{
-    App, Bounds, ContentMask, Element, ElementId, Entity, Font, FontFeatures, FontId,
-    GlobalElementId, Hsla, InspectorElementId, LayoutId, PathBuilder, Pixels, Point, ShapedGlyph,
-    Style, TextRun as GpuiTextRun, Window, fill, font, point, px, rgb, size,
+    App, Bounds, ContentMask, Element, ElementId, ElementInputHandler, Entity, Focusable, Font,
+    FontFeatures, FontId, GlobalElementId, Hsla, InspectorElementId, LayoutId, PathBuilder, Pixels,
+    Point, ShapedGlyph, Style, TextRun as GpuiTextRun, Window, fill, font, point, px, rgb, size,
 };
 
 use crate::bundled_font;
+use crate::grid_view::GridView;
 use crate::paint_plan::{
     CellMetrics, PaintPlan, PaintedShape, PixelRect, PlacedCharacter, RoundedCorner, Shape, TextRun,
 };
@@ -18,11 +19,12 @@ const MASK_INSET_THAT_SURVIVES_OUTWARD_ROUNDING: f32 = 0.25;
 
 pub struct GridElement {
     model: Entity<ScreenModel>,
+    typed_into: Entity<GridView>,
 }
 
 impl GridElement {
-    pub fn new(model: Entity<ScreenModel>) -> Self {
-        Self { model }
+    pub fn new(model: Entity<ScreenModel>, typed_into: Entity<GridView>) -> Self {
+        Self { model, typed_into }
     }
 }
 
@@ -78,8 +80,13 @@ impl Element for GridElement {
         metrics: &mut CellMetrics,
         plan: &mut PaintPlan,
         window: &mut Window,
-        _cx: &mut App,
+        cx: &mut App,
     ) {
+        window.handle_input(
+            &self.typed_into.focus_handle(cx),
+            ElementInputHandler::new(bounds, self.typed_into.clone()),
+            cx,
+        );
         let painter = GridPainter {
             origin: window.pixel_snap_point(bounds.origin),
             scale_factor: window.scale_factor(),

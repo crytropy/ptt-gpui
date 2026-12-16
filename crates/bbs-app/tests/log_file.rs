@@ -4,11 +4,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use bbs_app::live_window::LiveWindow;
 use bbs_app::log_file;
 use bbs_app::session::{ConnectionStatus, Session};
+use bbs_net::ConnectOptions;
 use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{FakeServer, endpoint_at};
-use bbs_net::{ConnectOptions, connect};
 use gpui::{AppContext, Entity, TestAppContext};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -54,13 +55,18 @@ fn site_refusing_with(body: &'static str) -> SocketAddr {
     address
 }
 
-fn type_password_at_a_local_site() {
+fn type_password_in_the_window(cx: &mut TestAppContext) {
     let site = FakeServer::start(Recording::default());
-    let connection = connect(ConnectOptions::new(site.endpoint()));
-    connection.outgoing.send(b"hunter2\r".to_vec()).unwrap();
-    site.wait_for_upstream(|bytes| bytes.ends_with(b"\r"), TIMEOUT);
-    drop(connection.outgoing);
-    connection.worker.join().unwrap().unwrap();
+    cx.update(gpui_kit::init);
+    let session = cx.new(|cx| Session::start(ConnectOptions::new(site.endpoint()), cx));
+    wait_for_status(&session, ConnectionStatus::Connected, cx);
+    let shown = session.clone();
+    let (_, window) = cx.add_window_view(|window, cx| LiveWindow::new(shown, window, cx));
+    window.simulate_input("hunter2");
+    window.simulate_keystrokes("ctrl-x up enter");
+    site.wait_for_upstream(|bytes| bytes == b"hunter2\x18\x1b[A\r", TIMEOUT);
+    site.hang_up();
+    wait_for_status(&session, ConnectionStatus::Disconnected, cx);
 }
 
 #[derive(Default)]
@@ -114,7 +120,7 @@ fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppCo
     let session = cx.new(|cx| Session::start(ConnectOptions::new(refusing), cx));
     wait_for_status(&session, ConnectionStatus::Unreachable, cx);
 
-    type_password_at_a_local_site();
+    type_password_in_the_window(cx);
     panic_quoting_the_screen();
     let usual_panic_output = std::mem::take(&mut *usual_panic_output.lock().unwrap());
     assert_eq!(usual_panic_output.message, "cannot draw private-mail");
@@ -136,6 +142,10 @@ fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppCo
     }
     for leaked in [
         "hunter2",
+        "[104]",
+        "keystroke",
+        "Keystroke",
+        "ctrl-x",
         "private-mail",
         "7777",
         "8888",

@@ -11,12 +11,10 @@ use bbs_app::{
 };
 use bbs_net::{ConnectOptions, Endpoint};
 use gpui::{
-    App, AppContext, Bounds, Entity, KeyBinding, Render, TitlebarOptions, Window, WindowBounds,
-    WindowOptions, px, size,
+    App, AppContext, Bounds, Entity, Render, TitlebarOptions, Window, WindowBounds, WindowOptions,
+    px, size,
 };
 use gpui_kit::component::{Theme, ThemeMode};
-
-gpui_kit::actions!(bbs_app, [Quit]);
 
 const APP_TITLE: &str = "ptt-gpui";
 
@@ -77,18 +75,16 @@ fn run(mode: LaunchMode) {
             gpui_kit::init(cx);
             Theme::change(ThemeMode::Dark, None, cx);
             bundled_font::install(cx).expect("the bundled font loads");
-            cx.on_action(|_: &Quit, cx| cx.quit());
-            cx.bind_keys([KeyBinding::new("ctrl-q", Quit, None)]);
             quit_when_last_window_closes(cx);
             match mode {
                 LaunchMode::FakePage => open_window(cx, |_, cx| {
                     let model = cx.new(|_| fake_page());
-                    cx.new(|_| GridView::new(model))
+                    cx.new(|cx| GridView::new(model, cx))
                 }),
-                LaunchMode::Connected => open_window(cx, |_, cx| {
+                LaunchMode::Connected => open_window(cx, |window, cx| {
                     let options = ConnectOptions::new(Endpoint::ptt());
                     let session = cx.new(|cx| Session::start(options, cx));
-                    cx.new(|cx| LiveWindow::new(session, cx))
+                    cx.new(|cx| LiveWindow::new(session, window, cx))
                 }),
             }
         });
@@ -97,6 +93,8 @@ fn run(mode: LaunchMode) {
 #[cfg(test)]
 mod action_macros_resolve_with_both_gpui_and_gpui_kit {
     use gpui::Action;
+
+    gpui_kit::actions!(bbs_app, [ThroughActionsMacro]);
 
     #[derive(Clone, Default, PartialEq, gpui::Action)]
     #[action(namespace = bbs_app)]
@@ -124,7 +122,10 @@ mod action_macros_resolve_with_both_gpui_and_gpui_kit {
 
     #[test]
     fn gpui_kit_actions_macro_uses_the_given_namespace() {
-        assert_eq!(super::Quit::name_for_type(), "bbs_app::Quit");
+        assert_eq!(
+            ThroughActionsMacro::name_for_type(),
+            "bbs_app::ThroughActionsMacro"
+        );
     }
 
     #[test]
@@ -132,7 +133,7 @@ mod action_macros_resolve_with_both_gpui_and_gpui_kit {
         let actions: [Box<dyn Action>; 3] = [
             Box::new(DerivedThroughGpui),
             Box::new(DerivedThroughGpuiKit),
-            Box::new(super::Quit),
+            Box::new(ThroughActionsMacro),
         ];
         let names: Vec<_> = actions.iter().map(|action| action.name()).collect();
         assert_eq!(
@@ -140,7 +141,7 @@ mod action_macros_resolve_with_both_gpui_and_gpui_kit {
             [
                 DerivedThroughGpui::name_for_type(),
                 DerivedThroughGpuiKit::name_for_type(),
-                super::Quit::name_for_type(),
+                ThroughActionsMacro::name_for_type(),
             ]
         );
     }

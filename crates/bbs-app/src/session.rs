@@ -1,5 +1,5 @@
 use bbs_codec::Decoder;
-use bbs_net::{ConnectOptions, Connection, NetError, connect};
+use bbs_net::{ConnectOptions, Connection, NetError, Outgoing, connect};
 use bbs_screen::ScreenModel;
 use gpui::{AppContext, AsyncApp, Context, Entity, Task, WeakEntity};
 
@@ -27,14 +27,17 @@ pub struct Session {
     options: ConnectOptions,
     model: Entity<ScreenModel>,
     status: ConnectionStatus,
-    _hangs_up_when_dropped: Task<()>,
+    outgoing: Outgoing,
+    _incoming: Task<()>,
 }
 
 impl Session {
     pub fn start(options: ConnectOptions, cx: &mut Context<Self>) -> Self {
         let model = cx.new(|_| ScreenModel::new());
+        let connection = connect(options.clone());
         Self {
-            _hangs_up_when_dropped: follow(connect(options.clone()), model.clone(), cx),
+            outgoing: connection.outgoing.clone(),
+            _incoming: follow(connection, model.clone(), cx),
             options,
             model,
             status: ConnectionStatus::Connecting,
@@ -49,6 +52,12 @@ impl Session {
         self.status
     }
 
+    pub fn send(&self, bytes: Vec<u8>) {
+        if self.status == ConnectionStatus::Connected {
+            let _ = self.outgoing.send(bytes);
+        }
+    }
+
     pub fn reconnect(&mut self, cx: &mut Context<Self>) {
         if !self.status.can_reconnect() {
             return;
@@ -57,7 +66,9 @@ impl Session {
             *model = ScreenModel::new();
             cx.notify();
         });
-        self._hangs_up_when_dropped = follow(connect(self.options.clone()), self.model.clone(), cx);
+        let connection = connect(self.options.clone());
+        self.outgoing = connection.outgoing.clone();
+        self._incoming = follow(connection, self.model.clone(), cx);
         self.set_status(ConnectionStatus::Connecting, cx);
     }
 

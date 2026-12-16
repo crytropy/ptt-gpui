@@ -20,7 +20,7 @@ pub fn capture(model: ScreenModel, scale_factor: f32) -> Result<RgbaImage> {
     cx.update(|cx| bundled_font::install(cx))?;
     let window = cx.open_window(size(px(INITIAL_WIDTH), px(INITIAL_HEIGHT)), |_, cx| {
         let model = cx.new(|_| model);
-        cx.new(|_| GridView::new(model))
+        cx.new(|cx| GridView::new(model, cx))
     })?;
     cx.simulate_window_scale_factor_change(window.into(), scale_factor);
     cx.run_until_parked();

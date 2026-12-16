@@ -48,12 +48,14 @@ impl ConnectOptions {
     }
 }
 
+pub type Outgoing = UnboundedSender<Vec<u8>>;
+
 /// A running connection on its own thread.
 pub struct Connection {
     /// 收: downstream bytes from the site, telnet commands already removed.
     pub incoming: UnboundedReceiver<Vec<u8>>,
     /// 送: bytes to send up to the site (keys). Drop it to hang up.
-    pub outgoing: UnboundedSender<Vec<u8>>,
+    pub outgoing: Outgoing,
     pub established: oneshot::Receiver<()>,
     pub worker: JoinHandle<Result<(), NetError>>,
 }

@@ -2,6 +2,7 @@ pub mod bundled_font;
 pub mod fake_page;
 pub mod grid_element;
 pub mod grid_view;
+pub mod keys;
 pub mod launch;
 pub mod live_window;
 pub mod log_file;
