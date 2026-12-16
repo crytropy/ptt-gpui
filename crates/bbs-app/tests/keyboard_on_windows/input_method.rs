@@ -141,13 +141,15 @@ pub async fn use_microsoft_bopomofo(cx: &mut AsyncApp) -> bool {
         )
     };
     if let Err(error) = activated {
-        println!("skipped: Microsoft Bopomofo is not installed here ({error})");
+        println!("::warning::skipped: Microsoft Bopomofo is not installed here ({error})");
         return false;
     }
     let typing = TypingInto::open(b"", cx).await;
     let opens = typing.window.opens_its_input_method(cx).await;
     if !opens {
-        println!("skipped: Microsoft Bopomofo is registered here but does not open");
+        println!(
+            "::warning::skipped: Microsoft Bopomofo is registered here but does not open; run scripts/windows-vm.sh"
+        );
     }
     opens
 }
