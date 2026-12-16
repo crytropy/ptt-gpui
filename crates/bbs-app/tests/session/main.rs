@@ -1,3 +1,6 @@
+mod keyboard;
+mod scrolling;
+
 use std::cell::Cell;
 use std::io::Read;
 use std::rc::Rc;
@@ -13,6 +16,7 @@ use gpui::{
     AnyView, AppContext, Context, Entity, IntoElement, Modifiers, ParentElement, Render, Styled,
     TestAppContext, VisualTestContext, Window, div,
 };
+use gpui_kit::base::Root;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const LONG_ENOUGH_TO_NOTICE_UNWANTED_ACTIVITY: Duration = Duration::from_millis(700);
@@ -47,9 +51,12 @@ impl<'a> Client<'a> {
         let renders = Rc::new(Cell::new(0));
         let (_, cx) = cx.add_window_view({
             let (session, renders) = (session.clone(), renders.clone());
-            move |_, cx| CountsRenders {
-                content: cx.new(|cx| LiveWindow::new(session, cx)).into(),
-                renders,
+            move |window, cx| {
+                let live = cx.new(|cx| LiveWindow::new(session, window, cx));
+                CountsRenders {
+                    content: cx.new(|cx| Root::new(live, window, cx)).into(),
+                    renders,
+                }
             }
         });
         Self {

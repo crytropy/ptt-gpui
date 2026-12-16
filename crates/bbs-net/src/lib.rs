@@ -9,5 +9,5 @@ pub mod telnet;
 pub mod test_support;
 mod worker;
 
-pub use connection::{ConnectOptions, Connection, NetError, connect};
+pub use connection::{ConnectOptions, Connection, NetError, Outgoing, connect};
 pub use endpoint::{Endpoint, EndpointError};

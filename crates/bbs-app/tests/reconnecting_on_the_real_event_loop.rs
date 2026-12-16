@@ -107,8 +107,8 @@ async fn open_hidden_window(
     let shown = session.clone();
     let (window, _) = cx
         .update(|cx| {
-            gpui_kit::open_window(window_options, cx, |_, cx| {
-                cx.new(|cx| LiveWindow::new(shown, cx))
+            gpui_kit::open_window(window_options, cx, |window, cx| {
+                cx.new(|cx| LiveWindow::new(shown, window, cx))
             })
         })
         .await

@@ -1,0 +1,182 @@
+use std::time::{Duration, Instant};
+
+use bbs_app::grid_view::{INITIAL_HEIGHT, INITIAL_WIDTH};
+use bbs_app::session::{ConnectionStatus, Session};
+use bbs_net::ConnectOptions;
+use bbs_net::test_support::FakeServer;
+use gpui::{
+    App, AppContext, AsyncApp, Bounds, Entity, Render, Window, WindowBounds, WindowOptions, point,
+    px, size,
+};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+    KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput, SetKeyboardState, VIRTUAL_KEY,
+    VK_CAPITAL, VK_CONTROL, VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_MENU, VK_NEXT, VK_PRIOR,
+    VK_RIGHT, VK_UP,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, PostMessageW, SetForegroundWindow, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN,
+    WM_SYSKEYUP,
+};
+
+const TICK: Duration = Duration::from_millis(1);
+const STEP_TIMEOUT: Duration = Duration::from_secs(10);
+const IS_DOWN: u8 = 0x80;
+const IS_TOGGLED_ON: u8 = 0x01;
+
+pub struct TestWindow(pub HWND);
+
+impl TestWindow {
+    pub async fn open_hidden<V: Render>(
+        cx: &mut AsyncApp,
+        build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+    ) -> Self {
+        Self::open(false, cx, build).await
+    }
+
+    pub async fn open_in_front<V: Render>(
+        cx: &mut AsyncApp,
+        build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+    ) -> Self {
+        let window = Self::open(true, cx, build).await;
+        wait_until("window in front", cx, |_| {
+            window.is_in_front() || unsafe { SetForegroundWindow(window.0) }.as_bool()
+        })
+        .await;
+        window
+    }
+
+    async fn open<V: Render>(
+        is_shown: bool,
+        cx: &mut AsyncApp,
+        build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+    ) -> Self {
+        let options = WindowOptions {
+            show: is_shown,
+            focus: is_shown,
+            window_bounds: Some(WindowBounds::Windowed(Bounds {
+                origin: point(px(0.0), px(0.0)),
+                size: size(px(INITIAL_WIDTH), px(INITIAL_HEIGHT)),
+            })),
+            ..Default::default()
+        };
+        let (gpui, _) = cx
+            .update(|cx| gpui_kit::open_window(options, cx, build))
+            .await
+            .expect("a window opens");
+        let win32 = cx
+            .update_window(gpui, |_, window, cx| {
+                window.draw(cx).clear(cx);
+                win32_handle(window)
+            })
+            .expect("the window is still open");
+        Self(win32)
+    }
+
+    fn is_in_front(&self) -> bool {
+        unsafe { GetForegroundWindow() == self.0 }
+    }
+
+    pub fn post(&self, key: VIRTUAL_KEY, held: &[VIRTUAL_KEY]) {
+        let mut keyboard = [0; 256];
+        for held in held {
+            keyboard[usize::from(held.0)] = if *held == VK_CAPITAL {
+                IS_TOGGLED_ON
+            } else {
+                IS_DOWN
+            };
+        }
+        let with_alt = held.contains(&VK_MENU) && !held.contains(&VK_CONTROL);
+        let (down, up) = if with_alt {
+            (WM_SYSKEYDOWN, WM_SYSKEYUP)
+        } else {
+            (WM_KEYDOWN, WM_KEYUP)
+        };
+        unsafe {
+            SetKeyboardState(&keyboard).unwrap();
+            let pressed = 1
+                | scan_code(key) << 16
+                | u32::from(is_extended(key)) << 24
+                | u32::from(with_alt) << 29;
+            let released = pressed | 0b11 << 30;
+            for (message, details) in [(down, pressed), (up, released)] {
+                PostMessageW(
+                    Some(self.0),
+                    message,
+                    WPARAM(usize::from(key.0)),
+                    LPARAM(details as isize),
+                )
+                .unwrap();
+            }
+        }
+    }
+
+    pub fn type_at_once(&self, keys: &[(VIRTUAL_KEY, Option<VIRTUAL_KEY>)]) {
+        assert!(self.is_in_front(), "another window would get the keys");
+        let mut events = Vec::new();
+        for (key, held) in keys {
+            events.extend(held.map(|held| key_event(held, KEYBD_EVENT_FLAGS(0))));
+            events.push(key_event(*key, KEYBD_EVENT_FLAGS(0)));
+            events.push(key_event(*key, KEYEVENTF_KEYUP));
+            events.extend(held.map(|held| key_event(held, KEYEVENTF_KEYUP)));
+        }
+        let accepted = unsafe { SendInput(&events, size_of::<INPUT>() as i32) };
+        assert_eq!(accepted as usize, events.len(), "Windows refused the keys");
+    }
+}
+
+fn key_event(key: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> INPUT {
+    let flags = if is_extended(key) {
+        flags | KEYEVENTF_EXTENDEDKEY
+    } else {
+        flags
+    };
+    INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: key,
+                wScan: scan_code(key) as u16,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    }
+}
+
+fn scan_code(key: VIRTUAL_KEY) -> u32 {
+    unsafe { MapVirtualKeyW(u32::from(key.0), MAPVK_VK_TO_VSC) }
+}
+
+fn is_extended(key: VIRTUAL_KEY) -> bool {
+    matches!(
+        key,
+        VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT | VK_HOME | VK_END | VK_PRIOR | VK_NEXT
+    )
+}
+
+fn win32_handle(window: &Window) -> HWND {
+    match HasWindowHandle::window_handle(window).unwrap().as_raw() {
+        RawWindowHandle::Win32(handle) => HWND(handle.hwnd.get() as *mut _),
+        other => panic!("not a Win32 window: {other:?}"),
+    }
+}
+
+pub async fn wait_until(what: &str, cx: &mut AsyncApp, done: impl Fn(&mut AsyncApp) -> bool) {
+    let deadline = Instant::now() + STEP_TIMEOUT;
+    while !done(cx) {
+        assert!(Instant::now() < deadline, "no {what}");
+        cx.background_executor().timer(TICK).await;
+    }
+}
+
+pub async fn connected_session(site: &FakeServer, cx: &mut AsyncApp) -> Entity<Session> {
+    let session = cx.new(|cx| Session::start(ConnectOptions::new(site.endpoint()), cx));
+    wait_until("connection", cx, |cx| {
+        session.read_with(cx, |session, _| session.status()) == ConnectionStatus::Connected
+    })
+    .await;
+    session
+}

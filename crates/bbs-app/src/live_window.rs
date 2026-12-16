@@ -1,6 +1,6 @@
 use gpui::{
-    AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled,
-    Window, div, prelude::FluentBuilder,
+    AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement, Render,
+    Styled, Window, div, prelude::FluentBuilder,
 };
 use gpui_kit::component::{
     Sizable,
@@ -22,13 +22,16 @@ pub struct LiveWindow {
 }
 
 impl LiveWindow {
-    pub fn new(session: Entity<Session>, cx: &mut Context<Self>) -> Self {
+    pub fn new(session: Entity<Session>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&session, |_, _, cx| cx.notify()).detach();
         let model = session.read(cx).model().clone();
-        Self {
-            session,
-            grid: cx.new(|_| GridView::new(model)),
-        }
+        let grid = cx.new(|cx| {
+            let session = session.clone();
+            GridView::new(model, cx)
+                .on_typed(move |bytes, cx| session.update(cx, |session, _| session.send(bytes)))
+        });
+        window.focus(&grid.focus_handle(cx), cx);
+        Self { session, grid }
     }
 
     fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {

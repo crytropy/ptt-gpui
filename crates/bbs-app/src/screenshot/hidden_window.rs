@@ -57,7 +57,7 @@ async fn capture_hidden_window(
         .update(|cx| {
             cx.open_window(options, |_, cx| {
                 let model = cx.new(|_| model);
-                cx.new(|_| GridView::new(model))
+                cx.new(|cx| GridView::new(model, cx))
             })
         })
         .await?;

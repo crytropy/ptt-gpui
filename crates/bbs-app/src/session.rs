@@ -1,5 +1,5 @@
 use bbs_codec::Decoder;
-use bbs_net::{ConnectOptions, Connection, NetError, connect};
+use bbs_net::{ConnectOptions, Connection, NetError, Outgoing, connect};
 use bbs_screen::ScreenModel;
 use gpui::{AppContext, AsyncApp, Context, Entity, Task, WeakEntity};
 
@@ -27,14 +27,33 @@ pub struct Session {
     options: ConnectOptions,
     model: Entity<ScreenModel>,
     status: ConnectionStatus,
-    _hangs_up_when_dropped: Task<()>,
+    line: LineThatHangsUpOnDrop,
+}
+
+struct LineThatHangsUpOnDrop {
+    outgoing: Outgoing,
+    _incoming: Task<()>,
+}
+
+impl LineThatHangsUpOnDrop {
+    fn open(
+        options: &ConnectOptions,
+        model: &Entity<ScreenModel>,
+        cx: &mut Context<Session>,
+    ) -> Self {
+        let connection = connect(options.clone());
+        Self {
+            outgoing: connection.outgoing.clone(),
+            _incoming: follow(connection, model.clone(), cx),
+        }
+    }
 }
 
 impl Session {
     pub fn start(options: ConnectOptions, cx: &mut Context<Self>) -> Self {
         let model = cx.new(|_| ScreenModel::new());
         Self {
-            _hangs_up_when_dropped: follow(connect(options.clone()), model.clone(), cx),
+            line: LineThatHangsUpOnDrop::open(&options, &model, cx),
             options,
             model,
             status: ConnectionStatus::Connecting,
@@ -49,6 +68,12 @@ impl Session {
         self.status
     }
 
+    pub fn send(&self, bytes: Vec<u8>) {
+        if self.status == ConnectionStatus::Connected && self.line.outgoing.send(bytes).is_err() {
+            tracing::error!("could not send keys: the connection is already closed");
+        }
+    }
+
     pub fn reconnect(&mut self, cx: &mut Context<Self>) {
         if !self.status.can_reconnect() {
             return;
@@ -57,7 +82,7 @@ impl Session {
             *model = ScreenModel::new();
             cx.notify();
         });
-        self._hangs_up_when_dropped = follow(connect(self.options.clone()), self.model.clone(), cx);
+        self.line = LineThatHangsUpOnDrop::open(&self.options, &self.model, cx);
         self.set_status(ConnectionStatus::Connecting, cx);
     }
 
