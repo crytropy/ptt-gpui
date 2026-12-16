@@ -14,6 +14,7 @@ use crate::paint_plan::{
 use crate::palette::pcman_rgb;
 
 const CIRCLE_BEZIER_RATIO: f32 = 0.552_284_8;
+const MASK_INSET_THAT_SURVIVES_OUTWARD_ROUNDING: f32 = 0.25;
 
 pub struct GridElement {
     model: Entity<ScreenModel>,
@@ -120,8 +121,9 @@ impl GridPainter {
     }
 
     fn mask(&self, clip: Option<PixelRect>) -> Option<ContentMask<Pixels>> {
+        let inset = px(MASK_INSET_THAT_SURVIVES_OUTWARD_ROUNDING / self.scale_factor);
         clip.map(|rect| ContentMask {
-            bounds: self.bounds(rect),
+            bounds: self.bounds(rect).inset(inset),
         })
     }
 
@@ -234,11 +236,13 @@ impl GridPainter {
                 let glyph_end = glyphs
                     .get(order + 1)
                     .map_or(shaped.width(), |(_, next)| next.position.x);
-                let centering = (self.length(placed.width) - (glyph_end - glyph.position.x)) / 2.0;
-                let origin = self.point(placed.x, run.baseline_y) + point(centering, px(0.0));
-                if let Err(error) =
+                let cells = self.mask(Some(placed.cells));
+                let centering =
+                    (self.length(placed.cells.width) - (glyph_end - glyph.position.x)) / 2.0;
+                let origin = self.point(placed.cells.x, run.baseline_y) + point(centering, px(0.0));
+                if let Err(error) = window.with_content_mask(cells, |window| {
                     window.paint_glyph(origin, *font_id, glyph.id, self.font_size, color)
-                {
+                }) {
                     tracing::error!("could not paint {:?}: {error:#}", placed.character);
                 }
             }

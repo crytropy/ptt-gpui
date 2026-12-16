@@ -61,7 +61,7 @@ fn text_runs(plan: &PaintPlan) -> Vec<RunSummary> {
                     .iter()
                     .map(|placed| placed.character)
                     .collect(),
-                run.characters.iter().map(|placed| placed.x).collect(),
+                run.characters.iter().map(|placed| placed.cells.x).collect(),
                 run.baseline_y,
                 run.color,
                 run.clip,
@@ -141,7 +141,7 @@ fn same_colored_text_is_one_run_with_every_character_on_its_own_cell() {
     let widths: Vec<_> = plan.text_runs[0]
         .characters
         .iter()
-        .map(|placed| placed.width)
+        .map(|placed| placed.cells.width)
         .collect();
     assert_eq!(widths, [10, 20, 20, 10]);
 }
