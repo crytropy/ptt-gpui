@@ -54,3 +54,23 @@ fn a_grid_larger_than_its_space_starts_at_the_top_left() {
     let placement = GridPlacement::within(bounds(10.0, 20.0, 50.0, 50.0), 1.0);
     assert_eq!(placement.grid_bounds(), bounds(10.0, 20.0, 80.0, 72.0));
 }
+
+#[test]
+fn the_painted_grid_has_the_same_cells_as_the_space_around_it() {
+    let position = Position {
+        row: 23,
+        column: 79,
+    };
+    for scale_factor in [1.0, 1.25, 1.5, 1.75, 2.0] {
+        for width in 80..1500 {
+            let available = bounds(0.0, 0.0, width as f32, 700.0);
+            let placement = GridPlacement::within(available, scale_factor);
+            let painted = GridPlacement::within(placement.grid_bounds(), scale_factor);
+            assert_eq!(
+                painted.cell_bounds(position, 1),
+                placement.cell_bounds(position, 1),
+                "{width} wide at {scale_factor}"
+            );
+        }
+    }
+}

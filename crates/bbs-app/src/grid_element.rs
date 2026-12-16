@@ -86,7 +86,7 @@ impl Element for GridElement {
     ) {
         window.handle_input(
             &self.typed_into.focus_handle(cx),
-            ElementInputHandler::new(bounds, self.typed_into.clone()),
+            ElementInputHandler::new(placement.grid_bounds(), self.typed_into.clone()),
             cx,
         );
         let painter = GridPainter {
