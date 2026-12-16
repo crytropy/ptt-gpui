@@ -24,11 +24,11 @@ cargo run -p bbs-app --features screenshot --bin ptt-screenshot -- --scale 1.25 
 - `render_to_image()` 要開 GPUI 的 `test-support`。它只掛在 `bbs-app` 的 `screenshot` 功能底下，預設不開；CI 用 `cargo tree` 檢查整個 workspace 的 GPUI 都沒有帶到，所以正式的 `bbs-app.exe` 沒有。
 - 藏起來的視窗不會套用 `window_bounds`，大小是系統給的，要自己用 `SetWindowPos` 設。加上 `SWP_NOSENDCHANGING`，視窗才可以比螢幕大。
 - 要拍別的縮放比例，就送一個 `WM_DPICHANGED` 給視窗，跟視窗被拖到另一台螢幕時收到的訊息一樣。
-- 要用 `AsyncApp::update_window` 畫。用 `WindowHandle<MainWindow>::update` 的話，根 view 已經被借走，`Window::draw` 會 panic（`cannot update ... while it is already being updated`）。
+- 要用 `AsyncApp::update_window` 畫。用 `WindowHandle<GridView>::update` 的話，根 view 已經被借走，`Window::draw` 會 panic（`cannot update ... while it is already being updated`）。
 
 macOS 用 `HeadlessAppContext` 拍，只給開發時看。
 
-焦點：CI 一邊截圖，一邊對另一個視窗打字，同時記錄系統的前景視窗切換事件。四種縮放都是前景切換 0 次、看得見的視窗 0 個、打的字全部收到。對照組是正常開 `bbs-app.exe`，同一套方法每次都抓得到焦點被搶走。
+焦點：CI 一邊截圖，一邊對另一個視窗打字，同時記錄系統的前景視窗切換事件。四種縮放都是前景切換 0 次、看得見的視窗 0 個、打的字全部收到。對照組是正常開 `bbs-app.exe --fake-page`，同一套方法每次都抓得到焦點被搶走。
 
 跟實機視窗對照：把 CI 編的正式版 `bbs-app.exe` 開在 runner 的桌面上，真的改系統縮放比例，再從螢幕擷取。
 
@@ -45,7 +45,7 @@ macOS 用 `HeadlessAppContext` 拍，只給開發時看。
 | --- | --- |
 | ![背景截圖 125%](validation/v01-round1-windows-125-background.png) | ![螢幕擷取 125%](validation/v01-round1-windows-125-desktop.png) |
 
-完整輸出在 [v01-round1-windows-evidence.txt](validation/v01-round1-windows-evidence.txt)。CI 每次都會重跑，圖在 `fake-page-screenshots` 這個 artifact。
+完整輸出在 [v01-round1-windows-evidence.txt](validation/v01-round1-windows-evidence.txt)。CI 每次都會重跑，圖在 `background-screenshots` 這個 artifact。#9 之後同一支腳本也用一樣的方法拍重播錄製檔的**頁面**：五個**頁面**、四種縮放，也都是前景切換 0 次、看得見的視窗 0 個。
 
 CI 用 `.github/scripts/background-screenshot.ps1` 比對。解析度或縮放設定失敗、視窗的 DPI 不對、**格子畫面**沒有整塊比到、或差異太大，都會紅。容許的差異是最多 16 個像素、每個最多差 1：150% 固定會差 3 個，而整張圖只要偏一個像素就會差 59,383 個。200% 明寫跳過。
 
@@ -59,7 +59,7 @@ CI 用 `.github/scripts/background-screenshot.ps1` 比對。解析度或縮放�
 
 ## V-02 中文字型和格子對得齊嗎？
 
-結論：**可以**，但只是暫定（假**頁面**沒有經過 Big5-UAO 解碼，規格要求直接在 Big5-UAO 路線上驗，等 #9 畫出解碼後的**頁面**才定案。第一輪就過；依據是 CI 的 Windows runner 上的截圖，還沒看過真的顯示卡畫的）
+結論：**可以**（第一輪就過，錄製檔經過 Big5-UAO 解碼畫出來的**頁面**也看過了；依據是 CI 的 Windows runner 上的截圖，還沒看過真的顯示卡畫的）
 
 ### 第一輪（2026-12-15，#5）
 
@@ -94,13 +94,46 @@ Windows 的判定（2026-12-15，#6）：做法沒有改，用 V-01 的方法在
 
 Windows 的文字用 ClearType 次像素算圖，筆畫邊緣帶一點顏色，這是正常的。
 
-假**頁面**是直接寫進**畫面模型**的，沒有經過 Big5-UAO 解碼。規格要 V-02 直接在 Big5-UAO 路線上驗，所以 #9 接上解碼、重播錄製檔後要再看一次圖，結論才算定案。
+假**頁面**是直接寫進**畫面模型**的，沒有經過 Big5-UAO 解碼。規格要 V-02 直接在 Big5-UAO 路線上驗，所以 #9 接上解碼、重播錄製檔後又看了一次圖，見下一段。
 
 | 100% | 150% |
 | --- | --- |
 | ![Windows 100%](validation/v02-round1-windows-100.png) | ![Windows 150%](validation/v02-round1-windows-150.png) |
 
 ![Windows 200%](validation/v02-round1-windows-200.png)
+
+### 第一輪，重播錄製檔（2026-12-16，#9）
+
+做法沒有換，所以還是第一輪。這次**頁面**是 `recordings/ptt-login.masked.rec` 重播出來的，經過 telnet 過濾、Big5-UAO 解碼和**畫面模型**，指令在 `docs/recording.md`「重播成 PNG」。
+
+看的**頁面**：登入頁（5316 ms）、看板列表（14493 ms）、主選單（13260 ms）、八卦板進場圖（15336 ms）、C_Chat 進場圖（25788 ms）。
+
+**雙色字用看板進場圖代替文章。** #9 要的是「含雙色字的文章」，但錄製檔裡三篇文章的內文都沒有雙色字，只有主選單和兩張看板進場圖有。使用者 2026-12-16 同意用進場圖代替。
+
+碰到的問題，都修掉了：
+
+- 筆畫會漏到隔壁格。登入頁的 `￣` 筆畫剛好從格子最左畫到最右，八卦板進場圖的 `︳` 緊貼格子左邊，反鋸齒會讓隔壁的空白格多出一排淡淡的像素，四種縮放都有。現在每個字都裁在自己的格子裡。
+- 125% 時雙色字左半的顏色會多蓋右半一排像素，主選單的 `υ` 和 `＼` 看得到。GPUI 的內容遮罩會往外取整數（`cover_bounds`：左上無條件捨去、右下無條件進位），邏輯像素乘回 1.25 有一點點浮點誤差，就多一個像素。現在遮罩四邊先往內縮 0.25 個裝置像素再交給 GPUI。
+
+沒有修，先記著：
+
+- `▲▼△` 用字型畫，比格子小，所以 C_Chat 進場圖眼睛旁邊的 `▲` 跟旁邊的色塊沒有連起來。`◢◣◤◥` 是程式畫的，會填滿。
+- `︳` 用字型畫，上下兩列接不起來，八卦板進場圖左邊那個人的輪廓線會斷開。`│` 是程式畫的，沒有這個問題。
+- 閃爍和游標還沒有畫（#14），主選單裡要閃的字現在一直亮著。
+
+macOS 上看到的（四種縮放都拍了；五個**頁面**在 125% 都放大看過局部，其他縮放只挑幾張看）：框線和色塊無縫、沒有錯位、顏色跟文字快照一樣、主選單的「寂寞」左灰右青斷在正中間。macOS 的圖不算數。
+
+Windows 的判定（2026-12-16，CI run 49739551428）：五個**頁面**在四種縮放都拍了。五個**頁面**的 150% 都看過整張，另外看了主選單 200%、看板列表 100%，還有主選單和登入頁 125% 的局部放大。框線和色塊無縫、沒有錯位、顏色正確、雙色字斷在正中間。沒有新的問題，上面「先記著」的幾項在 Windows 上也一樣。其他組合只靠下面的測試。
+
+| 登入頁 150% | 看板列表 150% |
+| --- | --- |
+| ![登入頁 Windows 150%](validation/v02-replay-windows-150-login.png) | ![看板列表 Windows 150%](validation/v02-replay-windows-150-board-list.png) |
+
+含雙色字的八卦板進場圖，150%：
+
+![八卦板進場圖 Windows 150%](validation/v02-replay-windows-150-gossiping-entry-art.png)
+
+新增的測試（`crates/bbs-app/tests/screenshot.rs`，四種縮放，CI 在 Windows 上跑）：上面五個**頁面**的每一格跟 `crates/bbs-net/tests/snapshots/ptt-login/` 的文字快照比，空白格只能有底色，有字的格子只能有底色、字色和兩者之間的顏色；「寂寞」左右兩半都有筆畫。它不檢查字形對不對，也不檢查字有沒有少一塊，那些要用眼睛看。
 
 ## V-03 中文輸入法能用嗎？
 
@@ -112,7 +145,39 @@ Windows 的文字用 ClearType 次像素算圖，筆畫邊緣帶一點顏色，�
 
 ## V-05 tokio 和 GPUI 能共存嗎？
 
-結論：未驗
+結論：**可以**（第一輪就過；依據是 CI 的 Windows runner 對本機假伺服器的測試，還沒有真人在 Windows 上連正式站台試過）
+
+### 第一輪（2026-12-16，#10）
+
+做法：
+
+- 連線跑在自己的執行緒，裡面有一個單執行緒的 tokio runtime。GPUI 這邊沒有 tokio runtime。
+- 收、送是兩條 tokio 的 `mpsc` channel。GPUI 主執行緒用 `cx.spawn` 開一個工作，直接 `await` 收的那條，不用輪詢，也不用轉接：tokio 的 channel 不靠 tokio runtime 也能等。
+- 另外有一個只用一次的 `oneshot`，告訴主執行緒「連上了」，不用等站台送第一個字。
+- 收到位元組後在主執行緒解碼、更新**畫面模型**，再通知重畫。
+- 等連線執行緒結束的 `join` 會卡住呼叫的人，所以放到 GPUI 的背景執行緒等。連線執行緒結束時也不等還在跑的 DNS 查詢（`shutdown_background`）。
+- 一次最多處理 4 KB，再大的一包也切開；每次處理完都先繞到 GPUI 的背景執行緒一趟，讓主執行緒去處理按鍵和重畫。沒有這樣做的時候，站台一次送 16 MB 會讓 macOS 的 debug 版卡 1.3 秒。
+- 已連線時也可以按重連。舊的工作整個丟掉，還沒顯示的位元組也跟著丟，**畫面模型**清空後才連新的。連線中不能按。
+- 連線中就關掉視窗，會馬上放棄連線，不會等到逾時。
+- 站台 15 秒沒有回應就放棄。沒有這個上限的話，站台接了連線卻不回話時會一直停在「連線中」，也就不能按重連。
+
+測試：
+
+- `crates/bbs-app/tests/reconnecting_on_the_real_event_loop.rs`：用作業系統真正的事件迴圈和藏起來的視窗，對本機假伺服器連線、畫出登入頁、斷線，共 50 次；再讓站台一次送 16 MB（其中一包就有 8 MB），並在第二次送到一半時重連；再連一個不回話的站台和一個沒開的 port，各兩次。同時每 5 毫秒看一次主執行緒有沒有被卡住，卡超過 500 毫秒就紅。每次都會印出最長卡多久。
+- `crates/bbs-app/tests/session.rs`：狀態列、手動重連、不自動重連、不自動送東西。用的是 GPUI 的測試排程器。
+
+結果（dev profile）：四種情況都沒有當掉，主執行緒最長卡多久如下。Windows 是 CI run 49739551428；macOS 的結果不算數，只供對照。
+
+| 情況 | Windows | macOS |
+| --- | --- | --- |
+| 反覆重連 50 次 | 21 毫秒 | 13 毫秒 |
+| 一次送 16 MB | 19 毫秒 | 9 毫秒 |
+| 不回話的站台 | 17 毫秒 | 8 毫秒 |
+| 沒開的 port | 17 毫秒 | 6 毫秒 |
+
+還沒驗到的：
+
+- 真人在 Windows 上連正式站台，拔網路線、睡眠再醒來，再按重連。網路斷掉但沒有人通知時，客戶端要等到下次送資料才會發現；程式不防閒置，所以不會自己去試，狀態列會一直寫「已連線」，這時要自己按重連。
 
 ## V-06 自繪標題列正常嗎？
 

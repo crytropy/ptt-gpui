@@ -1,12 +1,20 @@
+use std::process::ExitCode;
+
 use bbs_app::{
     bundled_font,
     fake_page::fake_page,
-    main_window::{INITIAL_HEIGHT, INITIAL_WIDTH, MainWindow},
+    grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
+    launch::{self, LaunchMode},
+    live_window::LiveWindow,
+    log_file,
+    session::Session,
 };
+use bbs_net::{ConnectOptions, Endpoint};
 use gpui::{
-    App, AppContext, Bounds, KeyBinding, TaskExt, TitlebarOptions, WindowBounds, WindowOptions, px,
-    size,
+    App, AppContext, Bounds, Entity, KeyBinding, Render, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, px, size,
 };
+use gpui_kit::component::{Theme, ThemeMode};
 
 gpui_kit::actions!(bbs_app, [Quit]);
 
@@ -36,22 +44,53 @@ fn quit_when_last_window_closes(cx: &mut App) {
     .detach();
 }
 
-fn main() {
-    tracing_subscriber::fmt().init();
+fn open_window<V: Render>(
+    cx: &mut App,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+) {
+    let opening = gpui_kit::open_window(main_window_options(cx), cx, build);
+    cx.spawn(async move |_| {
+        if let Err(error) = opening.await {
+            tracing::error!("could not open the window: {error:#}");
+        }
+    })
+    .detach();
+}
+
+fn main() -> ExitCode {
+    let mode = match launch::parse(std::env::args_os().skip(1)) {
+        Ok(mode) => mode,
+        Err(usage) => {
+            eprintln!("{usage}");
+            return ExitCode::FAILURE;
+        }
+    };
+    log_file::start();
+    run(mode);
+    ExitCode::SUCCESS
+}
+
+fn run(mode: LaunchMode) {
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
-        .run(|cx| {
+        .run(move |cx| {
             gpui_kit::init(cx);
+            Theme::change(ThemeMode::Dark, None, cx);
             bundled_font::install(cx).expect("the bundled font loads");
             cx.on_action(|_: &Quit, cx| cx.quit());
             cx.bind_keys([KeyBinding::new("ctrl-q", Quit, None)]);
             quit_when_last_window_closes(cx);
-            let options = main_window_options(cx);
-            gpui_kit::open_window(options, cx, |_, cx| {
-                let model = cx.new(|_| fake_page());
-                cx.new(|_| MainWindow::new(model))
-            })
-            .detach_and_log_err(cx);
+            match mode {
+                LaunchMode::FakePage => open_window(cx, |_, cx| {
+                    let model = cx.new(|_| fake_page());
+                    cx.new(|_| GridView::new(model))
+                }),
+                LaunchMode::Connected => open_window(cx, |_, cx| {
+                    let options = ConnectOptions::new(Endpoint::ptt());
+                    let session = cx.new(|cx| Session::start(options, cx));
+                    cx.new(|cx| LiveWindow::new(session, cx))
+                }),
+            }
         });
 }
 

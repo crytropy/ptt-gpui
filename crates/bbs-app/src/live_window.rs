@@ -1,0 +1,80 @@
+use gpui::{
+    AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled,
+    Window, div, prelude::FluentBuilder,
+};
+use gpui_kit::component::{
+    Sizable,
+    button::{Button, ButtonVariants},
+    status_bar::StatusBar,
+};
+
+use crate::{
+    bundled_font,
+    grid_view::GridView,
+    session::{ConnectionStatus, Session},
+};
+
+pub const RECONNECT_BUTTON: &str = "reconnect";
+
+pub struct LiveWindow {
+    session: Entity<Session>,
+    grid: Entity<GridView>,
+}
+
+impl LiveWindow {
+    pub fn new(session: Entity<Session>, cx: &mut Context<Self>) -> Self {
+        cx.observe(&session, |_, _, cx| cx.notify()).detach();
+        let model = session.read(cx).model().clone();
+        Self {
+            session,
+            grid: cx.new(|_| GridView::new(model)),
+        }
+    }
+
+    fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let status = self.session.read(cx).status();
+        StatusBar::new()
+            .h_8()
+            .flex_shrink_0()
+            .font_family(bundled_font::FAMILY)
+            .left(status_text(status))
+            .when(status.can_reconnect(), |bar| {
+                bar.right(
+                    Button::new(RECONNECT_BUTTON)
+                        .when(status.is_over(), |button| button.primary())
+                        .small()
+                        .label("重新連線")
+                        .debug_selector(|| RECONNECT_BUTTON.to_owned())
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.session.update(cx, |session, cx| session.reconnect(cx));
+                        })),
+                )
+            })
+    }
+}
+
+impl Render for LiveWindow {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(self.grid.clone()),
+            )
+            .child(self.status_bar(cx))
+    }
+}
+
+fn status_text(status: ConnectionStatus) -> &'static str {
+    match status {
+        ConnectionStatus::Connecting => "連線中…",
+        ConnectionStatus::Connected => "已連線",
+        ConnectionStatus::Unreachable => "連不上站台",
+        ConnectionStatus::Disconnected => "已斷線",
+    }
+}

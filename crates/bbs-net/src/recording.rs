@@ -55,6 +55,12 @@ impl Recording {
         Ok(Self { chunks })
     }
 
+    pub fn chunks_until(&self, until: Duration) -> impl Iterator<Item = &Chunk> {
+        self.chunks
+            .iter()
+            .take_while(move |chunk| chunk.at <= until)
+    }
+
     pub fn to_text(&self) -> String {
         let mut text = format!("{HEADER}\n");
         for chunk in &self.chunks {

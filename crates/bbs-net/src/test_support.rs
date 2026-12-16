@@ -1,10 +1,12 @@
+mod recorded_page;
+
 use std::net::SocketAddr;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::mpsc::error::TryRecvError;
@@ -15,10 +17,17 @@ use crate::endpoint::Endpoint;
 use crate::recording::Recording;
 use crate::worker::{Frame, spawn_on_own_runtime};
 
+pub use recorded_page::{RecordedPage, login_recording, login_recording_path};
+
+pub fn endpoint_at(address: SocketAddr) -> Endpoint {
+    Endpoint::insecure_for_tests(&format!("ws://{address}/bbs"), Endpoint::ptt().origin())
+}
+
 #[derive(Default)]
 struct Observed {
     headers: Vec<(String, String)>,
     upstream: Vec<u8>,
+    connection_count: usize,
 }
 
 pub struct FakeServer {
@@ -30,6 +39,14 @@ pub struct FakeServer {
 
 impl FakeServer {
     pub fn start(script: Recording) -> Self {
+        Self::start_with_one_script_per_visit([script])
+    }
+
+    pub fn start_with_one_script_per_visit<const VISITS: usize>(
+        scripts: [Recording; VISITS],
+    ) -> Self {
+        const { assert!(VISITS > 0) };
+        let scripts = scripts.to_vec();
         let observed = Arc::new((Mutex::new(Observed::default()), Condvar::new()));
         let hang_up = Arc::new(Notify::new());
         let (address_tx, address_rx) = std::sync::mpsc::channel();
@@ -38,7 +55,7 @@ impl FakeServer {
             let hang_up = hang_up.clone();
             spawn_on_own_runtime(
                 "fake-server",
-                move || serve(script, observed, hang_up, address_tx),
+                move || serve(scripts, observed, hang_up, address_tx),
                 |error| panic!("fake server runtime: {error}"),
             )
         };
@@ -51,13 +68,9 @@ impl FakeServer {
         }
     }
 
-    pub fn url(&self) -> String {
-        format!("ws://{}/bbs", self.address)
-    }
-
     /// An unencrypted endpoint for this server, sending PTT's real Origin.
     pub fn endpoint(&self) -> Endpoint {
-        Endpoint::insecure_for_tests(&self.url(), Endpoint::ptt().origin())
+        endpoint_at(self.address)
     }
 
     pub fn request_header(&self, name: &str) -> Option<String> {
@@ -67,6 +80,14 @@ impl FakeServer {
             .iter()
             .find(|(key, _)| key.eq_ignore_ascii_case(name))
             .map(|(_, value)| value.clone())
+    }
+
+    pub fn connection_count(&self) -> usize {
+        self.observed.0.lock().unwrap().connection_count
+    }
+
+    pub fn upstream(&self) -> Vec<u8> {
+        self.observed.0.lock().unwrap().upstream.clone()
     }
 
     pub fn wait_for_upstream(&self, done: impl Fn(&[u8]) -> bool, timeout: Duration) -> Vec<u8> {
@@ -89,7 +110,7 @@ impl FakeServer {
 }
 
 async fn serve(
-    script: Recording,
+    scripts: Vec<Recording>,
     observed: Arc<(Mutex<Observed>, Condvar)>,
     hang_up: Arc<Notify>,
     address_tx: std::sync::mpsc::Sender<SocketAddr>,
@@ -100,9 +121,23 @@ async fn serve(
     address_tx
         .send(listener.local_addr().expect("fake server address"))
         .expect("send fake server address");
-    let Ok((stream, _)) = listener.accept().await else {
-        return;
-    };
+    let last = scripts.len() - 1;
+    for visit in 0.. {
+        let Ok((stream, _)) = listener.accept().await else {
+            return;
+        };
+        let script = scripts[visit.min(last)].clone();
+        observed.0.lock().unwrap().connection_count += 1;
+        serve_one_connection(stream, script, observed.clone(), &hang_up).await;
+    }
+}
+
+async fn serve_one_connection(
+    stream: TcpStream,
+    script: Recording,
+    observed: Arc<(Mutex<Observed>, Condvar)>,
+    hang_up: &Notify,
+) {
     let header_sink = observed.clone();
     let capture_headers = move |request: &Request, response: Response| {
         let headers = request

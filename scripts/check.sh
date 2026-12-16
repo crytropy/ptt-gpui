@@ -75,6 +75,20 @@ if grep test-support <<< "$features"; then
   fail 'test-support belongs to the screenshot feature only'
 fi
 
+bbs_net_features() {
+  cargo tree --locked --target "$windows_target" --prefix none -f '{p} [{f}]' -p bbs-app -e "$1" | grep '^bbs-net '
+}
+
+step 'bbs-app ships without unencrypted connections'
+features=$(bbs_net_features normal,build,dev)
+if ! grep -q test-support <<< "$features"; then
+  fail 'This check no longer sees test-support where it is on'
+fi
+features=$(bbs_net_features normal,build)
+if grep test-support <<< "$features"; then
+  fail 'bbs-net test-support allows ws:// sites, so it belongs to tests only'
+fi
+
 clippy_everything() {
   cargo clippy --locked --workspace --all-targets "$@" -- -D warnings
   cargo clippy --locked -p bbs-net --all-targets --features cli "$@" -- -D warnings
@@ -92,6 +106,6 @@ fi
 
 step 'Test'
 cargo test --locked --workspace
-cargo test --locked -p bbs-app --features screenshot --test screenshot
+cargo test --locked -p bbs-app --features screenshot --test log_file --test screenshot --test session
 
 step 'All checks passed'

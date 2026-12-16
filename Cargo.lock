@@ -677,6 +677,8 @@ name = "bbs-app"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "bbs-codec",
+ "bbs-net",
  "bbs-screen",
  "gpui",
  "gpui-kit",

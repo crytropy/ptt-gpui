@@ -3,9 +3,11 @@ use std::fs::File;
 use std::io::{self, BufWriter};
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::oneshot;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::tungstenite::{self, Message};
@@ -15,10 +17,13 @@ use crate::recording::Recorder;
 use crate::telnet::{TelnetFilter, escape_upstream};
 use crate::worker::{Frame, spawn_on_own_runtime};
 
+const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+
 #[derive(Debug, Clone)]
 pub struct ConnectOptions {
     endpoint: Endpoint,
     record_to: Option<PathBuf>,
+    connect_timeout: Duration,
 }
 
 impl ConnectOptions {
@@ -26,7 +31,14 @@ impl ConnectOptions {
         Self {
             endpoint,
             record_to: None,
+            connect_timeout: DEFAULT_CONNECT_TIMEOUT,
         }
+    }
+
+    #[cfg(feature = "test-support")]
+    pub fn connect_timeout(mut self, timeout: Duration) -> Self {
+        self.connect_timeout = timeout;
+        self
     }
 
     pub fn record_to(mut self, path: impl AsRef<Path>) -> Self {
@@ -41,26 +53,30 @@ pub struct Connection {
     pub incoming: UnboundedReceiver<Vec<u8>>,
     /// 送: bytes to send up to the site (keys). Drop it to hang up.
     pub outgoing: UnboundedSender<Vec<u8>>,
+    pub established: oneshot::Receiver<()>,
     pub worker: JoinHandle<Result<(), NetError>>,
 }
 
 pub fn connect(options: ConnectOptions) -> Connection {
     let (incoming_tx, incoming) = unbounded_channel();
     let (outgoing, outgoing_rx) = unbounded_channel();
+    let (established_tx, established) = oneshot::channel();
     let worker = spawn_on_own_runtime(
         "bbs-net",
-        move || run(options, incoming_tx, outgoing_rx),
+        move || run(options, established_tx, incoming_tx, outgoing_rx),
         |error| Err(NetError::Io(error)),
     );
     Connection {
         incoming,
         outgoing,
+        established,
         worker,
     }
 }
 
 async fn run(
     options: ConnectOptions,
+    established_tx: oneshot::Sender<()>,
     incoming_tx: UnboundedSender<Vec<u8>>,
     mut outgoing_rx: UnboundedReceiver<Vec<u8>>,
 ) -> Result<(), NetError> {
@@ -73,9 +89,16 @@ async fn run(
         HeaderValue::from_str(options.endpoint.origin()).map_err(|_| NetError::BadOrigin)?;
     request.headers_mut().insert("Origin", origin);
 
-    let (socket, _) = tokio_tungstenite::connect_async(request)
-        .await
+    let connecting = tokio_tungstenite::connect_async(request);
+    let mut sent_early = Vec::new();
+    let connected = tokio::select! {
+        connected = tokio::time::timeout(options.connect_timeout, connecting) => connected,
+        () = collect_until_hang_up(&mut outgoing_rx, &mut sent_early) => return Ok(()),
+    };
+    let (socket, _) = connected
+        .map_err(|_| NetError::ConnectTimedOut)?
         .map_err(NetError::WebSocket)?;
+    let _ = established_tx.send(());
     let mut recorder = match &options.record_to {
         Some(path) => Some(
             Recorder::start(BufWriter::new(File::create(path).map_err(NetError::Io)?))
@@ -85,6 +108,11 @@ async fn run(
     };
     let (mut sink, mut source) = socket.split();
     let mut filter = TelnetFilter::new();
+    if !sent_early.is_empty() {
+        sink.send(Message::Binary(escape_upstream(&sent_early).into()))
+            .await
+            .map_err(NetError::WebSocket)?;
+    }
 
     loop {
         tokio::select! {
@@ -129,11 +157,21 @@ async fn run(
     }
 }
 
+async fn collect_until_hang_up(
+    outgoing_rx: &mut UnboundedReceiver<Vec<u8>>,
+    sent_early: &mut Vec<u8>,
+) {
+    while let Some(bytes) = outgoing_rx.recv().await {
+        sent_early.extend(bytes);
+    }
+}
+
 #[derive(Debug)]
 pub enum NetError {
     Io(io::Error),
     WebSocket(tungstenite::Error),
     BadOrigin,
+    ConnectTimedOut,
 }
 
 impl fmt::Display for NetError {
@@ -142,6 +180,7 @@ impl fmt::Display for NetError {
             Self::Io(error) => write!(f, "I/O error: {error}"),
             Self::WebSocket(error) => write!(f, "WebSocket error: {error}"),
             Self::BadOrigin => write!(f, "Origin header value is not valid"),
+            Self::ConnectTimedOut => write!(f, "the site did not answer in time"),
         }
     }
 }

@@ -112,6 +112,20 @@ cargo run -p bbs-net --features replay --bin ptt-replay -- --at 13260 recordings
 | `ESC[?1000l`、`ESC[?1002l`、`ESC[?1003l`、`ESC[?1006l` | 關掉滑鼠回報 | 客戶端本來就不回報滑鼠 |
 | `ESC[?2026h`、`ESC[?2026l` | 同步更新的開始和結束 | 只影響什麼時候重畫，不影響內容 |
 
+## 重播成 PNG
+
+`ptt-screenshot` 加上 `--replay`，就把錄製檔重播進**格子畫面**並存成 PNG。在背景畫，不搶焦點（見 `docs/validation-report.md` V-01），也不連線：
+
+```
+cargo run -p bbs-app --features screenshot --bin ptt-screenshot -- --scale 1.25 --replay recordings/ptt-login.masked.rec --at 5316 login.png
+```
+
+- `--at <毫秒>`：跟 `ptt-replay` 的一樣。不給就重播到最後。每種**頁面**的毫秒在 `crates/bbs-net/src/test_support/recorded_page.rs`。
+- `--scale <倍數>`：縮放比例，不給就是 1。
+- 不給 `--replay` 就畫假**頁面**。
+
+`crates/bbs-app/tests/screenshot.rs` 拿畫出來的圖跟上面的文字快照比每一格的顏色。
+
 ## 用假伺服器重播（測試用）
 
 開 `bbs-net` 的 `test-support` 功能後可以用 `bbs_net::test_support::FakeServer`：
@@ -122,4 +136,4 @@ let server = FakeServer::start(recording);
 let connection = bbs_net::connect(ConnectOptions::new(server.endpoint()));
 ```
 
-假伺服器在本機開 `ws://127.0.0.1:<port>/bbs`，照每行的毫秒把位元組送出去，並記下收到的 Origin 標頭和上行位元組。未加密的 `ws://` 只能透過 `Endpoint::insecure_for_tests` 建立，這個函式只在 `test-support` 功能開著時存在。
+假伺服器在本機開 `ws://127.0.0.1:<port>/bbs`，照每行的毫秒把位元組送出去，並記下收到的 Origin 標頭和上行位元組。`hang_up()` 會斷線；斷線後再連進來，就從頭再送一次；要每次連進來送不同的內容，用 `FakeServer::start_with_one_script_per_visit`。未加密的 `ws://` 只能透過 `Endpoint::insecure_for_tests` 建立，這個函式只在 `test-support` 功能開著時存在。
