@@ -281,6 +281,19 @@ fn fake_server_replays_again_for_every_new_connection() {
 }
 
 #[test]
+fn fake_server_sends_its_whole_script_before_it_hangs_up() {
+    let server = FakeServer::start(script(&[(0, b"first "), (50, b"last")]));
+    server.hang_up();
+    let mut connection = connect(ConnectOptions::new(server.endpoint()));
+    receive_until(
+        &mut connection.incoming,
+        |bytes| bytes == b"first last",
+        TIMEOUT,
+    );
+    connection.worker.join().unwrap().unwrap();
+}
+
+#[test]
 fn incoming_channel_closes_when_server_hangs_up() {
     let server = FakeServer::start(script(&[(0, b"bye")]));
     let mut connection = connect(ConnectOptions::new(server.endpoint()));

@@ -199,17 +199,20 @@ async fn serve_one_connection(
                 return;
             }
         }
-        while let Some(bytes) = answers.recv().await {
-            if sink.send(Message::Binary(bytes.into())).await.is_err() {
-                return;
+        loop {
+            tokio::select! {
+                Some(bytes) = answers.recv() => {
+                    if sink.send(Message::Binary(bytes.into())).await.is_err() {
+                        return;
+                    }
+                }
+                () = hang_up.notified() => return,
             }
         }
-        std::future::pending::<()>().await;
     };
 
     tokio::select! {
         _ = replay => {}
-        _ = hang_up.notified() => {}
         _ = reader => {}
     }
     let _ = sink.close().await;
