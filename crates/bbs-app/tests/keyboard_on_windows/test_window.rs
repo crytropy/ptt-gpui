@@ -94,29 +94,33 @@ impl TestWindow {
         }
     }
 
-    pub fn write_chinese(&self, is_chinese: bool) {
-        let mode = if is_chinese {
+    pub async fn write_chinese(&self, is_chinese: bool, cx: &mut AsyncApp) {
+        wait_until("input method", cx, |_| {
+            self.with_input_method(|context| unsafe { ImmGetOpenStatus(context).as_bool() })
+        })
+        .await;
+        let wanted = if is_chinese {
             IME_CMODE_NATIVE
         } else {
             IME_CMODE_ALPHANUMERIC
         };
-        self.with_input_method(|context| unsafe {
-            ImmSetConversionStatus(context, mode, IME_SENTENCE_MODE::default()).unwrap()
-        });
-    }
-
-    pub fn input_method_mode(&self) -> (bool, IME_CONVERSION_MODE) {
-        self.with_input_method(|context| unsafe {
-            let mut mode = IME_CONVERSION_MODE::default();
-            ImmGetConversionStatus(context, Some(&mut mode), None).unwrap();
-            (ImmGetOpenStatus(context).as_bool(), mode)
+        wait_until("switch of the input method", cx, |_| {
+            self.with_input_method(|context| unsafe {
+                let mut mode = IME_CONVERSION_MODE::default();
+                ImmGetConversionStatus(context, Some(&mut mode), None).unwrap();
+                mode == wanted || {
+                    ImmSetConversionStatus(context, wanted, IME_SENTENCE_MODE::default()).unwrap();
+                    false
+                }
+            })
         })
+        .await;
     }
 
     pub fn candidate_position(&self) -> POINT {
         self.with_input_method(|context| unsafe {
             let mut form = CANDIDATEFORM::default();
-            let _ = ImmGetCandidateWindow(context, 0, &mut form).ok();
+            ImmGetCandidateWindow(context, 0, &mut form).unwrap();
             form.ptCurrentPos
         })
     }
