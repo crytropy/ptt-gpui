@@ -1,0 +1,2 @@
+[alias]
+test-screenshots = "test --locked -p bbs-app --features screenshot --test blinking --test log_file --test screenshot --test session"
