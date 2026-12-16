@@ -136,4 +136,4 @@ let server = FakeServer::start(recording);
 let connection = bbs_net::connect(ConnectOptions::new(server.endpoint()));
 ```
 
-假伺服器在本機開 `ws://127.0.0.1:<port>/bbs`，照每行的毫秒把位元組送出去，並記下收到的 Origin 標頭和上行位元組。未加密的 `ws://` 只能透過 `Endpoint::insecure_for_tests` 建立，這個函式只在 `test-support` 功能開著時存在。
+假伺服器在本機開 `ws://127.0.0.1:<port>/bbs`，照每行的毫秒把位元組送出去，並記下收到的 Origin 標頭和上行位元組。`hang_up()` 會斷線；斷線後再連進來，就從頭再送一次。未加密的 `ws://` 只能透過 `Endpoint::insecure_for_tests` 建立，這個函式只在 `test-support` 功能開著時存在。
