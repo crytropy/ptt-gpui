@@ -29,13 +29,17 @@ fn every_two_byte_code_decodes_the_same_as_uao_rs() {
 }
 
 #[test]
-fn every_character_encodes_the_same_as_uao_rs() {
+fn characters_encode_the_same_as_uao_rs_except_two_known_differences() {
     let nul_and_0xff_is_not_text = '\u{f8f8}';
-    let characters = ('\0'..='\u{7f}').chain('\u{81}'..=char::MAX);
+    let control_uao_rs_sends_as_one_raw_byte = '\u{80}';
+    let known_differences = [
+        nul_and_0xff_is_not_text,
+        control_uao_rs_sends_as_one_raw_byte,
+    ];
 
     let mut encoded = 0;
     let mut differences = Vec::new();
-    for character in characters.filter(|character| *character != nul_and_0xff_is_not_text) {
+    for character in ('\0'..=char::MAX).filter(|character| !known_differences.contains(character)) {
         let text = character.to_string();
         let ours = encode(&text).unwrap_or_default();
         let theirs = uao_rs::encode(&text);

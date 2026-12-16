@@ -5,7 +5,7 @@ import unicodedata
 
 FIRST_LEAD, LAST_LEAD = 0x81, 0xFE
 TRAILS = [*range(0x40, 0x7F), *range(0xA1, 0xFF)]
-NOT_TEXT = {"": b"\x00\xff"}
+NOT_TEXT = {"\uf8f8": b"\x00\xff"}
 
 
 def literal(character):

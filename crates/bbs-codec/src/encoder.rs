@@ -4,20 +4,22 @@ use crate::big5_uao;
 
 pub fn encode(text: &str) -> Result<Vec<u8>, EncodeError> {
     let mut bytes = Vec::with_capacity(text.len());
-    let mut characters = Vec::new();
+    let mut without_code = Vec::new();
     for character in text.chars() {
         if character.is_ascii() {
             bytes.push(character as u8);
         } else if let Some(code) = big5_uao::encode(character) {
             bytes.extend(code);
-        } else if !characters.contains(&character) {
-            characters.push(character);
+        } else if !without_code.contains(&character) {
+            without_code.push(character);
         }
     }
-    if characters.is_empty() {
+    if without_code.is_empty() {
         Ok(bytes)
     } else {
-        Err(EncodeError { characters })
+        Err(EncodeError {
+            characters: without_code,
+        })
     }
 }
 
