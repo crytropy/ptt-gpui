@@ -57,8 +57,7 @@ pub struct PaintedShape {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlacedCharacter {
     pub character: char,
-    pub x: i32,
-    pub width: i32,
+    pub cells: PixelRect,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -178,8 +177,7 @@ impl PaintPlan {
         }
         let placed = PlacedCharacter {
             character: ink.character,
-            x: ink.rect.x,
-            width: ink.rect.width,
+            cells: ink.rect,
         };
         match self.text_runs[first_run_of_row..].last_mut() {
             Some(run) if run.color == ink.color && run.clip.is_none() && ink.clip.is_none() => {

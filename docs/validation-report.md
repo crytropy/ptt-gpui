@@ -45,7 +45,7 @@ macOS 用 `HeadlessAppContext` 拍，只給開發時看。
 | --- | --- |
 | ![背景截圖 125%](validation/v01-round1-windows-125-background.png) | ![螢幕擷取 125%](validation/v01-round1-windows-125-desktop.png) |
 
-完整輸出在 [v01-round1-windows-evidence.txt](validation/v01-round1-windows-evidence.txt)。CI 每次都會重跑，圖在 `fake-page-screenshots` 這個 artifact。
+完整輸出在 [v01-round1-windows-evidence.txt](validation/v01-round1-windows-evidence.txt)。CI 每次都會重跑，圖在 `background-screenshots` 這個 artifact。#9 之後同一支腳本也用一樣的方法拍重播錄製檔的**頁面**。
 
 CI 用 `.github/scripts/background-screenshot.ps1` 比對。解析度或縮放設定失敗、視窗的 DPI 不對、**格子畫面**沒有整塊比到、或差異太大，都會紅。容許的差異是最多 16 個像素、每個最多差 1：150% 固定會差 3 個，而整張圖只要偏一個像素就會差 59,383 個。200% 明寫跳過。
 
@@ -101,6 +101,29 @@ Windows 的文字用 ClearType 次像素算圖，筆畫邊緣帶一點顏色，�
 | ![Windows 100%](validation/v02-round1-windows-100.png) | ![Windows 150%](validation/v02-round1-windows-150.png) |
 
 ![Windows 200%](validation/v02-round1-windows-200.png)
+
+### 第一輪，重播錄製檔（2026-12-16，#9）
+
+做法沒有換，所以還是第一輪。這次**頁面**是 `recordings/ptt-login.masked.rec` 重播出來的，經過 telnet 過濾、Big5-UAO 解碼和**畫面模型**，指令在 `docs/recording.md`「重播成 PNG」。
+
+看的**頁面**：登入頁（5316 ms）、看板列表（14493 ms）、主選單（13260 ms）、八卦板進場圖（15336 ms）、C_Chat 進場圖（25788 ms）。
+
+**雙色字用看板進場圖代替文章。** #9 要的是「含雙色字的文章」，但錄製檔裡三篇文章的內文都沒有雙色字，只有主選單和兩張看板進場圖有。這個替代還沒有經過使用者確認；要真的文章，得由真人重錄一段。
+
+碰到的問題，都修掉了：
+
+- 筆畫會漏到隔壁格。登入頁的 `￣` 筆畫剛好從格子最左畫到最右，八卦板進場圖的 `︳` 緊貼格子左邊，反鋸齒會讓隔壁的空白格多出一排淡淡的像素，四種縮放都有。現在每個字都裁在自己的格子裡。
+- 125% 時雙色字左半的顏色會多蓋右半一排像素，主選單的 `υ` 和 `＼` 看得到。GPUI 的內容遮罩會往外取整數（`cover_bounds`：左上無條件捨去、右下無條件進位），邏輯像素乘回 1.25 有一點點浮點誤差，就多一個像素。現在遮罩四邊先往內縮 0.25 個裝置像素再交給 GPUI。
+
+沒有修，先記著：
+
+- `▲▼△` 用字型畫，比格子小，所以 C_Chat 進場圖眼睛旁邊的 `▲` 跟旁邊的色塊沒有連起來。`◢◣◤◥` 是程式畫的，會填滿。
+- `︳` 用字型畫，上下兩列接不起來，八卦板進場圖左邊那個人的輪廓線會斷開。`│` 是程式畫的，沒有這個問題。
+- 閃爍和游標還沒有畫（#14），主選單裡要閃的字現在一直亮著。
+
+macOS 上看到的（四種縮放都拍了；五個**頁面**在 125% 都放大看過局部，其他縮放只挑幾張看）：框線和色塊無縫、沒有錯位、顏色跟文字快照一樣、主選單的「寂寞」左灰右青斷在正中間。macOS 的圖不算數，**Windows 的圖還沒看，結論等看過才定案。**
+
+新增的測試（`crates/bbs-app/tests/screenshot.rs`，四種縮放，CI 在 Windows 上跑）：上面五個**頁面**的每一格跟 `crates/bbs-net/tests/snapshots/ptt-login/` 的文字快照比，空白格只能有底色，有字的格子只能有底色、字色和兩者之間的顏色；「寂寞」左右兩半都有筆畫。它不檢查字形對不對，也不檢查字有沒有少一塊，那些要用眼睛看。
 
 ## V-03 中文輸入法能用嗎？
 

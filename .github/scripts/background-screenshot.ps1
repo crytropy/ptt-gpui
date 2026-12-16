@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)] [string] $Screenshot,
     [Parameter(Mandatory)] [string] $App,
+    [Parameter(Mandatory)] [string] $Recording,
     [Parameter(Mandatory)] [string] $Out
 )
 $ErrorActionPreference = 'Stop'
@@ -169,6 +170,7 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
 $Screenshot = (Resolve-Path $Screenshot).Path
 $App = (Resolve-Path $App).Path
+$Recording = (Resolve-Path $Recording).Path
 $evidence = Join-Path $Out 'evidence.txt'
 $failed = $false
 function Note([string] $line) { Write-Host $line; Add-Content -Encoding UTF8 $evidence $line }
@@ -217,18 +219,33 @@ function Watch-ForegroundWhileTyping([System.Diagnostics.Process] $process, [int
     $seen
 }
 
-foreach ($scale in '1', '1.25', '1.5', '2') {
+function Save-InBackground([string] $name, [string[]] $page, [string] $scale) {
     $percent = [int](100 * [double]$scale)
     Focus-Typist
     if ([Desktop]::GetForegroundWindow() -ne $form.Handle) { throw 'the typing form could not take the foreground' }
-    $log = Join-Path $Out "background-$percent.log"
-    $process = Start-Process $Screenshot -ArgumentList '--scale', $scale, "`"$Out\background-$percent.png`"" -NoNewWindow -PassThru -RedirectStandardError $log
+    $log = Join-Path $Out "$name-$percent.log"
+    $arguments = $page + @('--scale', $scale, "`"$Out\$name-$percent.png`"")
+    $process = Start-Process $Screenshot -ArgumentList $arguments -NoNewWindow -PassThru -RedirectStandardError $log
     $null = $process.Handle
     $seen = Watch-ForegroundWhileTyping $process 60000
-    if (-not $process.HasExited) { $process.Kill(); Fail "background ${percent}%: timed out"; continue }
-    Note "background ${percent}%: exit $($process.ExitCode), $($seen.Samples) samples, foreground lost in $($seen.ForegroundLost), $($seen.ForegroundChanges) foreground changes, most visible windows $($seen.VisibleWindows), $($seen.Arrived) of $($seen.Sent) keys arrived"
+    if (-not $process.HasExited) { $process.Kill(); Fail "$name ${percent}%: timed out"; return }
+    Note "$name ${percent}%: exit $($process.ExitCode), $($seen.Samples) samples, foreground lost in $($seen.ForegroundLost), $($seen.ForegroundChanges) foreground changes, most visible windows $($seen.VisibleWindows), $($seen.Arrived) of $($seen.Sent) keys arrived"
     if ($process.ExitCode -ne 0) { Get-Content $log | ForEach-Object { Note "  $_" } }
-    if ($process.ExitCode -ne 0 -or $seen.ForegroundLost -gt 0 -or $seen.ForegroundChanges -gt 0 -or $seen.VisibleWindows -gt 0 -or $seen.Arrived -ne $seen.Sent) { Fail "background ${percent}% failed or disturbed the desktop" }
+    if ($process.ExitCode -ne 0 -or $seen.ForegroundLost -gt 0 -or $seen.ForegroundChanges -gt 0 -or $seen.VisibleWindows -gt 0 -or $seen.Arrived -ne $seen.Sent) { Fail "$name ${percent}% failed or disturbed the desktop" }
+}
+
+$recordedPages = @(
+    @{ Name = 'login'; At = '5316' }
+    @{ Name = 'main-menu'; At = '13260' }
+    @{ Name = 'board-list'; At = '14493' }
+    @{ Name = 'gossiping-entry-art'; At = '15336' }
+    @{ Name = 'c-chat-entry-art'; At = '25788' }
+)
+foreach ($scale in '1', '1.25', '1.5', '2') {
+    Save-InBackground 'background' @() $scale
+    foreach ($page in $recordedPages) {
+        Save-InBackground $page.Name @('--replay', "`"$Recording`"", '--at', $page.At) $scale
+    }
 }
 
 $unscaledDpi = 96

@@ -112,6 +112,20 @@ cargo run -p bbs-net --features replay --bin ptt-replay -- --at 13260 recordings
 | `ESC[?1000l`、`ESC[?1002l`、`ESC[?1003l`、`ESC[?1006l` | 關掉滑鼠回報 | 客戶端本來就不回報滑鼠 |
 | `ESC[?2026h`、`ESC[?2026l` | 同步更新的開始和結束 | 只影響什麼時候重畫，不影響內容 |
 
+## 重播成 PNG
+
+`ptt-screenshot` 加上 `--replay`，就把錄製檔重播進**格子畫面**並存成 PNG。在背景畫，不搶焦點（見 `docs/validation-report.md` V-01），也不連線：
+
+```
+cargo run -p bbs-app --features screenshot --bin ptt-screenshot -- --scale 1.25 --replay recordings/ptt-login.masked.rec --at 5316 login.png
+```
+
+- `--at <毫秒>`：跟 `ptt-replay` 的一樣。不給就重播到最後。每種**頁面**的毫秒在 `crates/bbs-net/tests/replay.rs`。
+- `--scale <倍數>`：縮放比例，不給就是 1。
+- 不給 `--replay` 就畫假**頁面**。
+
+`crates/bbs-app/tests/screenshot.rs` 拿畫出來的圖跟上面的文字快照比每一格的顏色。
+
 ## 用假伺服器重播（測試用）
 
 開 `bbs-net` 的 `test-support` 功能後可以用 `bbs_net::test_support::FakeServer`：

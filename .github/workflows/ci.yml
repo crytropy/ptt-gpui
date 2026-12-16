@@ -65,14 +65,14 @@ jobs:
           name: bbs-app-windows
           path: shipped
 
-      - name: Draw the fake page in the background and compare it with bbs-app.exe on the desktop
+      - name: Draw the fake page and recorded pages in the background; compare the fake page with bbs-app.exe on the desktop
         shell: powershell
-        run: .github/scripts/background-screenshot.ps1 -Screenshot target/debug/ptt-screenshot.exe -App shipped/bbs-app.exe -Out screenshots
+        run: .github/scripts/background-screenshot.ps1 -Screenshot target/debug/ptt-screenshot.exe -App shipped/bbs-app.exe -Recording recordings/ptt-login.masked.rec -Out screenshots
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: fake-page-screenshots
+          name: background-screenshots
           path: screenshots
           if-no-files-found: error
           retention-days: 14
