@@ -125,7 +125,7 @@ pub fn use_the_plain_us_layout() {
     }
 }
 
-pub fn use_microsoft_bopomofo() -> bool {
+pub async fn use_microsoft_bopomofo(cx: &mut AsyncApp) -> bool {
     let activated = unsafe {
         CoCreateInstance(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER).and_then(
             |profiles: ITfInputProcessorProfileMgr| {
@@ -140,10 +140,16 @@ pub fn use_microsoft_bopomofo() -> bool {
             },
         )
     };
-    if let Err(error) = &activated {
+    if let Err(error) = activated {
         println!("skipped: Microsoft Bopomofo is not installed here ({error})");
+        return false;
     }
-    activated.is_ok()
+    let typing = TypingInto::open(b"", cx).await;
+    let opens = typing.window.opens_its_input_method(cx).await;
+    if !opens {
+        println!("skipped: Microsoft Bopomofo is registered here but does not open");
+    }
+    opens
 }
 
 pub async fn bopomofo_writes_chinese_on_the_grid(cx: &mut AsyncApp) {

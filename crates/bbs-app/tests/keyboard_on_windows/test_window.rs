@@ -32,6 +32,7 @@ const ONE_TASK: Duration = Duration::from_millis(3);
 const TICK: Duration = Duration::from_millis(1);
 const STEP_TIMEOUT: Duration = Duration::from_secs(10);
 const LONG_ENOUGH_TO_LOAD_AN_INPUT_METHOD: Duration = Duration::from_millis(1000);
+const LONGEST_AN_INPUT_METHOD_TAKES_TO_OPEN: Duration = Duration::from_secs(5);
 const IS_DOWN: u8 = 0x80;
 const IS_TOGGLED_ON: u8 = 0x01;
 
@@ -106,6 +107,14 @@ impl TestWindow {
 
     fn writes_with_an_input_method(&self) -> bool {
         self.with_input_method(|context| unsafe { ImmGetOpenStatus(context).as_bool() })
+    }
+
+    pub async fn opens_its_input_method(&self, cx: &mut AsyncApp) -> bool {
+        let deadline = Instant::now() + LONGEST_AN_INPUT_METHOD_TAKES_TO_OPEN;
+        while !self.writes_with_an_input_method() && Instant::now() < deadline {
+            cx.background_executor().timer(TICK).await;
+        }
+        self.writes_with_an_input_method()
     }
 
     pub async fn write_chinese(&self, cx: &mut AsyncApp) {
