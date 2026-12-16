@@ -42,6 +42,20 @@ where
         .with_writer(writer)
         .with_filter(sources_known_to_leave_out_screen_content());
     tracing_subscriber::registry().with(lines).init();
+    log_where_panics_happen();
+}
+
+fn log_where_panics_happen() {
+    let usual_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        usual_hook(panic);
+        let thread = std::thread::current();
+        let name = thread.name().unwrap_or("unnamed");
+        match panic.location() {
+            Some(location) => tracing::error!("the {name} thread panicked at {location}"),
+            None => tracing::error!("the {name} thread panicked"),
+        }
+    }));
 }
 
 fn sources_known_to_leave_out_screen_content() -> Targets {

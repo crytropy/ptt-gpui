@@ -1,6 +1,7 @@
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bbs_app::log_file;
@@ -62,9 +63,37 @@ fn type_password_at_a_local_site() {
     connection.worker.join().unwrap().unwrap();
 }
 
+#[derive(Default)]
+struct UsualPanicOutput {
+    message: String,
+    location: String,
+}
+
+fn replace_the_usual_panic_hook() -> Arc<Mutex<UsualPanicOutput>> {
+    let output = Arc::new(Mutex::new(UsualPanicOutput::default()));
+    let written = output.clone();
+    std::panic::set_hook(Box::new(move |panic| {
+        *written.lock().unwrap() = UsualPanicOutput {
+            message: panic.payload_as_str().unwrap().to_owned(),
+            location: panic.location().unwrap().to_string(),
+        };
+    }));
+    output
+}
+
+fn panic_quoting_the_screen() {
+    std::thread::Builder::new()
+        .name("draws-the-page".to_owned())
+        .spawn(|| panic!("cannot draw {}", "private-mail"))
+        .unwrap()
+        .join()
+        .unwrap_err();
+}
+
 #[gpui::test]
 fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppContext) {
     let directory = empty_directory();
+    let usual_panic_output = replace_the_usual_panic_hook();
     let path = log_file::install(&directory).unwrap();
     assert_eq!(path.parent(), Some(directory.as_path()));
     cx.executor().allow_parking();
@@ -86,12 +115,23 @@ fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppCo
     wait_for_status(&session, ConnectionStatus::Unreachable, cx);
 
     type_password_at_a_local_site();
+    panic_quoting_the_screen();
+    let usual_panic_output = std::mem::take(&mut *usual_panic_output.lock().unwrap());
+    assert_eq!(usual_panic_output.message, "cannot draw private-mail");
+    assert!(usual_panic_output.location.contains("log_file.rs:"));
     tracing::error!(target: "gpui_renderer_d3d11::directx_renderer", "device lost");
     tracing::warn!(target: "gpui::window", "chatty");
     tracing::error!(target: "tungstenite::protocol", "unvetted");
 
     let log = std::fs::read_to_string(&path).unwrap();
-    for expected in ["Connected", "Disconnected", "403 Forbidden", "device lost"] {
+    for expected in [
+        "Connected",
+        "Disconnected",
+        "403 Forbidden",
+        "device lost",
+        "draws-the-page",
+        &usual_panic_output.location,
+    ] {
         assert!(log.contains(expected), "no {expected:?} in\n{log}");
     }
     for leaked in [
