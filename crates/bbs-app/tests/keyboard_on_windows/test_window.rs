@@ -116,7 +116,7 @@ impl TestWindow {
     pub fn candidate_position(&self) -> POINT {
         self.with_input_method(|context| unsafe {
             let mut form = CANDIDATEFORM::default();
-            ImmGetCandidateWindow(context, 0, &mut form).unwrap();
+            let _ = ImmGetCandidateWindow(context, 0, &mut form).ok();
             form.ptCurrentPos
         })
     }

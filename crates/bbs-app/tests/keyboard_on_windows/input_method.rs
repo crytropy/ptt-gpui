@@ -7,11 +7,36 @@ use bbs_app::live_window::LiveWindow;
 use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::FakeServer;
 use gpui::{AppContext, AsyncApp, Entity};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::TextServices::{
+    CLSID_TF_InputProcessorProfiles, ITfInputProcessorProfileMgr,
+    TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE, TF_IPPMF_FORPROCESS, TF_PROFILETYPE_INPUTPROCESSOR,
+};
+use windows::core::GUID;
 
 use crate::test_window::{TestWindow, connected_session, wait_until};
 
 const SETTLE: Duration = Duration::from_millis(400);
+
+const TRADITIONAL_CHINESE: u16 = 0x0404;
+const MICROSOFT_INPUT_METHODS: GUID = GUID::from_u128(0xb115690a_ea02_48d5_a231_e3578d2fdf80);
+const MICROSOFT_BOPOMOFO: GUID = GUID::from_u128(0xb2f9c502_1742_11d4_9790_0080c882687e);
+
+fn use_microsoft_bopomofo() -> windows::core::Result<()> {
+    unsafe {
+        let profiles: ITfInputProcessorProfileMgr =
+            CoCreateInstance(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER)?;
+        profiles.ActivateProfile(
+            TF_PROFILETYPE_INPUTPROCESSOR,
+            TRADITIONAL_CHINESE,
+            &MICROSOFT_INPUT_METHODS,
+            &MICROSOFT_BOPOMOFO,
+            HKL::default(),
+            TF_IPPMF_FORPROCESS | TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE,
+        )
+    }
+}
 
 pub async fn explore(cx: &mut AsyncApp) {
     println!("layout {:?}", unsafe { GetKeyboardLayout(0) });
@@ -32,6 +57,7 @@ pub async fn explore(cx: &mut AsyncApp) {
         })
     })
     .await;
+    println!("bopomofo {:?}", use_microsoft_bopomofo());
     let grid = grid.borrow().clone().unwrap();
     cx.background_executor().timer(SETTLE * 3).await;
     println!("mode at start {:?}", window.input_method_mode());
