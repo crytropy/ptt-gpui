@@ -1,5 +1,6 @@
 mod connection;
 mod endpoint;
+mod person_only;
 pub mod recording;
 #[cfg(feature = "replay")]
 pub mod replay;

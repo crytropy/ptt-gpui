@@ -13,6 +13,7 @@ use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::tungstenite::{self, Message};
 
 use crate::endpoint::Endpoint;
+use crate::person_only::{is_this_machine, started_by_agent_or_ci};
 use crate::recording::Recorder;
 use crate::telnet::{TelnetFilter, escape_upstream};
 use crate::worker::{Frame, spawn_on_own_runtime};
@@ -88,6 +89,9 @@ async fn run(
     let origin =
         HeaderValue::from_str(options.endpoint.origin()).map_err(|_| NetError::BadOrigin)?;
     request.headers_mut().insert("Origin", origin);
+    if started_by_agent_or_ci() && !request.uri().host().is_some_and(is_this_machine) {
+        return Err(NetError::OnlyAPersonMayConnect);
+    }
 
     let connecting = tokio_tungstenite::connect_async(request);
     let mut sent_early = Vec::new();
@@ -172,6 +176,7 @@ pub enum NetError {
     WebSocket(tungstenite::Error),
     BadOrigin,
     ConnectTimedOut,
+    OnlyAPersonMayConnect,
 }
 
 impl fmt::Display for NetError {
@@ -181,6 +186,10 @@ impl fmt::Display for NetError {
             Self::WebSocket(error) => write!(f, "WebSocket error: {error}"),
             Self::BadOrigin => write!(f, "Origin header value is not valid"),
             Self::ConnectTimedOut => write!(f, "the site did not answer in time"),
+            Self::OnlyAPersonMayConnect => write!(
+                f,
+                "agents and CI may not connect to a real site; start this from your own terminal"
+            ),
         }
     }
 }
