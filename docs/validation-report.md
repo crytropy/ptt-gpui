@@ -148,7 +148,7 @@ Windows 的判定（2026-12-16，CI run 49739551428）：五個**頁面**在四�
 - **縮放**：格寬取「80 格放得進寬、24 列放得進高」的最大整數裝置像素，字級還是格寬的兩倍，行高還是從字型檔的數字算。所以字級是一級一級跳的，格子四周會留黑邊，**格子畫面**放在正中間。視窗小於 80 × 72 個裝置像素時放不下，格寬停在 1，超出的部分看不到。
 - **游標**：格子底部一條線，高度是行高的八分之一。顏色只用白或黑，看底色哪個比較清楚；`█` 這種填滿格子底部的色塊看色塊的顏色。`◢◣` 還是看底色，所以游標停在亮白的 `◢◣` 上時看不清楚。游標停在全形字上時，不管停在左半還是右半，整個字都畫底線；PTT 的選單就是停在 `●` 的右半格。組字時（#13）游標畫在組字的插入點；組字頂到最右邊、插入點沒有空格可放時，畫在最後一個字底下。
 - **閃爍**：亮 0.5 秒、暗 0.5 秒，游標和字一起閃，字暗掉時底色留著。游標一移動就先亮著重新計時。用 GPUI 的計時器，沒有東西要閃時計時器就停掉，不會重畫。開著游標閃爍時，每 0.5 秒會重畫一次。
-- **關掉游標閃爍**：`bbs-app --steady-cursor`。設定頁（#19）之後叫 `GridView::set_cursor_blinks`。
+- **關掉游標閃爍**：`bbs-app --steady-cursor`。平常在設定頁關（#19）。
 - 截圖用停住的閃爍，不看時間，拍幾次都一樣。
 
 碰到的問題：格寬只有 1 個像素時，雙線框的第二條線會畫到隔壁格，現在裁在自己的格子裡。
@@ -242,7 +242,7 @@ Windows 的判定（CI run 49832434041，Windows Server 10.0.26100，軟體算�
 - 組字時輸入法放過來的鍵會被丟掉。如果有輸入法取消組字卻沒有通知程式，藍底的字會留著，鍵也都送不出去；點「重新連線」或再組一次字才會好。測微軟注音時沒有碰到，別的輸入法沒有試過取消。
 - 已經轉成國字的組字，游標移到最前面時，**格子畫面**會把游標線畫在最後面：「你好」按一次「左」在兩字中間，再按一次，微軟注音回報的位置是 0，游標線卻跳到最右邊（實測）。GPUI 只在游標旁邊有還沒轉換的字時才用輸入法給的位置，其他時候一律當成在最後（`should_use_ime_cursor_position`）。
 - GPUI 告訴輸入法的位置是游標那一格的正中間，不是底部。微軟注音和 0c輸入法會自己閃開，別的輸入法可能會蓋住字。
-- 組字到一半用滑鼠點到同一個視窗的別的輸入框，輸入法不會取消，剩下的字會跑到新的那一個。這是讀 GPUI 0.3.0 的原始碼推出來的，沒有測。正式的視窗現在只有**格子畫面**能打字，碰不到。
+- 組字到一半用滑鼠點到同一個視窗的別的輸入框，輸入法不會取消，剩下的字會跑到新的那一個。這是讀 GPUI 0.3.0 的原始碼推出來的，沒有測。正式的視窗從 #19 起多了設定頁的位址欄，所以組字到一半打開設定頁可能碰得到，也沒有測。
 
 ### 要真人試的
 
@@ -343,7 +343,79 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 
 ## V-08 gpui-kit 夠做本專案的周邊介面嗎？
 
-結論：未驗
+結論：未驗（設定頁做完了，**站台**清單和密碼對話框還沒做，等 #20）
+
+### 第一輪，設定頁（2026-12-17，#19）
+
+設定頁是一個對話框，從狀態列的「設定」按鈕打開。怎麼用、設定檔長什麼樣子在 `README.md`「設定」。
+
+用到的 gpui-kit 1.0.0 元件：
+
+| 元件 | 用在哪裡 |
+| --- | --- |
+| `Dialog`（`window.open_dialog`） | 設定頁的外框、Esc 和 ✕ 關閉、關掉後焦點回到**格子畫面** |
+| `Settings`、`SettingPage`、`SettingGroup`、`SettingItem` | 左邊的分頁、右邊的分組和說明、還原預設值的按鈕 |
+| `SettingField::scrollable_dropdown` | 字型、字級、色盤 |
+| `SettingField::switch` | 游標閃爍 |
+| `SettingField::render` 加 `Input` | 位址 |
+| `Alert` | 位址不對、設定檔讀不懂 |
+| `Button`、`StatusBar` | 打開設定頁 |
+
+缺的，自己補的：
+
+- **會檢查內容的文字欄**：`SettingField::input` 每打一個字就寫進設定，沒有「打完才算」，也沒有地方顯示錯誤。如果拒絕打到一半的位址，它還會把字改回去。所以位址用 `SettingField::render` 自己放 `Input`，按 Enter 或關掉設定頁才檢查和存。
+- **選字型的元件**：沒有。用 `TextSystem::all_font_names` 自己列，再挑出對得上格子的（`font_choices.rs`）。量字寬要把每個字型載進來，所以放在背景做。
+
+不是缺，但要知道的：
+
+- `Dialog` 把 Enter 當成確認，在位址欄按 Enter 會把設定頁關掉。`on_ok` 回 `false` 就好。
+- 元件自己的字預設是英文，`set_locale("zh-TW")` 之後是繁體中文。
+
+時間（agent 做的，用時鐘量的，不是真人的時間）：從讀票到第一次 commit 共 768 秒。其中從開始寫設定頁到 commit 是 409 秒，包含設定頁、套用設定、測試、截圖工具和跑一次 `scripts/check.sh`。上面兩個缺口沒有分開量，只知道在這 409 秒以內。後來在 Windows 上找到問題再修的時間沒有算進去，也沒有量。
+
+Windows 的判定（Windows 11 的 Parallels 虛擬機，dev profile，commit 7931333，`scripts/windows-vm.sh` 全部通過，沒有跳過的測試）。前兩次跑是紅的，找到這些只有 Windows 才有的問題：
+
+- **打開設定頁會讓程式當掉**：主執行緒印出 `has overflowed its stack`。Windows 的主執行緒預設只有 1 MB 堆疊，設定頁的元件疊太多層。現在 `crates/bbs-app/build.rs` 把堆疊設成 8 MB，截圖測試會打開設定頁，再發生就會紅。只在 dev 版看到，沒有試過正式版在 1 MB 下會不會當。
+- **字型名稱是中文的**：`all_font_names` 回「細明體」「等距更紗黑體 TC」，不是 `MingLiU`、`Sarasa Mono TC`。原本內附的字型會列兩次，設定檔寫 `MingLiU` 會被當成沒安裝。現在兩種名稱都認得。
+- GPUI 的 headless 平台在 Windows 上沒有字型，列出來是空的。只影響測試的寫法。
+
+虛擬機裝了 91 個字型，對得上格子的有 12 個（細明體、標楷體、MS Gothic、SimSun 等），第一次列要 0.26 秒。
+
+| 設定頁 | 細明體、Campbell、字級 20 |
+| --- | --- |
+| ![設定頁](validation/v08-settings-page-windows-100.png) | ![細明體](validation/v08-mingliu-campbell-windows-100.png) |
+
+兩張都是背景截圖，100%。細明體的字和框線都在自己的格子裡，沒有看到裁切。Mac 上也看過三種色盤、「連線」那一頁和 640 × 400 的小視窗。
+
+有測試的：`crates/bbs-app/tests/settings_page.rs` 在藏起來的視窗用滑鼠和鍵盤操作設定頁，檢查**格子畫面**有跟著變、重開後還在、打的字不會跑到**站台**、關掉後焦點回來、新的位址要重新連線才用；`crates/bbs-app/tests/settings_file.rs` 檢查設定檔壞掉、不存在、有密碼時怎麼辦；`crates/bbs-app/tests/font_choices.rs` 檢查字型。測試都用暫存資料夾，只有 `main.rs` 會去找 `%APPDATA%`，所以真的寫進 `%APPDATA%` 這一段沒有自動測試。
+
+### 要真人試的
+
+等這些改動合進 `main` 而且 CI 全綠之後，在 Windows 11 電腦上打開開始功能表的「Windows PowerShell」，整段貼上。要先裝好 `gh` 並用 `gh auth login` 登入。不會連線：
+
+```powershell
+cd $env:TEMP
+$run = gh run list -R crytropy/ptt-gpui --branch main --event push --workflow ci.yml --status success -L 1 --json databaseId -q '.[0].databaseId'
+$folder = "ptt-gpui-v08-$run"
+if (-not (Test-Path "$folder\bbs-app.exe")) { gh run download $run -R crytropy/ptt-gpui -n bbs-app-windows -D $folder }
+gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
+& ".\$folder\bbs-app.exe" --fake-page --try-typing
+```
+
+成功的樣子：印出 40 個字的 commit，跳出視窗，右下角有「設定」。
+
+1. 按「設定」。成功：跳出設定頁，程式沒有關掉。
+2. 色盤選 VGA、字型選細明體、字級選 18、關掉游標閃爍。成功：後面的**格子畫面**馬上跟著變，游標不閃。
+3. 到「連線」，把位址改成 `ws://example.invalid/bbs` 按 Enter。成功：出現紅框「位址要用 wss:// 開頭」，設定頁沒有關掉。按還原的按鈕，成功：變回 `wss://ws.ptt.cc/bbs`。
+4. 按 Esc，直接打 `a`。成功：最下面的位元組是 `61`。
+5. 關掉程式，貼上下面這行。成功：看得到 `palette = "vga"`、`size = 18`，沒有密碼。
+
+   ```powershell
+   Get-Content -Encoding UTF8 "$env:APPDATA\ptt-gpui\settings.toml"
+   ```
+
+6. 再貼一次第一段的最後一行打開程式。成功：還是剛剛的樣子。
+
 
 ## V-09 單一執行個體做得到嗎？
 

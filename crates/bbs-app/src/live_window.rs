@@ -14,6 +14,8 @@ use crate::{
     paste_prompt::ask_to_leave_out,
     pasted_text::text_to_paste,
     session::{ConnectionStatus, Session},
+    settings_page::settings_button,
+    settings_store::SettingsStore,
     status_bar::status_bar,
 };
 
@@ -27,6 +29,7 @@ gpui_kit::actions!(live_window, [Paste]);
 pub struct LiveWindow {
     session: Entity<Session>,
     grid: Entity<GridView>,
+    settings: Option<Entity<SettingsStore>>,
     paste_prompt: Option<DialogId>,
 }
 
@@ -49,8 +52,14 @@ impl LiveWindow {
         Self {
             session,
             grid,
+            settings: None,
             paste_prompt: None,
         }
+    }
+
+    pub fn with_settings(mut self, store: Entity<SettingsStore>) -> Self {
+        self.settings = Some(store);
+        self
     }
 
     pub fn grid(&self) -> &Entity<GridView> {
@@ -137,6 +146,9 @@ impl LiveWindow {
                         .debug_selector(|| RECONNECT_BUTTON.to_owned())
                         .on_click(cx.listener(|this, _, window, cx| this.reconnect(window, cx))),
                 )
+            })
+            .when_some(self.settings.as_ref(), |bar, store| {
+                bar.right(settings_button(store))
             })
     }
 }
