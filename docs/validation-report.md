@@ -767,6 +767,46 @@ GPUI 收到按鍵時，如果有新的**頁面**還沒畫，會先畫完再處�
 - Alt+F4 關視窗；切到別的視窗再切回來，不用點就能繼續打字。
 - 有 AltGr 或 dead key 的鍵盤配置（有空再試）。
 
+## 附錄：選取與複製（#16）
+
+2026-12-17。怎麼操作在 `README.md`「鍵盤」。
+
+- 選取照閱讀順序：第一列從起點到行尾，中間整列，最後一列到終點，不是方塊。
+- 拖超過半格才開始選，所以手抖的點一下不會選到字。只選一個半形字也要拖半格。
+- 選到的範圍蓋一層半透明的藍色，字、ANSI 圖和雙色字的顏色還看得出來。在 Windows 11（Parallels 虛擬機，藏起來的視窗，150%）和 macOS（150%）看過圖：
+
+  ![選取的樣子](validation/selection-windows-150-hidden.png)
+
+- 沒有選取，或只選到一列裡的空白時，按複製不會動剪貼簿。
+- GPUI 0.3.0 的原始碼：在 Windows 用 `CF_UNICODETEXT` 寫剪貼簿，換行會自己換成 CRLF；按住滑鼠時有 `SetCapture`，拖到視窗外也收得到。這兩件都是讀原始碼，沒有在 Windows 上實際貼到別的程式。
+
+自動測試在 `crates/bbs-screen/tests/selection.rs`（**畫面模型**加範圍得到文字）和 `crates/bbs-app/tests/session/selecting.rs`（模擬滑鼠拖曳和快捷鍵，用 GPUI 的測試剪貼簿，不碰系統的剪貼簿）。`crates/bbs-app/tests/screenshot.rs` 檢查只有選到的格子變色。
+
+### 要真人試的
+
+還沒有真人試過。
+
+這個功能合併到 `main`、CI 全綠之後，在有 Windows 11 的電腦上做，要先裝好 `gh` 並用 `gh auth login` 登入。打開開始功能表的「Windows PowerShell」，整段貼上。它不連線：
+
+```powershell
+cd $env:TEMP
+$run = gh run list -R crytropy/ptt-gpui --branch main --event push --workflow ci.yml --status success -L 1 --json databaseId -q '.[0].databaseId'
+$folder = "ptt-gpui-copy-$run"
+if (-not (Test-Path "$folder\bbs-app.exe")) { gh run download $run -R crytropy/ptt-gpui -n bbs-app-windows -D $folder }
+gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
+Start-Process notepad
+& ".\$folder\bbs-app.exe" --fake-page --try-typing
+```
+
+成功的樣子：PowerShell 印出一串 40 個字的 commit（記下來），跳出記事本和標題是 `ptt-gpui` 的視窗，最上面一列寫「【假頁面】」。
+
+1. 從第三列「中文abc」的「中」**右半邊**拖到「混」的**左半邊**。成功：「中文abc混」整段變藍底，兩個字都沒有被切半。
+2. 按 Ctrl+Shift+C，到記事本按 Ctrl+V。成功：貼出 `中文abc混`，沒有亂碼。
+3. 從第三列拖到第六列以下，拖的時候把滑鼠移出視窗再放開。成功：移出去時選取還跟著走，放開後就不動。按 Ctrl+Insert，到記事本貼上，成功：每一列各自一行，行尾沒有多的空白。
+4. 在**格子畫面**點一下。成功：藍底消失。直接打 `a`，成功：不用再點，最下面「會送給站台：」只有 `61`，前面的拖曳和複製都沒有送東西。
+
+哪一步失敗，把截圖和 commit 告訴 agent，由它記進這裡。
+
 ## 附錄：貼上（#17）
 
 2026-12-17。怎麼決定的在 `docs/adr/0003-a-paste-belongs-to-its-connection.md`。

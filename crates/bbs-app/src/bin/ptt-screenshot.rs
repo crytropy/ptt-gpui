@@ -11,11 +11,12 @@ use bbs_app::{
     settings_store::SettingsFile,
 };
 use bbs_net::{recording::Recording, replay::replay_until};
-use bbs_screen::ScreenModel;
+use bbs_screen::{COLUMNS, Position, ROWS, ScreenModel, Selection};
 
 const USAGE: &str = "\
 usage:
   ptt-screenshot [--scale FACTOR] [--size WIDTHxHEIGHT] [--blinked-out]
+                 [--select ROW,COLUMN-ROW,COLUMN]
                  [--settings SETTINGS.toml] [--settings-page] [--title-bar]
                  [--site-list | --site-form | --site-removal]
                  [--replay RECORDING [--at MILLIS]] OUT.png
@@ -27,6 +28,8 @@ usage:
       WIDTHxHEIGHT is the size of the picture in pixels. Without --size, it is what the first
       window of bbs-app measures at that scale.
       The cursor and blinking text are shown. With --blinked-out, they are hidden.
+      With --select, the cells from the first to the last are selected. Rows and columns count
+      from 0.
       With --settings, the font, font size and palette are the ones in SETTINGS.toml.
       With --settings-page, the settings page is open.
       With --site-list, it is open at the sites. With --site-form or --site-removal, the
@@ -39,6 +42,7 @@ struct Request {
     scale_factor: f32,
     size: Option<(u32, u32)>,
     visible: Visible,
+    selection: Option<Selection>,
     settings: Option<PathBuf>,
     with_settings_page: bool,
     site_dialog: Option<SiteDialog>,
@@ -52,6 +56,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
     let mut scale_factor = 1.0;
     let mut size = None;
     let mut visible = Visible::EVERYTHING;
+    let mut selection = None;
     let mut settings = None;
     let mut with_settings_page = false;
     let mut site_dialog = None;
@@ -69,6 +74,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
                     blinking_text: false,
                 };
             }
+            "--select" => selection = Some(parse_selection(&arguments.next()?)?),
             "--settings" => settings = Some(PathBuf::from(arguments.next()?)),
             "--settings-page" => with_settings_page = true,
             "--site-list" => site_dialog = Some(SiteDialog::List),
@@ -90,6 +96,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
         scale_factor,
         size,
         visible,
+        selection,
         settings,
         with_settings_page: with_settings_page || site_dialog.is_some(),
         site_dialog,
@@ -107,6 +114,16 @@ fn parse_size(text: &str) -> Option<(u32, u32)> {
     };
     let (width, height) = text.split_once('x')?;
     Some((side(width)?, side(height)?))
+}
+
+fn parse_selection(text: &str) -> Option<Selection> {
+    let position = |text: &str| {
+        let (row, column) = text.split_once(',')?;
+        let (row, column) = (row.parse().ok()?, column.parse().ok()?);
+        (row < ROWS && column < COLUMNS).then_some(Position { row, column })
+    };
+    let (one, other) = text.split_once('-')?;
+    Some(Selection::between(position(one)?, position(other)?))
 }
 
 fn replayed_page(path: &Path, until: Duration) -> Result<ScreenModel> {
@@ -132,6 +149,7 @@ fn run(request: &Request) -> Result<()> {
     let shot = Shot {
         model: page,
         visible: request.visible,
+        selection: request.selection,
         settings: match &request.settings {
             Some(path) => settings_in(path)?,
             None => Settings::default(),

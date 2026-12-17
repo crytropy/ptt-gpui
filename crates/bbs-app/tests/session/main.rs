@@ -3,6 +3,7 @@ mod keyboard;
 mod pasting;
 mod saved_password;
 mod scrolling;
+mod selecting;
 mod typing_trial;
 
 use std::cell::Cell;
@@ -12,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use bbs_app::destination::Destination;
 use bbs_app::live_window::{LiveWindow, RECONNECT_BUTTON};
+use bbs_app::mouse_selection;
 use bbs_app::session::{ConnectionStatus, Session};
 use bbs_net::ConnectOptions;
 use bbs_net::recording::{Chunk, Recording};
@@ -54,6 +56,7 @@ impl<'a> Client<'a> {
     fn open(destination: impl Into<Destination>, cx: &'a mut TestAppContext) -> Self {
         cx.executor().allow_parking();
         cx.update(gpui_kit::init);
+        cx.update(mouse_selection::bind_keys);
         let session = cx.new(|cx| Session::start(destination, cx));
         let renders = Rc::new(Cell::new(0));
         let (window, cx) = cx.add_window_view({

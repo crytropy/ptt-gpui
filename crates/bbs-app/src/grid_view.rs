@@ -1,10 +1,10 @@
 use std::{borrow::Cow, ops::Range};
 
-use bbs_screen::{DEFAULT_BACKGROUND, ScreenModel};
+use bbs_screen::{DEFAULT_BACKGROUND, ScreenModel, Selection};
 use gpui::{
-    App, Bounds, Context, Entity, EntityInputHandler, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, KeyDownEvent, KeystrokeEvent, ParentElement, Pixels, Point, Render, Styled,
-    Subscription, UTF16Selection, Window, div,
+    App, Bounds, ClipboardItem, Context, Entity, EntityInputHandler, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, KeyDownEvent, KeystrokeEvent, ParentElement, Pixels, Point,
+    Render, Styled, Subscription, UTF16Selection, Window, div,
 };
 
 use crate::{
@@ -14,11 +14,13 @@ use crate::{
     grid_placement::GridPlacement,
     keys::{self, CharacterKey, TextToSend},
     look::Look,
+    mouse_selection::{CopySelection, KEY_CONTEXT, MouseSelection},
     paint_plan::{Visible, has_blinking_text},
 };
 
 pub const INITIAL_WIDTH: f32 = 960.0;
 pub const INITIAL_HEIGHT: f32 = 720.0;
+pub const GRID: &str = "grid";
 
 type TypedListener = Box<dyn Fn(Vec<u8>, &mut App)>;
 
@@ -31,6 +33,7 @@ pub struct GridView {
     is_resetting_the_input_method: bool,
     characters_not_sent: Vec<char>,
     blinking: Blinking,
+    pub(crate) mouse_selection: MouseSelection,
     look: Look,
     _sees_keys_before_shortcuts: Subscription,
     _follows_the_page: Subscription,
@@ -50,6 +53,7 @@ impl GridView {
             composition: None,
             is_resetting_the_input_method: false,
             characters_not_sent: Vec::new(),
+            mouse_selection: MouseSelection::default(),
             _sees_keys_before_shortcuts: cx.intercept_keystrokes(move |event, window, cx| {
                 let _ = this.update(cx, |this, cx| this.take_key(event, window, cx));
             }),
@@ -83,9 +87,28 @@ impl GridView {
         self.blinking.visible()
     }
 
+    pub fn selection(&self) -> Option<Selection> {
+        self.mouse_selection.selection()
+    }
+
+    pub fn select(&mut self, selection: Selection, cx: &mut Context<Self>) {
+        let page = self.shown_page(cx).into_owned();
+        self.mouse_selection.select(selection, &page);
+        cx.notify();
+    }
+
+    fn copy_selection(&mut self, _: &CopySelection, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(text) = self.mouse_selection.text() {
+            cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
+        }
+    }
+
     fn follow_page(&mut self, cx: &mut Context<Self>) {
         let page = self.shown_page(cx);
         let (cursor, text_blinks) = (page.cursor(), has_blinking_text(&page));
+        if !self.mouse_selection.is_still_on(&page) {
+            self.mouse_selection = MouseSelection::default();
+        }
         self.blinking.follow(cursor, text_blinks, Self::blink, cx);
         cx.notify();
     }
@@ -97,6 +120,7 @@ impl GridView {
 
     pub fn start_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.characters_not_sent.clear();
+        self.mouse_selection = MouseSelection::default();
         self.text_input_is_busy = false;
         if self.composition.is_some() {
             self.set_composition(None, cx);
@@ -204,6 +228,9 @@ impl Render for GridView {
         }
         div()
             .track_focus(&self.focus)
+            .key_context(KEY_CONTEXT)
+            .debug_selector(|| GRID.to_owned())
+            .on_action(cx.listener(Self::copy_selection))
             .on_key_down(cx.listener(Self::take_character))
             .size_full()
             .bg(self.look.hsla(DEFAULT_BACKGROUND))
