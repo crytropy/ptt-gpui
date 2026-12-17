@@ -1,6 +1,9 @@
 pub mod blinking;
 pub mod bundled_font;
 pub mod composition;
+#[cfg(windows)]
+pub mod credential_manager;
+pub mod destination;
 pub mod fake_page;
 pub mod following_settings;
 pub mod font_choices;
@@ -15,6 +18,9 @@ pub mod look;
 pub mod mouse_selection;
 pub mod paint_plan;
 pub mod palette;
+pub mod passwords;
+#[cfg(feature = "screenshot")]
+pub mod passwords_in_memory;
 pub mod paste_prompt;
 pub mod pasted_text;
 #[cfg(any(feature = "performance", feature = "screenshot"))]
@@ -26,6 +32,10 @@ pub mod settings;
 pub mod settings_page;
 pub mod settings_store;
 pub mod site;
+pub mod site_changes;
+pub mod site_form;
+pub mod site_list;
+pub mod site_removal;
 mod status_bar;
 pub mod titled_window;
 pub mod typing_trial;

@@ -1,4 +1,3 @@
-use bbs_net::ConnectOptions;
 use gpui::{App, Entity};
 
 use crate::{
@@ -47,7 +46,7 @@ pub fn next_connection_follows(
         cx.observe(store, move |session, store, cx| {
             let chosen = store.read(cx).settings().site();
             if site != chosen {
-                session.connect_next_with(ConnectOptions::new(chosen.endpoint()));
+                session.connect_next_with(&chosen);
                 site = chosen;
             }
         })

@@ -44,10 +44,35 @@ impl Settings {
         self.sites.first().cloned().unwrap_or_else(Site::ptt)
     }
 
-    pub fn set_site(&mut self, site: Site) {
-        match self.sites.first_mut() {
-            Some(first) => *first = site,
+    pub fn listed_sites(&self) -> Vec<Site> {
+        if self.sites.is_empty() {
+            vec![Site::ptt()]
+        } else {
+            self.sites.clone()
+        }
+    }
+
+    pub fn put_site(&mut self, replacing: Option<&Site>, site: Site) {
+        self.sites = self.listed_sites();
+        let replaced = self
+            .sites
+            .iter_mut()
+            .find(|listed| Some(&**listed) == replacing);
+        match replaced {
+            Some(listed) => *listed = site,
             None => self.sites.push(site),
+        }
+    }
+
+    pub fn remove_site(&mut self, site: &Site) {
+        self.sites.retain(|listed| listed != site);
+        self.sites = self.listed_sites();
+    }
+
+    pub fn connect_first_to(&mut self, site: &Site) {
+        self.sites = self.listed_sites();
+        if let Some(index) = self.sites.iter().position(|listed| listed == site) {
+            self.sites[..=index].rotate_right(1);
         }
     }
 }

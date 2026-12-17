@@ -5,7 +5,7 @@ use bbs_app::{
     palette::Palette,
     settings::{FontSettings, Settings},
     settings_store::{Problem, SettingsFile},
-    site::{AddressError, Site},
+    site::{ConnectionKind, Encoding, Site, SiteError},
 };
 use tempfile::TempDir;
 
@@ -138,13 +138,15 @@ fn an_empty_list_of_sites_still_connects_to_ptt() {
 
 #[test]
 fn a_broken_file_gives_the_defaults_and_says_which_line() {
-    let cases: [(&[u8], Option<usize>); 8] = [
+    let cases: [(&[u8], Option<usize>); 10] = [
         (b"cursor_blinks = ", Some(1)),
         (b"cursor_blinks = true\npalette = \"purple\"", Some(2)),
         (b"\n\ncursor_blinks = \"yes\"", Some(3)),
         (b"[font]\nsize = -3", Some(2)),
         (b"[[sites]]\naddress = \"ws://example.invalid\"", Some(1)),
         (b"[[sites]]\nencoding = \"utf-7\"", Some(2)),
+        (b"[[sites]]\nconnection = \"ssh\"", Some(1)),
+        (b"[[sites]]\nencoding = \"utf-8\"", Some(1)),
         (b"\xff\xfe\x00", None),
         (b"{\"json\": true}", Some(1)),
     ];
@@ -201,18 +203,15 @@ fn a_password_in_the_file_is_not_carried_into_the_next_one() {
 #[test]
 fn an_address_is_encrypted_names_a_host_and_has_no_login_in_it() {
     let refused = [
-        ("", AddressError::NotEncrypted),
-        ("ws://example.invalid/bbs", AddressError::NotEncrypted),
-        ("https://example.invalid/bbs", AddressError::NotEncrypted),
-        ("wss://", AddressError::NoHost),
-        ("wss:///bbs", AddressError::NoHost),
-        ("wss://:443/bbs", AddressError::NoHost),
-        ("wss://exam ple.invalid/bbs", AddressError::NoHost),
-        (
-            "wss://me:hunter2@example.invalid/bbs",
-            AddressError::HasLogin,
-        ),
-        ("wss://me@example.invalid", AddressError::HasLogin),
+        ("", SiteError::NotEncrypted),
+        ("ws://example.invalid/bbs", SiteError::NotEncrypted),
+        ("https://example.invalid/bbs", SiteError::NotEncrypted),
+        ("wss://", SiteError::NoHost),
+        ("wss:///bbs", SiteError::NoHost),
+        ("wss://:443/bbs", SiteError::NoHost),
+        ("wss://exam ple.invalid/bbs", SiteError::NoHost),
+        ("wss://me:hunter2@example.invalid/bbs", SiteError::HasLogin),
+        ("wss://me@example.invalid", SiteError::HasLogin),
     ];
     for (address, error) in refused {
         assert_eq!(Site::websocket(address), Err(error), "{address}");
@@ -240,4 +239,84 @@ fn the_origin_is_the_one_ptt_wants_or_the_site_itself() {
         assert_eq!((endpoint.url(), endpoint.origin()), (address, origin));
     }
     assert_eq!(Site::ptt().endpoint(), bbs_net::Endpoint::ptt());
+}
+
+#[test]
+fn a_site_that_could_not_work_yet_is_refused() {
+    let address = "wss://example.invalid/bbs";
+    for (connection, encoding) in [
+        (ConnectionKind::Ssh, Encoding::Big5Uao),
+        (ConnectionKind::Ssh, Encoding::Utf8),
+        (ConnectionKind::Websocket, Encoding::Utf8),
+    ] {
+        assert_eq!(
+            Site::new(connection, encoding, address),
+            Err(SiteError::NotBuiltYet)
+        );
+    }
+    let site = Site::new(ConnectionKind::Websocket, Encoding::Big5Uao, address).unwrap();
+    assert_eq!(
+        (site.connection(), site.encoding()),
+        (ConnectionKind::Websocket, Encoding::Big5Uao)
+    );
+}
+
+#[test]
+fn a_saved_password_is_named_after_where_it_would_be_sent() {
+    let name = |address| Site::websocket(address).unwrap().password_name();
+    assert_eq!(name("wss://ws.ptt.cc/bbs"), "wss://ws.ptt.cc/bbs");
+    assert_eq!(name("WSS://WS.PTT.CC/bbs"), name("wss://ws.ptt.cc/bbs"));
+    for elsewhere in ["wss://ws.ptt.cc.invalid/bbs", "wss://ws.ptt.cc:444/bbs"] {
+        assert_ne!(name(elsewhere), name("wss://ws.ptt.cc/bbs"));
+    }
+}
+
+fn listed(settings: &Settings) -> Vec<&str> {
+    settings.sites.iter().map(Site::address).collect()
+}
+
+#[test]
+fn sites_are_added_changed_removed_and_the_one_connected_to_comes_first() {
+    let [one, two, three] = [
+        "wss://one.invalid",
+        "wss://two.invalid",
+        "wss://three.invalid",
+    ]
+    .map(|address| Site::websocket(address).unwrap());
+    let mut settings = Settings::default();
+    settings.put_site(None, one.clone());
+    settings.put_site(None, two.clone());
+    assert_eq!(
+        listed(&settings),
+        [
+            "wss://ws.ptt.cc/bbs",
+            "wss://one.invalid",
+            "wss://two.invalid"
+        ]
+    );
+    settings.put_site(Some(&one), three.clone());
+    settings.connect_first_to(&two);
+    assert_eq!(
+        listed(&settings),
+        [
+            "wss://two.invalid",
+            "wss://ws.ptt.cc/bbs",
+            "wss://three.invalid"
+        ]
+    );
+    settings.remove_site(&two);
+    settings.remove_site(&Site::ptt());
+    assert_eq!(listed(&settings), ["wss://three.invalid"]);
+    settings.remove_site(&three);
+    assert_eq!(settings.sites, [Site::ptt()]);
+}
+
+#[test]
+fn a_site_added_to_an_emptied_list_does_not_push_out_the_default_one() {
+    let (mut settings, _) = Folder::with("sites = []").load();
+    settings.put_site(None, Site::websocket("wss://one.invalid").unwrap());
+    assert_eq!(
+        listed(&settings),
+        ["wss://ws.ptt.cc/bbs", "wss://one.invalid"]
+    );
 }

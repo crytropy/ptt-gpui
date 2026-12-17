@@ -1,0 +1,231 @@
+use bbs_app::destination::Destination;
+use bbs_app::live_window::SEND_PASSWORD_BUTTON;
+use bbs_app::passwords::{Password, PasswordStore, Passwords};
+use bbs_app::passwords_in_memory::PasswordsInMemory;
+use bbs_app::pasted_text::BYTES_PER_PIECE;
+use bbs_app::settings::Settings;
+use bbs_app::settings_page::SITES_BUTTON;
+use bbs_app::settings_store::SettingsStore;
+use bbs_app::site::Site;
+use bbs_app::upstream::PAUSE_BETWEEN_PIECES;
+use gpui::{Focusable, MouseButton};
+use gpui_kit::test::TestWindowExt;
+
+use super::*;
+
+const PASSWORD: &str = "hunter2";
+const SITE: &str = "wss://site.invalid/bbs";
+
+fn site(address: &str) -> Site {
+    Site::websocket(address).unwrap()
+}
+
+fn at(server: &FakeServer, address: &str) -> Destination {
+    Destination {
+        options: ConnectOptions::new(server.endpoint()),
+        site: Some(site(address)),
+    }
+}
+
+fn saved_for(address: &str) -> PasswordsInMemory {
+    let kept = PasswordsInMemory::default();
+    let password = Password::new(PASSWORD).unwrap();
+    kept.write(&site(address).password_name(), &password)
+        .unwrap();
+    kept
+}
+
+impl<'a> Client<'a> {
+    fn open_with_passwords(
+        destination: Destination,
+        kept: &PasswordsInMemory,
+        sites: &[&str],
+        cx: &'a mut TestAppContext,
+    ) -> (Self, Entity<SettingsStore>) {
+        let client = Self::open(destination, cx);
+        let store = client.cx.new(|_| {
+            SettingsStore::unsaved(Settings {
+                sites: sites.iter().copied().map(site).collect(),
+                ..Settings::default()
+            })
+        });
+        let passwords = client.cx.new(|_| Passwords::kept_in(kept.clone()));
+        client.live.update(client.cx, |live, cx| {
+            live.give_settings(store.clone(), passwords, cx);
+            cx.notify();
+        });
+        (client, store)
+    }
+
+    fn click_button(&mut self, button: &'static str) {
+        self.cx.run_until_parked();
+        let button = self.cx.debug_bounds(button).expect("the button is there");
+        self.cx.simulate_click(button.center(), Modifiers::none());
+        self.cx.run_until_parked();
+    }
+
+    fn offers(&mut self, button: &'static str) -> bool {
+        self.cx.run_until_parked();
+        self.cx.debug_bounds(button).is_some()
+    }
+}
+
+#[gpui::test]
+fn a_saved_password_is_sent_only_when_the_button_is_pressed(cx: &mut TestAppContext) {
+    let server = site_sending(&[(0, b"password: ")]);
+    let kept = saved_for(SITE);
+    let (mut client, _) = Client::open_with_passwords(at(&server, SITE), &kept, &[SITE], cx);
+    client.wait_for_page_with("password:");
+    client.keep_running_for(LONG_ENOUGH_TO_NOTICE_UNWANTED_ACTIVITY);
+    assert_eq!(server.upstream(), b"");
+
+    client.click_button(SEND_PASSWORD_BUTTON);
+    server.wait_for_upstream(|bytes| bytes == PASSWORD.as_bytes(), TIMEOUT);
+    client.cx.simulate_keystrokes("enter");
+    server.wait_for_upstream(|bytes| bytes == b"hunter2\r", TIMEOUT);
+    assert!(!client.page().contains(PASSWORD));
+}
+
+#[gpui::test]
+fn a_double_click_sends_the_password_once(cx: &mut TestAppContext) {
+    let server = site_sending(&[(0, b"password: ")]);
+    let kept = saved_for(SITE);
+    let (mut client, _) = Client::open_with_passwords(at(&server, SITE), &kept, &[SITE], cx);
+    client.wait_for_page_with("password:");
+    client.cx.run_until_parked();
+    let button = client.cx.debug_bounds(SEND_PASSWORD_BUTTON).unwrap();
+    client.cx.simulate_click(button.center(), Modifiers::none());
+    for (is_down, click_count) in [(true, 2), (false, 2)] {
+        let (position, modifiers) = (button.center(), Modifiers::none());
+        let button = MouseButton::Left;
+        if is_down {
+            client.cx.simulate_event(gpui::MouseDownEvent {
+                position,
+                modifiers,
+                button,
+                click_count,
+                first_mouse: false,
+            });
+        } else {
+            client.cx.simulate_event(gpui::MouseUpEvent {
+                position,
+                modifiers,
+                button,
+                click_count,
+            });
+        }
+    }
+    client.cx.simulate_keystrokes("enter");
+    server.wait_for_upstream(|bytes| bytes.ends_with(b"\r"), TIMEOUT);
+    assert_eq!(server.upstream(), b"hunter2\r");
+}
+
+#[gpui::test]
+fn a_password_saved_for_another_site_is_not_offered(cx: &mut TestAppContext) {
+    let server = site_sending(&[(0, b"hello")]);
+    let other = "wss://other.invalid/bbs";
+    let kept = saved_for(other);
+    let sites = [other, SITE];
+    let (mut client, _) = Client::open_with_passwords(at(&server, SITE), &kept, &sites, cx);
+    client.wait_for_page_with("hello");
+    assert!(!client.offers(SEND_PASSWORD_BUTTON));
+
+    client.session.update(client.cx, |session, cx| {
+        session.connect_to(at(&server, other), cx);
+    });
+    assert!(!client.offers(SEND_PASSWORD_BUTTON));
+    client.wait_for_status(ConnectionStatus::Connected);
+    assert!(client.offers(SEND_PASSWORD_BUTTON));
+    server.hang_up();
+    client.wait_for_status(ConnectionStatus::Disconnected);
+    assert!(!client.offers(SEND_PASSWORD_BUTTON));
+}
+
+#[gpui::test]
+fn a_password_is_not_sent_into_the_middle_of_a_paste(cx: &mut TestAppContext) {
+    let server = site_sending(&[(0, b"hello")]);
+    let kept = saved_for(SITE);
+    let (mut client, _) = Client::open_with_passwords(at(&server, SITE), &kept, &[SITE], cx);
+    client.wait_for_page_with("hello");
+    client.session.update(client.cx, |session, cx| {
+        session.paste(&[b'a'; BYTES_PER_PIECE * 3], cx);
+    });
+    client.click_button(SEND_PASSWORD_BUTTON);
+    for _ in 0..10 {
+        client.cx.executor().advance_clock(PAUSE_BETWEEN_PIECES);
+        client.cx.run_until_parked();
+    }
+    client.cx.simulate_keystrokes("enter");
+    server.wait_for_upstream(|bytes| bytes.ends_with(b"\r"), TIMEOUT);
+    let pasted = [b'a'; BYTES_PER_PIECE * 3];
+    assert_eq!(server.upstream(), [&pasted[..], b"\r"].concat());
+}
+
+#[gpui::test]
+fn a_password_deleted_behind_the_programs_back_is_mentioned(cx: &mut TestAppContext) {
+    let server = site_sending(&[(0, b"hello")]);
+    let kept = saved_for(SITE);
+    let (mut client, _) = Client::open_with_passwords(at(&server, SITE), &kept, &[SITE], cx);
+    client.wait_for_page_with("hello");
+    assert!(client.offers(SEND_PASSWORD_BUTTON));
+    kept.delete(&site(SITE).password_name()).unwrap();
+    client.click_button(SEND_PASSWORD_BUTTON);
+    assert!(client.offers(bbs_app::live_window::PASSWORD_NOTICE));
+    assert!(!client.offers(SEND_PASSWORD_BUTTON));
+    assert_eq!(server.upstream(), b"");
+}
+
+#[gpui::test]
+fn a_password_is_not_in_the_recording(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("session.rec");
+    let server = FakeServer::start_answering(script(&[(0, b"hello")]), |_| b"*".to_vec());
+    let mut destination = at(&server, SITE);
+    destination.options = destination.options.record_to(&path);
+    let kept = saved_for(SITE);
+    let (mut client, _) = Client::open_with_passwords(destination, &kept, &[SITE], cx);
+    client.wait_for_page_with("hello");
+    client.click_button(SEND_PASSWORD_BUTTON);
+    client.wait_for_page_with("hello*");
+    server.hang_up();
+    client.wait_for_status(ConnectionStatus::Disconnected);
+    let recording = Recording::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let recorded: Vec<u8> = recording
+        .chunks
+        .iter()
+        .flat_map(|chunk| chunk.bytes.clone())
+        .collect();
+    assert_eq!(recorded, b"hello*");
+}
+
+#[gpui::test]
+fn choosing_a_site_in_the_list_leaves_the_old_one_and_connects(cx: &mut TestAppContext) {
+    let server = site_sending(&[(0, b"hello")]);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let chosen = format!("wss://{}/bbs", listener.local_addr().unwrap());
+    let kept = PasswordsInMemory::default();
+    let sites = [SITE, chosen.as_str()];
+    let (mut client, store) = Client::open_with_passwords(at(&server, SITE), &kept, &sites, cx);
+    client.wait_for_page_with("hello");
+    client.click_button(SITES_BUTTON);
+    std::thread::sleep(Duration::from_millis(400));
+    client.cx.update(|window, cx| window.render_frame(cx));
+    client
+        .cx
+        .update(|window, cx| window.click(("連線", 1_usize), cx));
+    client.wait_until("a visitor", |_| listener.accept().is_ok());
+
+    let connected_to = client
+        .session
+        .read_with(client.cx, |session, _| session.site().cloned());
+    assert_eq!(connected_to, Some(site(&chosen)));
+    let first = store.read_with(client.cx, |store, _| store.settings().site());
+    assert_eq!(first, site(&chosen));
+    assert!(!client.page().contains("hello"));
+    let focus = client
+        .live
+        .read_with(client.cx, |live, cx| live.grid().read(cx).focus_handle(cx));
+    client.cx.run_until_parked();
+    assert!(client.cx.update(|window, _| focus.is_focused(window)));
+}

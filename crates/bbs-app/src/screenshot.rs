@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{rc::Rc, time::Duration};
 
 use bbs_screen::{ScreenModel, Selection};
 use gpui::{App, AppContext, Entity, Window};
@@ -12,10 +12,12 @@ use crate::{
     following_settings::grid_follows,
     grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
     paint_plan::Visible,
+    passwords::{Password, Passwords},
+    passwords_in_memory::PasswordsInMemory,
     settings::Settings,
-    settings_page,
+    settings_page::{FirstShown, SettingsAccess},
     settings_store::SettingsStore,
-    titled_window,
+    site_form, site_removal, titled_window,
 };
 
 const TIME_TO_LIST_FONTS: Duration = Duration::from_secs(2);
@@ -38,7 +40,15 @@ pub struct Shot {
     pub size: (u32, u32),
     pub settings: Settings,
     pub with_settings_page: bool,
+    pub site_dialog: Option<SiteDialog>,
     pub title_bar: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SiteDialog {
+    List,
+    Form,
+    Removal,
 }
 
 fn prepare(cx: &mut App) -> gpui::Result<()> {
@@ -59,13 +69,45 @@ fn window_content(shot: Shot, window: &mut Window, cx: &mut App) -> Entity<Root>
     grid_follows(&grid, &store, true, cx);
     if shot.with_settings_page {
         window.defer(cx, move |window, cx| {
-            settings_page::open(&store, window, cx);
+            open_dialogs(&store, shot.site_dialog, window, cx);
         });
     }
     if shot.title_bar {
         titled_window::root(grid, window, cx)
     } else {
         cx.new(|cx| Root::new(grid, window, cx))
+    }
+}
+
+fn open_dialogs(
+    store: &Entity<SettingsStore>,
+    site_dialog: Option<SiteDialog>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let site = store.read(cx).settings().site();
+    let passwords = Passwords::kept_in(PasswordsInMemory::default());
+    if let Ok(password) = Password::new("made up") {
+        let _ = passwords.save(&site, &password);
+    }
+    let access = SettingsAccess {
+        store: store.clone(),
+        passwords: cx.new(|_| passwords),
+        connect_to: Some(Rc::new(|_, _, _| {})),
+    };
+    let first_shown = match site_dialog {
+        Some(_) => FirstShown::Sites,
+        None => FirstShown::Appearance,
+    };
+    access.open(first_shown, window, cx);
+    match site_dialog {
+        Some(SiteDialog::Form) => {
+            site_form::open(Some(site), store, &access.passwords, window, cx);
+        }
+        Some(SiteDialog::Removal) => {
+            site_removal::ask(site, store, &access.passwords, window, cx);
+        }
+        Some(SiteDialog::List) | None => {}
     }
 }
 

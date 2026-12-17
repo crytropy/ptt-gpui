@@ -1,0 +1,274 @@
+use bbs_app::{
+    site_form::{
+        ADDRESS_FIELD, CANCEL_BUTTON, FORM_ERROR, PASSWORD_FIELD, SAVE_BUTTON, SAVE_PASSWORD_BOX,
+    },
+    site_list::ADD_BUTTON,
+    site_removal::{KEEP_BUTTON, REMOVAL_ERROR, REMOVE_BUTTON},
+};
+
+use super::*;
+
+const PTT: &str = "wss://ws.ptt.cc/bbs";
+const OTHER: &str = "wss://example.invalid/bbs";
+
+impl Program<'_> {
+    fn addresses(&mut self) -> Vec<String> {
+        let restarted = self.after_a_restart();
+        assert_eq!(restarted, self.settings());
+        restarted
+            .sites
+            .iter()
+            .map(|site| site.address().to_owned())
+            .collect()
+    }
+
+    fn shows(&mut self, id: &'static str) -> bool {
+        self.draw();
+        self.cx.debug_bounds(id).is_some()
+    }
+
+    fn has_form(&mut self) -> bool {
+        self.draw();
+        self.cx
+            .update(|window, _| window.try_find(SAVE_BUTTON).is_some())
+    }
+
+    fn save_a_password_for_ptt(&mut self, password: &str) {
+        self.click(&format!("編輯 {PTT}"));
+        self.click_on(SAVE_PASSWORD_BOX);
+        self.type_into(PASSWORD_FIELD, password);
+        self.click_on(SAVE_BUTTON);
+        assert!(!self.has_form());
+    }
+}
+
+#[gpui::test]
+fn a_site_is_added_changed_and_removed(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.click_on(ADD_BUTTON);
+    program.type_into(ADDRESS_FIELD, OTHER);
+    program.click_on(SAVE_BUTTON);
+    assert_eq!(program.addresses(), [PTT, OTHER]);
+
+    program.click(&format!("編輯 {OTHER}"));
+    program.type_into(ADDRESS_FIELD, "wss://moved.invalid/bbs");
+    program.press("enter");
+    assert!(!program.has_form());
+    assert_eq!(program.addresses(), [PTT, "wss://moved.invalid/bbs"]);
+
+    program.click(&format!("刪除 {PTT}"));
+    program.click_on(REMOVE_BUTTON);
+    assert_eq!(program.addresses(), ["wss://moved.invalid/bbs"]);
+}
+
+#[gpui::test]
+fn the_list_is_also_the_connection_page_of_the_settings(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_settings();
+    let edit = format!("編輯 {PTT}");
+    assert!(!program.labels().contains(&edit));
+    program.click("連線");
+    assert!(program.labels().contains(&edit));
+    program.press("escape");
+    program.open_settings();
+    assert!(!program.labels().contains(&edit));
+}
+
+#[gpui::test]
+fn an_address_that_is_wrong_or_already_listed_keeps_the_form_open(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.click_on(ADD_BUTTON);
+    for address in ["ws://example.invalid/bbs", "wss://", "WSS://WS.PTT.CC/bbs"] {
+        program.type_into(ADDRESS_FIELD, address);
+        assert!(!program.shows(FORM_ERROR));
+        program.press("enter");
+        assert!(program.shows(FORM_ERROR), "{address}");
+        assert_eq!(program.settings(), Settings::default());
+    }
+    program.click_on(CANCEL_BUTTON);
+    assert!(!program.has_form());
+    assert_eq!(program.settings(), Settings::default());
+}
+
+#[gpui::test]
+fn ssh_and_utf_8_are_shown_as_not_usable_and_cannot_be_chosen(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.click_on(ADD_BUTTON);
+    program.type_into(ADDRESS_FIELD, OTHER);
+    program.click("SSH（還不能用）");
+    program.click("UTF-8（還不能用）");
+    program.click_on(SAVE_BUTTON);
+    assert_eq!(program.settings().sites[1], Site::websocket(OTHER).unwrap());
+}
+
+#[gpui::test]
+fn a_password_is_kept_outside_the_settings_file_and_goes_away_with_its_site(
+    cx: &mut TestAppContext,
+) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.save_a_password_for_ptt("hunter2");
+    assert_eq!(program.kept.password(PTT).as_deref(), Some("hunter2"));
+
+    program.click_on(ADD_BUTTON);
+    program.type_into(ADDRESS_FIELD, OTHER);
+    program.click_on(SAVE_BUTTON);
+    assert_eq!(program.kept.names(), [PTT]);
+    let file = fs::read_to_string(&program.path).unwrap();
+    assert!(file.contains(OTHER) && !file.contains("hunter2"), "{file}");
+
+    program.click(&format!("刪除 {PTT}"));
+    program.click_on(REMOVE_BUTTON);
+    assert_eq!(program.addresses(), [OTHER]);
+    assert!(program.kept.names().is_empty());
+}
+
+#[gpui::test]
+fn a_saved_password_stays_until_it_is_replaced_or_unticked(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.save_a_password_for_ptt("hunter2");
+
+    program.click(&format!("編輯 {PTT}"));
+    program.click_on(SAVE_BUTTON);
+    assert_eq!(program.kept.password(PTT).as_deref(), Some("hunter2"));
+
+    program.click(&format!("編輯 {PTT}"));
+    program.type_into(PASSWORD_FIELD, "swordfish");
+    program.press("enter");
+    assert_eq!(program.kept.password(PTT).as_deref(), Some("swordfish"));
+
+    program.click(&format!("編輯 {PTT}"));
+    program.click_on(SAVE_PASSWORD_BOX);
+    program.click_on(SAVE_BUTTON);
+    assert!(program.kept.names().is_empty());
+}
+
+#[gpui::test]
+fn a_saved_password_does_not_follow_the_site_to_a_new_address(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.save_a_password_for_ptt("hunter2");
+
+    program.click(&format!("編輯 {PTT}"));
+    program.type_into(ADDRESS_FIELD, OTHER);
+    program.click_on(SAVE_BUTTON);
+    assert!(program.shows(FORM_ERROR));
+    assert_eq!(program.addresses(), [PTT]);
+    assert_eq!(program.kept.password(PTT).as_deref(), Some("hunter2"));
+
+    program.type_into(PASSWORD_FIELD, "swordfish");
+    program.click_on(SAVE_BUTTON);
+    assert_eq!(program.addresses(), [OTHER]);
+    assert_eq!(program.kept.names(), [OTHER]);
+    assert_eq!(program.kept.password(OTHER).as_deref(), Some("swordfish"));
+}
+
+#[gpui::test]
+fn a_password_that_cannot_be_deleted_keeps_its_site(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.save_a_password_for_ptt("hunter2");
+    program.kept.refuse_to_delete(true);
+
+    program.click(&format!("編輯 {PTT}"));
+    program.type_into(ADDRESS_FIELD, OTHER);
+    program.click_on(SAVE_PASSWORD_BOX);
+    program.click_on(SAVE_BUTTON);
+    assert!(program.shows(FORM_ERROR));
+    program.click_on(CANCEL_BUTTON);
+
+    program.click(&format!("刪除 {PTT}"));
+    program.click_on(REMOVE_BUTTON);
+    assert!(program.shows(REMOVAL_ERROR));
+    assert_eq!(program.addresses(), [PTT]);
+
+    program.kept.refuse_to_delete(false);
+    program.click_on(REMOVE_BUTTON);
+    assert!(!program.shows(REMOVAL_ERROR));
+    assert!(program.kept.names().is_empty());
+}
+
+#[gpui::test]
+fn a_site_whose_password_cannot_be_saved_is_not_added(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.kept.refuse_to_write(true);
+    program.open_sites();
+    program.click_on(ADD_BUTTON);
+    program.type_into(ADDRESS_FIELD, OTHER);
+    program.click_on(SAVE_PASSWORD_BOX);
+    program.click_on(SAVE_BUTTON);
+    assert!(program.shows(FORM_ERROR));
+    for password in ["密碼", "hunter2"] {
+        program.type_into(PASSWORD_FIELD, password);
+        assert!(!program.shows(FORM_ERROR));
+        program.click_on(SAVE_BUTTON);
+        assert!(program.shows(FORM_ERROR));
+    }
+    assert_eq!(program.settings(), Settings::default());
+    program.click_on(SAVE_PASSWORD_BOX);
+    program.click_on(SAVE_BUTTON);
+    assert_eq!(program.addresses(), [PTT, OTHER]);
+}
+
+#[gpui::test]
+fn enter_removes_a_site_only_after_moving_to_that_button(cx: &mut TestAppContext) {
+    let mut program = Program::start_with(
+        Some(&format!(
+            "[[sites]]\naddress = \"{OTHER}\"\n[[sites]]\naddress = \"{PTT}\"\n"
+        )),
+        true,
+        cx,
+    );
+    program.open_sites();
+    for (keys, left) in [(&["enter"][..], 2), (&["tab", "enter"], 1)] {
+        program.click(&format!("刪除 {OTHER}"));
+        for key in keys {
+            program.cx.update(|window, cx| window.press(key, cx));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        program.draw();
+        let is_open = program
+            .cx
+            .update(|window, _| window.try_find(KEEP_BUTTON).is_some());
+        assert!(!is_open);
+        assert_eq!(program.settings().sites.len(), left);
+    }
+}
+
+#[gpui::test]
+fn a_typed_password_cannot_be_read_or_copied_back(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.click(&format!("編輯 {PTT}"));
+    program.click_on(SAVE_PASSWORD_BOX);
+    program.type_into(PASSWORD_FIELD, "hunter2");
+    program.press("secondary-a secondary-c");
+    let copied = program
+        .cx
+        .read_from_clipboard()
+        .and_then(|item| item.text());
+    assert_eq!(copied, None);
+    assert!(!program.labels().join(" ").contains("hunter2"));
+}
+
+#[gpui::test]
+fn without_a_credential_store_sites_still_work_but_no_password_is_saved(cx: &mut TestAppContext) {
+    let nowhere = PasswordsInMemory::default();
+    let mut program = Program::start_keeping(nowhere, Passwords::default(), None, true, cx);
+    program.open_sites();
+    program.click_on(ADD_BUTTON);
+    program.type_into(ADDRESS_FIELD, OTHER);
+    program.click_on(SAVE_PASSWORD_BOX);
+    let has_a_field = program
+        .cx
+        .update(|window, _| window.try_find(PASSWORD_FIELD).is_some());
+    assert!(!has_a_field);
+    program.click_on(SAVE_BUTTON);
+    program.click(&format!("刪除 {OTHER}"));
+    program.click_on(REMOVE_BUTTON);
+    assert_eq!(program.addresses(), [PTT]);
+}

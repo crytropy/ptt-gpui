@@ -8,6 +8,22 @@ const SCHEME: &str = "wss://";
 pub enum ConnectionKind {
     #[default]
     Websocket,
+    Ssh,
+}
+
+impl ConnectionKind {
+    pub const ALL: [Self; 2] = [Self::Websocket, Self::Ssh];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Websocket => "WebSocket",
+            Self::Ssh => "SSH",
+        }
+    }
+
+    pub fn is_built(self) -> bool {
+        self == Self::Websocket
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,21 +31,40 @@ pub enum Encoding {
     #[default]
     #[serde(rename = "big5-uao")]
     Big5Uao,
+    #[serde(rename = "utf-8")]
+    Utf8,
+}
+
+impl Encoding {
+    pub const ALL: [Self; 2] = [Self::Big5Uao, Self::Utf8];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Big5Uao => "Big5-UAO",
+            Self::Utf8 => "UTF-8",
+        }
+    }
+
+    pub fn is_built(self) -> bool {
+        self == Self::Big5Uao
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AddressError {
+pub enum SiteError {
     NotEncrypted,
     NoHost,
     HasLogin,
+    NotBuiltYet,
 }
 
-impl AddressError {
+impl SiteError {
     pub fn message(self) -> &'static str {
         match self {
             Self::NotEncrypted => "位址要用 wss:// 開頭",
             Self::NoHost => "位址裡沒有主機名稱，或主機名稱有空白",
             Self::HasLogin => "位址裡不能放帳號和密碼",
+            Self::NotBuiltYet => "SSH 和 UTF-8 還沒做好，現在只能用 WebSocket 加 Big5-UAO",
         }
     }
 }
@@ -61,13 +96,41 @@ impl Site {
         Self(Fields::default())
     }
 
-    pub fn websocket(address: &str) -> Result<Self, AddressError> {
+    pub fn websocket(address: &str) -> Result<Self, SiteError> {
+        Self::new(ConnectionKind::Websocket, Encoding::Big5Uao, address)
+    }
+
+    pub fn new(
+        connection: ConnectionKind,
+        encoding: Encoding,
+        address: &str,
+    ) -> Result<Self, SiteError> {
+        if !connection.is_built() || !encoding.is_built() {
+            return Err(SiteError::NotBuiltYet);
+        }
         let address = address.trim();
         check(host_and_port(address)?)?;
         Ok(Self(Fields {
+            connection,
             address: address.to_owned(),
-            ..Fields::default()
+            encoding,
         }))
+    }
+
+    pub fn connection(&self) -> ConnectionKind {
+        self.0.connection
+    }
+
+    pub fn encoding(&self) -> Encoding {
+        self.0.encoding
+    }
+
+    pub fn host(&self) -> &str {
+        host_and_port(self.address()).expect("the address was checked")
+    }
+
+    pub fn password_name(&self) -> String {
+        self.address().to_lowercase()
     }
 
     pub fn address(&self) -> &str {
@@ -76,7 +139,7 @@ impl Site {
 
     pub fn endpoint(&self) -> Endpoint {
         let ptt = Endpoint::ptt();
-        let host = host_and_port(self.address()).expect("the address was checked");
+        let host = self.host();
         let origin = if host_and_port(ptt.url()).is_ok_and(|ptt| ptt.eq_ignore_ascii_case(host)) {
             ptt.origin().to_owned()
         } else {
@@ -86,23 +149,23 @@ impl Site {
     }
 }
 
-fn host_and_port(address: &str) -> Result<&str, AddressError> {
+fn host_and_port(address: &str) -> Result<&str, SiteError> {
     let rest = address
         .split_at_checked(SCHEME.len())
         .filter(|(scheme, _)| scheme.eq_ignore_ascii_case(SCHEME))
         .map(|(_, rest)| rest)
-        .ok_or(AddressError::NotEncrypted)?;
+        .ok_or(SiteError::NotEncrypted)?;
     Ok(rest.split(['/', '?', '#']).next().unwrap_or_default())
 }
 
-fn check(host_and_port: &str) -> Result<(), AddressError> {
+fn check(host_and_port: &str) -> Result<(), SiteError> {
     if host_and_port.contains('@') {
-        return Err(AddressError::HasLogin);
+        return Err(SiteError::HasLogin);
     }
     let has_no_host = host_and_port.is_empty() || host_and_port.starts_with(':');
     let is_not_a_host = |character: char| character.is_whitespace() || character.is_control();
     if has_no_host || host_and_port.contains(is_not_a_host) {
-        return Err(AddressError::NoHost);
+        return Err(SiteError::NoHost);
     }
     Ok(())
 }
@@ -111,16 +174,7 @@ impl TryFrom<Fields> for Site {
     type Error = &'static str;
 
     fn try_from(fields: Fields) -> Result<Self, Self::Error> {
-        match fields.connection {
-            ConnectionKind::Websocket => Self::websocket(&fields.address)
-                .map(|site| {
-                    Self(Fields {
-                        encoding: fields.encoding,
-                        ..site.0
-                    })
-                })
-                .map_err(AddressError::message),
-        }
+        Self::new(fields.connection, fields.encoding, &fields.address).map_err(SiteError::message)
     }
 }
 

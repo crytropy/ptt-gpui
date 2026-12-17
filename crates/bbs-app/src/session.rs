@@ -1,9 +1,9 @@
 use bbs_codec::Decoder;
-use bbs_net::{ConnectOptions, Connection, NetError, connect};
+use bbs_net::{Connection, NetError, connect};
 use bbs_screen::ScreenModel;
 use gpui::{AppContext, AsyncApp, Context, Entity, Task, WeakEntity};
 
-use crate::upstream::Upstream;
+use crate::{destination::Destination, site::Site, upstream::Upstream};
 
 const BYTES_PER_TURN: usize = 4096;
 
@@ -26,25 +26,27 @@ impl ConnectionStatus {
 }
 
 pub struct Session {
-    options: ConnectOptions,
+    destination: Destination,
     model: Entity<ScreenModel>,
     status: ConnectionStatus,
     line: LineThatHangsUpOnDrop,
 }
 
 struct LineThatHangsUpOnDrop {
+    site: Option<Site>,
     upstream: Upstream,
     _incoming: Task<()>,
 }
 
 impl LineThatHangsUpOnDrop {
     fn open(
-        options: &ConnectOptions,
+        destination: &Destination,
         model: &Entity<ScreenModel>,
         cx: &mut Context<Session>,
     ) -> Self {
-        let connection = connect(options.clone());
+        let connection = connect(destination.options.clone());
         Self {
+            site: destination.site.clone(),
             upstream: Upstream::new(connection.outgoing.clone()),
             _incoming: follow(connection, model.clone(), cx),
         }
@@ -52,11 +54,12 @@ impl LineThatHangsUpOnDrop {
 }
 
 impl Session {
-    pub fn start(options: ConnectOptions, cx: &mut Context<Self>) -> Self {
+    pub fn start(destination: impl Into<Destination>, cx: &mut Context<Self>) -> Self {
+        let destination = destination.into();
         let model = cx.new(|_| ScreenModel::new());
         Self {
-            line: LineThatHangsUpOnDrop::open(&options, &model, cx),
-            options,
+            line: LineThatHangsUpOnDrop::open(&destination, &model, cx),
+            destination,
             model,
             status: ConnectionStatus::Connecting,
         }
@@ -76,8 +79,17 @@ impl Session {
         }
     }
 
-    pub fn connect_next_with(&mut self, options: ConnectOptions) {
-        self.options = options;
+    pub fn site(&self) -> Option<&Site> {
+        self.line.site.as_ref()
+    }
+
+    pub fn connect_next_with(&mut self, destination: impl Into<Destination>) {
+        self.destination = destination.into();
+    }
+
+    pub fn connect_to(&mut self, destination: impl Into<Destination>, cx: &mut Context<Self>) {
+        self.connect_next_with(destination);
+        self.open_a_new_line(cx);
     }
 
     pub fn paste(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
@@ -104,11 +116,15 @@ impl Session {
         if !self.status.can_reconnect() {
             return;
         }
+        self.open_a_new_line(cx);
+    }
+
+    fn open_a_new_line(&mut self, cx: &mut Context<Self>) {
         self.model.update(cx, |model, cx| {
             *model = ScreenModel::new();
             cx.notify();
         });
-        self.line = LineThatHangsUpOnDrop::open(&self.options, &self.model, cx);
+        self.line = LineThatHangsUpOnDrop::open(&self.destination, &self.model, cx);
         self.set_status(ConnectionStatus::Connecting, cx);
     }
 
