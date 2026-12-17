@@ -11,9 +11,8 @@ usage:
   ptt-performance [--show]
       Measures how fast the grid is drawn and prints the figures for V-04.
       Nothing connects to a site.
-      The window is drawn at the pace of the display, but it is cloaked: nobody sees it, and it
-      takes neither the focus nor a place on the taskbar.
-      With --show, the window is on the screen. It still does not take the focus.";
+      The window is drawn at the pace of the display, but it is cloaked, so nobody sees it.
+      With --show, the window is on the screen. It does not ask for the focus either way.";
 
 #[cfg(windows)]
 fn main() -> std::process::ExitCode {
