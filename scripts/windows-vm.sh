@@ -5,9 +5,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 vm=${WINDOWS_VM:-Windows 11}
 lock=$HOME/Library/Caches/ptt-gpui-windows-vm.lock
 commit=$(git rev-parse HEAD)
-command=${1:-'cargo test --locked --workspace
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
-cargo test-screenshots'}
+command=${1:-'cargo test --locked --workspace --no-fail-fast
+$workspace = $LASTEXITCODE
+cargo test-screenshots --no-fail-fast
+if ($workspace) { exit $workspace }'}
 
 if [[ -n $(git status --porcelain) ]]; then
   echo 'Commit and push first: the Windows machine tests the pushed commit.' >&2
