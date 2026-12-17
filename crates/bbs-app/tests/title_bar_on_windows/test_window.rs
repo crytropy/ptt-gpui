@@ -67,7 +67,7 @@ impl TestWindow {
     async fn open(options: WindowOptions, cx: &mut AsyncApp) -> Self {
         let typed = Rc::new(RefCell::new(Vec::new()));
         let typing = typed.clone();
-        let (gpui, _) = cx
+        let gpui = cx
             .update(|cx| {
                 titled_window::open(options, cx, move |window, cx| {
                     let model = cx.new(|_| fake_page());

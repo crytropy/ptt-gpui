@@ -38,7 +38,7 @@ fn window_that_never_moved(scale: f32, (width, height): (u32, u32)) -> RgbaImage
     let status = Command::new(env!("CARGO_BIN_EXE_ptt-screenshot"))
         .args(["--scale", &scale.to_string()])
         .args(["--size", &format!("{width}x{height}")])
-        .arg("--below-title-bar")
+        .arg("--title-bar")
         .arg(&path)
         .status()
         .unwrap();

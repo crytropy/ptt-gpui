@@ -3,7 +3,7 @@ use gpui::{
     Render, Styled, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
     prelude::FluentBuilder, px, size,
 };
-use gpui_kit::component::TitleBar;
+use gpui_kit::component::{Root, TitleBar};
 
 use crate::grid_view::{INITIAL_HEIGHT, INITIAL_WIDTH};
 
@@ -33,11 +33,19 @@ pub fn open<V: Render>(
     options: WindowOptions,
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
-) -> Task<gpui::Result<(AnyWindowHandle, Entity<TitledWindow>)>> {
-    gpui_kit::open_window(options, cx, |window, cx| {
-        let content = build(window, cx).into();
-        cx.new(|_| TitledWindow { content })
-    })
+) -> Task<gpui::Result<AnyWindowHandle>> {
+    let opening = cx.open_window(options, |window, cx| {
+        let content = build(window, cx);
+        root(content, window, cx)
+    });
+    cx.spawn(async move |_| Ok(opening.await?.into()))
+}
+
+pub fn root<V: Render>(content: Entity<V>, window: &mut Window, cx: &mut App) -> Entity<Root> {
+    let titled = cx.new(|_| TitledWindow {
+        content: content.into(),
+    });
+    cx.new(|cx| Root::new(titled, window, cx))
 }
 
 impl Render for TitledWindow {

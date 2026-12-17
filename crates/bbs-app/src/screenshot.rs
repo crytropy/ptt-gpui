@@ -1,12 +1,10 @@
 use bbs_screen::ScreenModel;
-use gpui::{
-    App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, px,
-};
+use gpui::{App, AppContext, Entity};
+use gpui_kit::component::{Theme, ThemeMode};
 
 use crate::{
     grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
     paint_plan::Visible,
-    titled_window::TITLE_BAR_HEIGHT,
 };
 
 #[cfg(windows)]
@@ -24,42 +22,17 @@ pub struct Shot {
     pub visible: Visible,
     pub scale_factor: f32,
     pub size: (u32, u32),
-    pub below_title_bar: bool,
+    pub title_bar: bool,
 }
 
-struct GridInPlace {
-    grid: Entity<GridView>,
-    below_title_bar: bool,
+fn install_what_the_title_bar_needs(cx: &mut App) {
+    gpui_kit::init(cx);
+    Theme::change(ThemeMode::Dark, None, cx);
 }
 
-impl GridInPlace {
-    fn build(
-        model: ScreenModel,
-        visible: Visible,
-        below_title_bar: bool,
-        cx: &mut App,
-    ) -> Entity<Self> {
-        let model = cx.new(|_| model);
-        let grid = cx.new(|cx| GridView::new(model, cx).still(visible));
-        cx.new(|_| Self {
-            grid,
-            below_title_bar,
-        })
-    }
-}
-
-impl Render for GridInPlace {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        let space_above = if self.below_title_bar {
-            TITLE_BAR_HEIGHT
-        } else {
-            0.0
-        };
-        div()
-            .size_full()
-            .pt(px(space_above))
-            .child(self.grid.clone())
-    }
+fn still_grid(model: ScreenModel, visible: Visible, cx: &mut App) -> Entity<GridView> {
+    let model = cx.new(|_| model);
+    cx.new(|cx| GridView::new(model, cx).still(visible))
 }
 
 pub fn first_window_size(scale_factor: f32) -> (u32, u32) {

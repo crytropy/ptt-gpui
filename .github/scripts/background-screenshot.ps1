@@ -271,7 +271,7 @@ Save-InBackground 'blinked-out-main-menu' @('--replay', "`"$Recording`"", '--at'
 
 function Save-AtSizeOf([System.Drawing.Bitmap] $image, [string] $scale, [string] $path) {
     $size = "$($image.Width)x$($image.Height)"
-    $process = Start-Process $Screenshot -ArgumentList @('--below-title-bar', '--scale', $scale, '--size', $size, "`"$path`"") -NoNewWindow -PassThru -Wait
+    $process = Start-Process $Screenshot -ArgumentList @('--title-bar', '--scale', $scale, '--size', $size, "`"$path`"") -NoNewWindow -PassThru -Wait
     if ($process.ExitCode -ne 0) { throw "ptt-screenshot could not draw $size at scale $scale" }
 }
 

@@ -2,8 +2,8 @@ use std::{cell::RefCell, rc::Rc};
 
 use anyhow::{Context, Result, anyhow, ensure};
 use gpui::{
-    AppContext, AsyncApp, Bounds, QuitMode, TitlebarOptions, Window, WindowBounds, WindowOptions,
-    point, px, size,
+    AnyWindowHandle, AppContext, AsyncApp, Bounds, QuitMode, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, point, px, size,
 };
 use image::RgbaImage;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -15,16 +15,18 @@ use windows::Win32::{
     },
 };
 
-use super::{GridInPlace, Shot};
+use super::{Shot, install_what_the_title_bar_needs, still_grid};
 use crate::{
     bundled_font,
     grid_view::{INITIAL_HEIGHT, INITIAL_WIDTH},
+    titled_window,
 };
 
 pub fn capture(shot: Shot) -> Result<RgbaImage> {
     let outcome = Rc::new(RefCell::new(None));
     let finished = outcome.clone();
     gpui_platform::application()
+        .with_assets(gpui_kit::assets::Assets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             cx.spawn(async move |cx| {
@@ -43,31 +45,40 @@ async fn capture_hidden_window(shot: Shot, cx: &mut AsyncApp) -> Result<RgbaImag
         visible,
         scale_factor,
         size: (width, height),
-        below_title_bar,
+        title_bar,
     } = shot;
     cx.update(|cx| bundled_font::install(cx))?;
+    if title_bar {
+        cx.update(install_what_the_title_bar_needs);
+    }
     let options = WindowOptions {
         show: false,
         focus: false,
-        titlebar: Some(TitlebarOptions::default()),
+        titlebar: Some(TitlebarOptions {
+            appears_transparent: title_bar,
+            ..Default::default()
+        }),
         window_bounds: Some(WindowBounds::Windowed(Bounds {
             origin: point(px(0.0), px(0.0)),
             size: size(px(INITIAL_WIDTH), px(INITIAL_HEIGHT)),
         })),
         ..Default::default()
     };
-    let window = cx
-        .update(|cx| {
-            cx.open_window(options, move |_, cx| {
-                GridInPlace::build(model, visible, below_title_bar, cx)
-            })
+    let window: AnyWindowHandle = if title_bar {
+        cx.update(|cx| {
+            titled_window::open(options, cx, move |_, cx| still_grid(model, visible, cx))
         })
-        .await?;
-    let handle = window.update(cx, |_, window, _| win32_handle(window))??;
+        .await?
+    } else {
+        cx.update(|cx| cx.open_window(options, move |_, cx| still_grid(model, visible, cx)))
+            .await?
+            .into()
+    };
+    let handle = cx.update_window(window, |_, window, _| win32_handle(window))??;
     let wanted = (width as i32, height as i32);
     set_scale_factor(handle, scale_factor)?;
     set_client_size(handle, wanted)?;
-    let image = cx.update_window(window.into(), |_, window, cx| {
+    let image = cx.update_window(window, |_, window, cx| {
         window.draw(cx).clear(cx);
         window.render_to_image()
     })??;
