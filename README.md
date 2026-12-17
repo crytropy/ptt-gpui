@@ -2,7 +2,33 @@
 
 打開 `bbs-app.exe` 就會連上 PTT。斷線時狀態列會顯示，要自己按「重新連線」。網路悄悄斷掉時狀態列可能還寫「已連線」，這時也可以按。加上 `--fake-page` 只顯示內建的假**頁面**，不連線。`--fake-page --try-typing` 可以試打字：打的字會回顯在假**頁面**上，下面有一個 gpui-kit 的輸入框，狀態列顯示會送給**站台**的位元組，也不連線。
 
-加上 `--steady-cursor` 游標就不閃，三種開法都可以加；設定頁（#19）做好後改在那裡關。字級跟著視窗大小自動縮放，**格子畫面**一直是 80×24。
+## 設定
+
+按狀態列右邊的「設定」打開設定頁，可以改字型、字級、色盤、游標閃爍和連線的位址。`--fake-page` 沒有狀態列，所以沒有這個按鈕，但一樣照設定檔畫；想不連線試設定頁就用 `--fake-page --try-typing`。
+
+- **字型**：只列出全形剛好是半形兩倍寬的字型。換字型不會改變格子的大小，原因在 `docs/adr/0003-chosen-fonts-are-drawn-in-the-bundled-grid.md`。
+- **字級**：預設跟著視窗大小自動縮放。也可以選固定的字級，視窗放不下時還是會縮小，因為**格子畫面**一直是完整的 80×24。
+- **色盤**：PCMan（預設）、VGA、Campbell（Windows 終端機的）。
+- **游標閃爍**：平常在這裡關。`--steady-cursor` 只讓這一次不閃，不改設定檔，開著時設定頁的開關沒有作用；三種開法都可以加。
+- **位址**：只接受 `wss://`，不能放帳號密碼。按 Enter 或關掉設定頁就存，按「重新連線」才會用新的位址。
+
+改了馬上存進 `%APPDATA%\ptt-gpui\settings.toml`，裡面沒有密碼：
+
+```toml
+cursor_blinks = true
+palette = "pcman"
+
+[font]
+family = "Sarasa Mono TC"
+size = 22
+
+[[sites]]
+connection = "websocket"
+address = "wss://ws.ptt.cc/bbs"
+encoding = "big5-uao"
+```
+
+沒寫的項目用預設值；沒寫 `size` 就是跟著視窗大小。`palette` 可以是 `pcman`、`vga`、`campbell`。`[[sites]]` 可以有好幾筆，現在只用第一筆。檔案不存在就全部用預設值。檔案讀不懂也全部用預設值，設定頁會寫是哪一行；下次改設定時，原本的檔案會改名成 `settings.broken.toml` 留著。
 
 ## 鍵盤
 

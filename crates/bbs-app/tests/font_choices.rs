@@ -3,12 +3,15 @@ use std::time::Instant;
 use bbs_app::{bundled_font, font_choices};
 use gpui::TextSystem;
 
+const HEADLESS_HAS_NO_FONTS: bool = cfg!(windows);
+
 fn main() {
     only_fonts_whose_wide_characters_are_twice_as_wide_are_offered();
 }
 
 fn only_fonts_whose_wide_characters_are_twice_as_wide_are_offered() {
-    let platform = gpui_kit::platform::current_platform(true);
+    let is_headless = !HEADLESS_HAS_NO_FONTS;
+    let platform = gpui_kit::platform::current_platform(is_headless);
     let text_system = TextSystem::new(platform.text_system());
     text_system
         .add_fonts(vec![bundled_font::DATA.into()])
