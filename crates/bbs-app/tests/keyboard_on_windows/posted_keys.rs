@@ -1,9 +1,14 @@
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::Duration;
 
-use bbs_app::live_window::LiveWindow;
+use bbs_app::live_window::{LiveWindow, Paste};
 use bbs_net::recording::Recording;
 use bbs_net::test_support::FakeServer;
-use gpui::{AppContext, AsyncApp};
+use gpui::{
+    AppContext, AsyncApp, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
+    Styled, Window, div,
+};
 use windows::Win32::UI::Input::Ime::ImmGetContext;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_PAINT};
@@ -150,7 +155,51 @@ fn reserved_keys() -> Vec<Press> {
             }
         }
     }
+    keys.retain(|key| !paste_shortcuts().contains(key));
     keys
+}
+
+fn paste_shortcuts() -> [Press; 2] {
+    [
+        (VK_V, vec![VK_CONTROL, VK_SHIFT]),
+        (VK_INSERT, vec![VK_SHIFT]),
+    ]
+}
+
+struct SeesPasteInsteadOfTheLiveWindow {
+    live: Entity<LiveWindow>,
+    pastes: Rc<Cell<usize>>,
+}
+
+impl Render for SeesPasteInsteadOfTheLiveWindow {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let pastes = self.pastes.clone();
+        div()
+            .size_full()
+            .capture_action(move |_: &Paste, _, cx| {
+                cx.stop_propagation();
+                pastes.set(pastes.get() + 1);
+            })
+            .child(self.live.clone())
+    }
+}
+
+pub async fn paste_shortcuts_paste_and_send_no_key(cx: &mut AsyncApp) {
+    let site = FakeServer::start(Recording::default());
+    let session = connected_session(&site, cx).await;
+    let pastes = Rc::new(Cell::new(0));
+    let seen = pastes.clone();
+    let window = TestWindow::open_hidden(cx, |window, cx| {
+        let live = cx.new(|cx| LiveWindow::new(session, window, cx));
+        cx.new(|_| SeesPasteInsteadOfTheLiveWindow { live, pastes: seen })
+    })
+    .await;
+    for (index, (key, held)) in paste_shortcuts().into_iter().enumerate() {
+        window.post(key, &held);
+        wait_until("paste", cx, |_| pastes.get() == index + 1).await;
+    }
+    assert_sent(&window, &site, &[((VK_RETURN, vec![]), b"\r")], cx).await;
+    println!("both paste shortcuts paste");
 }
 
 pub async fn reserved_keys_send_nothing(cx: &mut AsyncApp) {

@@ -95,7 +95,7 @@ fn type_before_the_hang_up_shows(session: &Entity<Session>, log: &Path, cx: &mut
     {
         assert!(Instant::now() < deadline, "a failed send is not logged");
         std::thread::sleep(Duration::from_millis(5));
-        session.read_with(cx, |session, _| session.send(b"swordfish".to_vec()));
+        session.update(cx, |session, _| session.send(b"swordfish".to_vec()));
     }
 }
 

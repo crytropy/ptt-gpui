@@ -58,11 +58,15 @@ impl TextToSend {
 
 pub fn text_to_send(text: &str) -> TextToSend {
     let printable: String = text.chars().filter(|c| !c.is_control()).collect();
-    match encode(&printable) {
+    encode_what_has_a_code(&printable)
+}
+
+pub(crate) fn encode_what_has_a_code(text: &str) -> TextToSend {
+    match encode(text) {
         Ok(bytes) => TextToSend::all(bytes),
         Err(error) => {
             let without_code = error.characters().to_vec();
-            let rest = printable.replace(&without_code[..], "");
+            let rest = text.replace(&without_code[..], "");
             TextToSend {
                 bytes: encode(&rest).expect("every character without a code was taken out"),
                 without_code,

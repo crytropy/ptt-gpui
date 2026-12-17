@@ -40,14 +40,17 @@ encoding = "big5-uao"
 
 **格子畫面**有焦點時輸入法是開著的，所以打帳號、密碼和單鍵指令前，微軟注音要先按 Shift 切到英文。輸入法在組字時，方向鍵、Enter、Esc 這些鍵由輸入法先用；沒有在組字就照樣送給**站台**。
 
+按 Ctrl+Shift+V 或 Shift+Insert 貼上。換行會變成 Enter，Tab 變成 4 個空格，ESC 這類控制字元會拿掉。長的內容分段慢慢送（一秒五、六百個中文字），狀態列會寫「貼上中」，這時打的字等貼完才送；按「停止貼上」、重新連線或斷線時，還沒送的都丟掉，不會接著送進新的連線。裡面有 Big5-UAO 沒有的字時，會先列出是哪些字，問要不要去掉它們再貼，回答之前什麼都不送。在編輯器以外的**頁面**貼多行文字，等於真的按了好幾次 Enter。原因在 `docs/adr/0003-a-paste-belongs-to-its-connection.md`。
+
 **保留鍵清單**（不送給**站台**）：
 
 | 鍵 | 給誰用 |
 | --- | --- |
 | Alt+F4、Alt+空白鍵、Alt+Tab、Win 鍵的組合、Ctrl+Esc、Ctrl+Shift+Esc | Windows |
 | Shift+F10 | gpui-kit 的右鍵選單 |
+| Ctrl+Shift+V、Shift+Insert | 貼上 |
 | 其他 Alt 組合（包括 Ctrl+Alt，但打得出字的 AltGr 會送）、其他 F1～F12（單獨按，或加 Shift、Ctrl）、Insert、Delete、Shift+Delete | 還沒有人用 |
-| Ctrl+Shift 加任何鍵、Ctrl+Insert、Shift+Insert | 還沒有人用（除錯版的 Ctrl+Shift+I 是 gpui-kit 的檢查器）；複製（#16）和貼上（#17）從這裡挑，不要拿 Ctrl+C、Ctrl+V |
+| Ctrl+Shift 加其他鍵、Ctrl+Insert | 還沒有人用（除錯版的 Ctrl+Shift+I 是 gpui-kit 的檢查器）；複製（#16）從這裡挑，不要拿 Ctrl+C |
 | Ctrl+數字、Ctrl+符號 | 還沒有人用（縮放跟著視窗大小走，不需要快捷鍵） |
 | Ctrl+空白鍵、Enter、Backspace、Tab、Delete、方向鍵、Home、End、PgUp、PgDn | 還沒有人用（Ctrl+空白鍵不要拿來用，有些輸入法用它開關） |
 | Shift+方向鍵、Home、End、PgUp、PgDn | 還沒有人用 |
