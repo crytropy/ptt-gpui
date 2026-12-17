@@ -8,11 +8,11 @@ use bbs_app::{
     launch::{self, Launch, LaunchMode},
     live_window::LiveWindow,
     log_file,
+    passwords::Passwords,
     session::Session,
     settings_store::SettingsStore,
     typing_trial::TypingTrial,
 };
-use bbs_net::ConnectOptions;
 use gpui::{
     App, AppContext, Bounds, Entity, Render, TitlebarOptions, Window, WindowBounds, WindowOptions,
     px, size,
@@ -90,6 +90,7 @@ fn run(launch: Launch) {
             bundled_font::install(cx).expect("the bundled font loads");
             quit_when_last_window_closes(cx);
             let settings = cx.new(|_| SettingsStore::open(settings_path()));
+            let passwords = cx.new(|_| Passwords::of_this_computer());
             match launch.mode {
                 LaunchMode::FakePage => open_window(cx, move |_, cx| {
                     let model = cx.new(|_| fake_page());
@@ -98,19 +99,22 @@ fn run(launch: Launch) {
                     grid
                 }),
                 LaunchMode::TypingTrial => open_window(cx, move |window, cx| {
-                    let trial =
-                        cx.new(|cx| TypingTrial::new(window, cx).with_settings(settings.clone()));
+                    let trial = cx.new(|cx| {
+                        TypingTrial::new(window, cx)
+                            .with_settings(settings.clone(), passwords.clone())
+                    });
                     let grid = trial.read(cx).grid().clone();
                     grid_follows(&grid, &settings, launch.cursor_blinks, cx);
                     trial
                 }),
                 LaunchMode::Connected => open_window(cx, move |window, cx| {
-                    let options =
-                        ConnectOptions::new(settings.read(cx).settings().site().endpoint());
-                    let session = cx.new(|cx| Session::start(options, cx));
+                    let site = settings.read(cx).settings().site();
+                    let session = cx.new(|cx| Session::start(&site, cx));
                     next_connection_follows(&session, &settings, cx);
                     let live = cx.new(|cx| {
-                        LiveWindow::new(session, window, cx).with_settings(settings.clone())
+                        let mut live = LiveWindow::new(session, window, cx);
+                        live.give_settings(settings.clone(), passwords, cx);
+                        live
                     });
                     let grid = live.read(cx).grid().clone();
                     grid_follows(&grid, &settings, launch.cursor_blinks, cx);

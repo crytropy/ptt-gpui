@@ -7,7 +7,7 @@ use gpui::{
 use gpui_kit::component::input::{Input, InputState};
 
 use crate::{
-    fake_page::fake_page, grid_view::GridView, settings_page::settings_button,
+    fake_page::fake_page, grid_view::GridView, passwords::Passwords, settings_page::SettingsAccess,
     settings_store::SettingsStore, status_bar::status_bar,
 };
 
@@ -20,7 +20,7 @@ pub struct TypingTrial {
     field: Entity<InputState>,
     echo: Decoder,
     sent: Vec<u8>,
-    settings: Option<Entity<SettingsStore>>,
+    settings: Option<SettingsAccess>,
 }
 
 impl TypingTrial {
@@ -52,8 +52,16 @@ impl TypingTrial {
         }
     }
 
-    pub fn with_settings(mut self, store: Entity<SettingsStore>) -> Self {
-        self.settings = Some(store);
+    pub fn with_settings(
+        mut self,
+        store: Entity<SettingsStore>,
+        passwords: Entity<Passwords>,
+    ) -> Self {
+        self.settings = Some(SettingsAccess {
+            store,
+            passwords,
+            connect_to: None,
+        });
         self
     }
 
@@ -105,8 +113,9 @@ impl Render for TypingTrial {
             .child(
                 status_bar(format!("會送給站台：{}", self.sent_in_hex()))
                     .when_some(notice, |bar, notice| bar.right(notice))
-                    .when_some(self.settings.as_ref(), |bar, store| {
-                        bar.right(settings_button(store))
+                    .when_some(self.settings.as_ref(), |bar, settings| {
+                        bar.right(settings.sites_button())
+                            .right(settings.settings_button())
                     }),
             )
     }

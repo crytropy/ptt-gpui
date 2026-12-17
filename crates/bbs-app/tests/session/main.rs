@@ -1,6 +1,7 @@
 mod input_method;
 mod keyboard;
 mod pasting;
+mod saved_password;
 mod scrolling;
 mod typing_trial;
 
@@ -9,6 +10,7 @@ use std::io::Read;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use bbs_app::destination::Destination;
 use bbs_app::live_window::{LiveWindow, RECONNECT_BUTTON};
 use bbs_app::session::{ConnectionStatus, Session};
 use bbs_net::ConnectOptions;
@@ -49,10 +51,10 @@ struct Client<'a> {
 }
 
 impl<'a> Client<'a> {
-    fn open(options: ConnectOptions, cx: &'a mut TestAppContext) -> Self {
+    fn open(destination: impl Into<Destination>, cx: &'a mut TestAppContext) -> Self {
         cx.executor().allow_parking();
         cx.update(gpui_kit::init);
-        let session = cx.new(|cx| Session::start(options, cx));
+        let session = cx.new(|cx| Session::start(destination, cx));
         let renders = Rc::new(Cell::new(0));
         let (window, cx) = cx.add_window_view({
             let (session, renders) = (session.clone(), renders.clone());

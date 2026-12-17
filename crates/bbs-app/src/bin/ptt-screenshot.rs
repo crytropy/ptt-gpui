@@ -6,7 +6,7 @@ use anyhow::{Context, Result, bail};
 use bbs_app::{
     fake_page::fake_page,
     paint_plan::Visible,
-    screenshot::{self, Shot},
+    screenshot::{self, Shot, SiteDialog},
     settings::Settings,
     settings_store::SettingsFile,
 };
@@ -17,6 +17,7 @@ const USAGE: &str = "\
 usage:
   ptt-screenshot [--scale FACTOR] [--size WIDTHxHEIGHT] [--blinked-out]
                  [--settings SETTINGS.toml] [--settings-page]
+                 [--site-list | --site-form | --site-removal]
                  [--replay RECORDING [--at MILLIS]] OUT.png
       Draws a page in the background and saves it as a PNG.
       Without --replay, it is the fake page.
@@ -27,7 +28,9 @@ usage:
       window of bbs-app measures at that scale.
       The cursor and blinking text are shown. With --blinked-out, they are hidden.
       With --settings, the font, font size and palette are the ones in SETTINGS.toml.
-      With --settings-page, the settings page is open.";
+      With --settings-page, the settings page is open.
+      With --site-list, it is open at the sites. With --site-form or --site-removal, the
+      dialog that changes or removes the first site is open over it.";
 
 const LARGEST_SIDE: u32 = 8192;
 
@@ -37,6 +40,7 @@ struct Request {
     visible: Visible,
     settings: Option<PathBuf>,
     with_settings_page: bool,
+    site_dialog: Option<SiteDialog>,
     recording: Option<PathBuf>,
     until: Option<Duration>,
     path: PathBuf,
@@ -48,6 +52,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
     let mut visible = Visible::EVERYTHING;
     let mut settings = None;
     let mut with_settings_page = false;
+    let mut site_dialog = None;
     let mut recording = None;
     let mut until = None;
     let mut path = None;
@@ -63,6 +68,9 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
             }
             "--settings" => settings = Some(PathBuf::from(arguments.next()?)),
             "--settings-page" => with_settings_page = true,
+            "--site-list" => site_dialog = Some(SiteDialog::List),
+            "--site-form" => site_dialog = Some(SiteDialog::Form),
+            "--site-removal" => site_dialog = Some(SiteDialog::Removal),
             "--replay" => recording = Some(PathBuf::from(arguments.next()?)),
             "--at" => until = Some(Duration::from_millis(arguments.next()?.parse().ok()?)),
             flag if flag.starts_with("--") => return None,
@@ -79,7 +87,8 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
         size,
         visible,
         settings,
-        with_settings_page,
+        with_settings_page: with_settings_page || site_dialog.is_some(),
+        site_dialog,
         recording,
         until,
         path: path?,
@@ -123,6 +132,7 @@ fn run(request: &Request) -> Result<()> {
             None => Settings::default(),
         },
         with_settings_page: request.with_settings_page,
+        site_dialog: request.site_dialog,
         scale_factor: request.scale_factor,
         size: request
             .size

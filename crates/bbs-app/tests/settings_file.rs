@@ -210,10 +210,7 @@ fn an_address_is_encrypted_names_a_host_and_has_no_login_in_it() {
         ("wss:///bbs", SiteError::NoHost),
         ("wss://:443/bbs", SiteError::NoHost),
         ("wss://exam ple.invalid/bbs", SiteError::NoHost),
-        (
-            "wss://me:hunter2@example.invalid/bbs",
-            SiteError::HasLogin,
-        ),
+        ("wss://me:hunter2@example.invalid/bbs", SiteError::HasLogin),
         ("wss://me@example.invalid", SiteError::HasLogin),
     ];
     for (address, error) in refused {
@@ -280,20 +277,32 @@ fn listed(settings: &Settings) -> Vec<&str> {
 
 #[test]
 fn sites_are_added_changed_removed_and_the_one_connected_to_comes_first() {
-    let [one, two, three] = ["wss://one.invalid", "wss://two.invalid", "wss://three.invalid"]
-        .map(|address| Site::websocket(address).unwrap());
+    let [one, two, three] = [
+        "wss://one.invalid",
+        "wss://two.invalid",
+        "wss://three.invalid",
+    ]
+    .map(|address| Site::websocket(address).unwrap());
     let mut settings = Settings::default();
     settings.put_site(None, one.clone());
     settings.put_site(None, two.clone());
     assert_eq!(
         listed(&settings),
-        ["wss://ws.ptt.cc/bbs", "wss://one.invalid", "wss://two.invalid"]
+        [
+            "wss://ws.ptt.cc/bbs",
+            "wss://one.invalid",
+            "wss://two.invalid"
+        ]
     );
     settings.put_site(Some(&one), three.clone());
     settings.connect_first_to(&two);
     assert_eq!(
         listed(&settings),
-        ["wss://two.invalid", "wss://ws.ptt.cc/bbs", "wss://three.invalid"]
+        [
+            "wss://two.invalid",
+            "wss://ws.ptt.cc/bbs",
+            "wss://three.invalid"
+        ]
     );
     settings.remove_site(&two);
     settings.remove_site(&Site::ptt());

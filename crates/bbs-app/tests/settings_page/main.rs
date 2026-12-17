@@ -1,3 +1,5 @@
+mod sites;
+
 use std::fs;
 use std::path::PathBuf;
 
@@ -6,10 +8,13 @@ use bbs_app::{
     grid_view::GridView,
     look::Look,
     palette::Palette,
+    passwords::Passwords,
+    passwords_in_memory::PasswordsInMemory,
     session::Session,
     settings::Settings,
-    settings_page::{ADDRESS_ERROR, ADDRESS_FIELD, PROBLEM, SETTINGS_BUTTON},
+    settings_page::{PROBLEM, SETTINGS_BUTTON, SITES_BUTTON},
     settings_store::SettingsStore,
+    site::Site,
     typing_trial::TypingTrial,
 };
 use bbs_net::ConnectOptions;
@@ -25,6 +30,7 @@ struct Program<'a> {
     store: Entity<SettingsStore>,
     trial: Entity<TypingTrial>,
     grid: Entity<GridView>,
+    kept: PasswordsInMemory,
     cx: &'a mut VisualTestContext,
 }
 
@@ -34,6 +40,18 @@ impl<'a> Program<'a> {
     }
 
     fn start_with(contents: Option<&str>, may_blink: bool, cx: &'a mut TestAppContext) -> Self {
+        let kept = PasswordsInMemory::default();
+        let passwords = Passwords::kept_in(kept.clone());
+        Self::start_keeping(kept, passwords, contents, may_blink, cx)
+    }
+
+    fn start_keeping(
+        kept: PasswordsInMemory,
+        passwords: Passwords,
+        contents: Option<&str>,
+        may_blink: bool,
+        cx: &'a mut TestAppContext,
+    ) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("settings.toml");
         if let Some(contents) = contents {
@@ -41,9 +59,11 @@ impl<'a> Program<'a> {
         }
         cx.update(gpui_kit::init);
         let store = cx.new(|_| SettingsStore::open(Some(path.clone())));
+        let passwords = cx.new(|_| passwords);
         let mut trial = None;
         let (_, cx) = cx.add_window_view(|window, cx| {
-            let opened = cx.new(|cx| TypingTrial::new(window, cx).with_settings(store.clone()));
+            let opened =
+                cx.new(|cx| TypingTrial::new(window, cx).with_settings(store.clone(), passwords));
             grid_follows(&opened.read(cx).grid().clone(), &store, may_blink, cx);
             trial = Some(opened.clone());
             Root::new(opened, window, cx)
@@ -57,6 +77,7 @@ impl<'a> Program<'a> {
             store,
             trial,
             grid,
+            kept,
             cx,
         }
     }
@@ -68,8 +89,16 @@ impl<'a> Program<'a> {
     }
 
     fn open_settings(&mut self) {
+        self.open_with(SETTINGS_BUTTON);
+    }
+
+    fn open_sites(&mut self) {
+        self.open_with(SITES_BUTTON);
+    }
+
+    fn open_with(&mut self, button: &'static str) {
         self.draw();
-        let button = self.cx.debug_bounds(SETTINGS_BUTTON).expect("a button");
+        let button = self.cx.debug_bounds(button).expect("a button");
         self.cx.simulate_click(button.center(), Modifiers::none());
         std::thread::sleep(std::time::Duration::from_millis(400));
         self.draw();
@@ -97,10 +126,26 @@ impl<'a> Program<'a> {
         self.draw();
     }
 
-    fn type_address(&mut self, address: &str) {
-        self.cx.update(|window, cx| window.click(ADDRESS_FIELD, cx));
+    fn click_on(&mut self, id: &'static str) {
+        self.draw();
+        self.cx.update(|window, cx| window.click(id, cx));
+        self.draw();
+    }
+
+    fn type_into(&mut self, field: &'static str, text: &str) {
+        self.click_on(field);
         self.press("secondary-a");
-        self.cx.simulate_input(address);
+        self.cx.simulate_input(text);
+        self.draw();
+    }
+
+    fn labels(&mut self) -> Vec<String> {
+        self.draw();
+        self.cx.update(|window, _| {
+            let elements = window.elements();
+            let labels = elements.iter().filter_map(|element| element.label());
+            labels.map(str::to_owned).collect()
+        })
     }
 
     fn settings(&self) -> Settings {
@@ -193,36 +238,6 @@ fn a_font_that_is_gone_is_drawn_with_the_bundled_one_and_can_be_replaced(cx: &mu
 }
 
 #[gpui::test]
-fn an_address_is_kept_once_it_is_complete(cx: &mut TestAppContext) {
-    let mut program = Program::start(cx);
-    program.open_settings();
-    program.click("連線");
-    program.type_address("ws://example.invalid/bbs");
-    program.press("enter");
-    assert!(program.cx.debug_bounds(ADDRESS_ERROR).is_some());
-    assert_eq!(program.settings(), Settings::default());
-
-    program.type_address("wss://example.invalid/bbs");
-    program.draw();
-    assert_eq!(program.settings(), Settings::default());
-    program.press("enter");
-    assert!(program.cx.debug_bounds(ADDRESS_ERROR).is_none());
-    let restarted = program.after_a_restart();
-    assert_eq!(restarted.site().address(), "wss://example.invalid/bbs");
-}
-
-#[gpui::test]
-fn an_address_typed_before_closing_the_page_is_kept(cx: &mut TestAppContext) {
-    let mut program = Program::start(cx);
-    program.open_settings();
-    program.click("連線");
-    program.type_address("wss://example.invalid/bbs");
-    program.press("escape");
-    let restarted = program.after_a_restart();
-    assert_eq!(restarted.site().address(), "wss://example.invalid/bbs");
-}
-
-#[gpui::test]
 fn typing_goes_to_the_page_while_it_is_open_and_back_to_the_grid_after(cx: &mut TestAppContext) {
     let mut program = Program::start(cx);
     program.open_settings();
@@ -292,8 +307,8 @@ fn a_new_address_waits_for_the_person_to_reconnect(cx: &mut TestAppContext) {
     assert!(wait(cx, &can_reconnect));
 
     store.update(cx, |store, cx| {
-        let site = bbs_app::site::Site::websocket(&address).unwrap();
-        store.change(|settings| settings.set_site(site), cx);
+        let site = Site::websocket(&address).unwrap();
+        store.change(|settings| settings.put_site(Some(&Site::ptt()), site), cx);
     });
     cx.run_until_parked();
     std::thread::sleep(std::time::Duration::from_millis(200));

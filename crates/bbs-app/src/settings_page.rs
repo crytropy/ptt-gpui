@@ -6,21 +6,22 @@ use gpui_kit::component::{
     Sizable, WindowExt,
     alert::Alert,
     button::Button,
-    input::{Input, InputEvent, InputState},
-    setting::{SettingField, SettingGroup, SettingItem, SettingPage, Settings as SettingsView},
+    setting::{
+        SelectIndex, SettingField, SettingGroup, SettingItem, SettingPage, Settings as SettingsView,
+    },
 };
 
 use crate::{
     bundled_font, font_choices,
     palette::Palette,
+    passwords::Passwords,
     settings::{FontSettings, Settings},
     settings_store::{Problem, SettingsStore},
-    site::{SiteError, Site},
+    site_list::{ConnectTo, SiteList},
 };
 
 pub const SETTINGS_BUTTON: &str = "settings";
-pub const ADDRESS_FIELD: &str = "address";
-pub const ADDRESS_ERROR: &str = "address-error";
+pub const SITES_BUTTON: &str = "sites";
 pub const PROBLEM: &str = "settings-problem";
 
 const WIDTH: f32 = 720.0;
@@ -30,51 +31,67 @@ const SPACE_AROUND: f32 = 200.0;
 const FOLLOWS_THE_WINDOW: &str = "window";
 const FONT_SIZES: [u16; 12] = [12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48];
 
-pub fn settings_button(store: &Entity<SettingsStore>) -> Button {
-    let store = store.clone();
-    Button::new(SETTINGS_BUTTON)
-        .small()
-        .label("設定")
-        .debug_selector(|| SETTINGS_BUTTON.to_owned())
-        .on_click(move |_, window, cx| open(&store, window, cx))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FirstShown {
+    Appearance,
+    Sites,
 }
 
-pub fn open(store: &Entity<SettingsStore>, window: &mut Window, cx: &mut App) {
-    let page = cx.new(|cx| SettingsPage::new(store.clone(), window, cx));
-    window.open_dialog(cx, move |dialog, window, _| {
-        let height =
-            (f32::from(window.viewport_size().height) - SPACE_AROUND).clamp(SHORTEST, TALLEST);
-        let closing = page.clone();
-        dialog
-            .title("設定")
-            .w(px(WIDTH))
-            .font_family(bundled_font::FAMILY)
-            .on_ok(|_, _, _| false)
-            .on_close(move |_, _, cx| closing.update(cx, |page, cx| page.use_typed_address(cx)))
-            .child(div().h(px(height)).child(page.clone()))
-    });
+#[derive(Clone)]
+pub struct SettingsAccess {
+    pub store: Entity<SettingsStore>,
+    pub passwords: Entity<Passwords>,
+    pub connect_to: Option<ConnectTo>,
 }
 
-pub struct SettingsPage {
+impl SettingsAccess {
+    pub fn settings_button(&self) -> Button {
+        self.button(SETTINGS_BUTTON, "設定", FirstShown::Appearance)
+    }
+
+    pub fn sites_button(&self) -> Button {
+        self.button(SITES_BUTTON, "站台", FirstShown::Sites)
+    }
+
+    fn button(&self, id: &'static str, label: &'static str, first_shown: FirstShown) -> Button {
+        let access = self.clone();
+        Button::new(id)
+            .small()
+            .label(label)
+            .debug_selector(|| id.to_owned())
+            .on_click(move |_, window, cx| access.open(first_shown, window, cx))
+    }
+
+    pub fn open(&self, first_shown: FirstShown, window: &mut Window, cx: &mut App) {
+        let page = cx.new(|cx| SettingsPage::new(self, first_shown, cx));
+        window.open_dialog(cx, move |dialog, window, _| {
+            let height =
+                (f32::from(window.viewport_size().height) - SPACE_AROUND).clamp(SHORTEST, TALLEST);
+            dialog
+                .title("設定")
+                .w(px(WIDTH))
+                .font_family(bundled_font::FAMILY)
+                .on_ok(|_, _, _| false)
+                .child(div().h(px(height)).child(page.clone()))
+        });
+    }
+}
+
+struct SettingsPage {
     store: Entity<SettingsStore>,
     font_families: Vec<String>,
-    address: Entity<InputState>,
-    address_error: Option<SiteError>,
-    _subscriptions: [Subscription; 2],
+    sites: Entity<SiteList>,
+    first_shown: FirstShown,
+    _follows_the_settings: Subscription,
 }
 
 impl SettingsPage {
-    fn new(store: Entity<SettingsStore>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let site = store.read(cx).settings().site();
-        let address =
-            cx.new(|cx| InputState::new(window, cx).default_value(site.address().to_owned()));
-        let subscriptions = [
-            cx.observe(&store, |_, _, cx| cx.notify()),
-            cx.subscribe(&address, |this, _, event, cx| match event {
-                InputEvent::Blur | InputEvent::PressEnter { .. } => this.use_typed_address(cx),
-                InputEvent::Change | InputEvent::Focus => {}
-            }),
-        ];
+    fn new(access: &SettingsAccess, first_shown: FirstShown, cx: &mut Context<Self>) -> Self {
+        let SettingsAccess {
+            store,
+            passwords,
+            connect_to,
+        } = access.clone();
         let text_system = cx.text_system().clone();
         cx.spawn(async move |this, cx| {
             let families = cx
@@ -89,30 +106,12 @@ impl SettingsPage {
         })
         .detach();
         Self {
+            sites: cx.new(|cx| SiteList::new(store.clone(), passwords, connect_to, cx)),
+            _follows_the_settings: cx.observe(&store, |_, _, cx| cx.notify()),
             store,
             font_families: Vec::new(),
-            address,
-            address_error: None,
-            _subscriptions: subscriptions,
+            first_shown,
         }
-    }
-
-    fn use_typed_address(&mut self, cx: &mut Context<Self>) {
-        let typed = Site::websocket(&self.address.read(cx).value());
-        self.address_error = typed.as_ref().err().copied();
-        if let Ok(site) = typed {
-            self.store.update(cx, |store, cx| {
-                store.change(|settings| { let old = settings.site(); settings.put_site(Some(&old), site) }, cx);
-            });
-        }
-        cx.notify();
-    }
-
-    fn go_back_to_ptt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.address.update(cx, |address, cx| {
-            address.set_value(Site::ptt().address().to_owned(), window, cx);
-        });
-        self.use_typed_address(cx);
     }
 
     fn dropdown(
@@ -211,40 +210,12 @@ impl SettingsPage {
         options
     }
 
-    fn connection(&self, cx: &mut Context<Self>) -> SettingPage {
-        let this = cx.entity();
-        let (dirty, reset) = (this.clone(), this.clone());
-        let address = SettingField::render(move |_, _, cx| {
-            let page = this.read(cx);
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(
-                    Input::new(&page.address)
-                        .id(ADDRESS_FIELD)
-                        .aria_label("位址"),
-                )
-                .when_some(page.address_error, |field, error| {
-                    field.child(
-                        div()
-                            .debug_selector(|| ADDRESS_ERROR.to_owned())
-                            .child(Alert::error("address-alert", error.message()).small()),
-                    )
-                })
-        })
-        .on_reset(
-            move |cx| dirty.read(cx).address.read(cx).value() != Site::ptt().address(),
-            move |window, cx| reset.update(cx, |page, cx| page.go_back_to_ptt(window, cx)),
-        );
+    fn connection(&self) -> SettingPage {
+        let sites = self.sites.clone();
         SettingPage::new("連線").group(
-            SettingGroup::new().item(
-                SettingItem::new("位址", address)
-                    .layout(gpui::Axis::Vertical)
-                    .description(
-                        "WebSocket 加密連線，編碼是 Big5-UAO。按「重新連線」後才會用新的位址",
-                    ),
-            ),
+            SettingGroup::new()
+                .title("站台")
+                .item(SettingItem::render(move |_, _, _| sites.clone())),
         )
     }
 }
@@ -269,8 +240,12 @@ impl Render for SettingsPage {
                     SettingsView::new("settings-view")
                         .searchable(false)
                         .sidebar_width(px(160.0))
+                        .default_selected_index(SelectIndex {
+                            page_ix: self.first_shown as usize,
+                            group_ix: None,
+                        })
                         .page(self.appearance(cx))
-                        .page(self.connection(cx)),
+                        .page(self.connection()),
                 ),
             )
     }

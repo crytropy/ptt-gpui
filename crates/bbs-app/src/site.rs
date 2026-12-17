@@ -16,7 +16,7 @@ impl ConnectionKind {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Websocket => "WebSocket（加密）",
+            Self::Websocket => "WebSocket",
             Self::Ssh => "SSH",
         }
     }
