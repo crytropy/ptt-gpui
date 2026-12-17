@@ -44,7 +44,10 @@ async fn capture_hidden_window(shot: Shot, cx: &mut AsyncApp) -> Result<RgbaImag
     let options = WindowOptions {
         show: false,
         focus: false,
-        titlebar: Some(TitlebarOptions::default()),
+        titlebar: Some(TitlebarOptions {
+            appears_transparent: shot.title_bar,
+            ..Default::default()
+        }),
         window_bounds: Some(WindowBounds::Windowed(Bounds {
             origin: point(px(0.0), px(0.0)),
             size: size(px(INITIAL_WIDTH), px(INITIAL_HEIGHT)),
