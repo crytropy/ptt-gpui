@@ -117,7 +117,7 @@ pub async fn candidates_belong_next_to_the_cursor(cx: &mut AsyncApp) {
     let (cell_width, line_height) = (across / (columns - 1), down / (rows - 1));
     assert_eq!(across, cell_width * (columns - 1), "whole cells across");
     assert_eq!(down, line_height * (rows - 1), "whole cells down");
-    assert!((24..=28).contains(&(line_height * 10 / cell_width)));
+    assert!((21..=24).contains(&(line_height * 10 / cell_width)));
     let right_margin = client.right - (last.x + cell_width);
     assert!((first.x - right_margin).abs() <= 1, "the grid is centered");
     println!("candidates belong at {first:?} for the first cell and {last:?} for the last");

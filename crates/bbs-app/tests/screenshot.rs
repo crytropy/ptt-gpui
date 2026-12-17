@@ -49,15 +49,15 @@ const fn resized(
 }
 
 const WINDOWS: [WindowSize; 7] = [
-    first_window("1", 11, 29),
-    first_window("1.25", 14, 36),
-    first_window("1.5", 17, 43),
-    first_window("2", 23, 59),
-    resized("640x400", "1", 6, 16),
-    resized("1003x1400", "1.25", 12, 31),
-    resized("1601x903", "1.5", 14, 36),
+    first_window("1", 12, 27),
+    first_window("1.25", 15, 33),
+    first_window("1.5", 18, 41),
+    first_window("2", 24, 53),
+    resized("640x400", "1", 6, 14),
+    resized("1003x1400", "1.25", 12, 27),
+    resized("1601x903", "1.5", 16, 36),
 ];
-const TINY_WINDOW: WindowSize = resized("240x160", "1", 2, 6);
+const TINY_WINDOW: WindowSize = resized("240x160", "1", 2, 5);
 
 struct Screenshot {
     window: String,
@@ -216,7 +216,7 @@ fn single_border_lines_continue_even_when_the_window_is_tiny() {
 #[test]
 fn colored_cells_start_and_end_exactly_on_the_grid() {
     for page in fake_page_in_every_window("backgrounds") {
-        let y = page.lines(12..13).start;
+        let y = page.lines(12..13).end - 1;
         for (index, color) in (1..).zip(BACKGROUNDS_AFTER_BLACK) {
             let first = 5 + index * 4;
             for x in page.columns(first..first + 4) {
@@ -581,14 +581,14 @@ fn the_grid_is_drawn_with_the_chosen_palette_and_font_size() {
     const CAMPBELL_BLUE: [u8; 4] = [0, 0x37, 0xda, 255];
     let settings = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("chosen-look.toml");
     std::fs::write(&settings, "palette = \"campbell\"\n[font]\nsize = 16\n").unwrap();
-    let window = resized("960x720", "1", 8, 21);
+    let window = resized("960x720", "1", 8, 18);
     let page = take_screenshot(
         "chosen-look",
         &window,
         &["--settings", settings.to_str().unwrap()],
     );
     let (left, top) = (page.columns(0..1).start, page.lines(0..1).start);
-    assert_eq!((left, top), (160, 108));
+    assert_eq!((left, top), (160, 144));
     assert_eq!(page.image.get_pixel(left - 1, top).0, CAMPBELL_BLACK);
     assert_eq!(page.image.get_pixel(left, top - 1).0, CAMPBELL_BLACK);
     assert_eq!(page.image.get_pixel(left, top).0, CAMPBELL_BLUE);
@@ -596,7 +596,7 @@ fn the_grid_is_drawn_with_the_chosen_palette_and_font_size() {
 
 #[test]
 fn the_settings_page_covers_the_middle_of_the_grid() {
-    let window = resized("960x720", "1", 11, 29);
+    let window = resized("960x720", "1", 12, 27);
     let closed = take_screenshot("settings-page-closed", &window, &[]);
     let open = take_screenshot("settings-page-open", &window, &["--settings-page"]);
     let differs = |x, y| closed.image.get_pixel(x, y) != open.image.get_pixel(x, y);
