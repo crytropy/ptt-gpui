@@ -179,7 +179,5 @@ pub async fn windows_key_and_arrows_work_as_with_a_system_title_bar(cx: &mut Asy
             .count();
         println!("Win with {arrows:?}: {with_own_title_bar:?}");
     }
-    if moved == 0 {
-        println!("::warning::skipped: Win+arrow moves no window on this machine");
-    }
+    assert!(moved > 0, "Win+arrow moves no window on this machine");
 }

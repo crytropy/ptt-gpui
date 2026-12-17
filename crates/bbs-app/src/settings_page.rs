@@ -1,6 +1,6 @@
 use gpui::{
     App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    SharedString, Styled, Subscription, TextSystem, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_kit::component::{
     Sizable, WindowExt,
@@ -9,6 +9,7 @@ use gpui_kit::component::{
     setting::{
         SelectIndex, SettingField, SettingGroup, SettingItem, SettingPage, Settings as SettingsView,
     },
+    status_bar::StatusBar,
 };
 
 use crate::{
@@ -16,7 +17,7 @@ use crate::{
     palette::Palette,
     passwords::Passwords,
     settings::{FontSettings, Settings},
-    settings_store::{Problem, SettingsStore},
+    settings_store::{BROKEN_FILE, Problem, SettingsStore},
     site_list::{ConnectTo, SiteList},
 };
 
@@ -45,12 +46,9 @@ pub struct SettingsAccess {
 }
 
 impl SettingsAccess {
-    pub fn settings_button(&self) -> Button {
-        self.button(SETTINGS_BUTTON, "設定", FirstShown::Appearance)
-    }
-
-    pub fn sites_button(&self) -> Button {
-        self.button(SITES_BUTTON, "站台", FirstShown::Sites)
+    pub(crate) fn add_buttons_to(&self, bar: StatusBar) -> StatusBar {
+        bar.right(self.button(SITES_BUTTON, "站台", FirstShown::Sites))
+            .right(self.button(SETTINGS_BUTTON, "設定", FirstShown::Appearance))
     }
 
     fn button(&self, id: &'static str, label: &'static str, first_shown: FirstShown) -> Button {
@@ -153,7 +151,7 @@ impl SettingsPage {
                         SettingItem::new(
                             "字型",
                             self.dropdown(
-                                self.font_options(&font),
+                                self.font_options(&font, cx.text_system()),
                                 |settings| settings.font.family.clone().into(),
                                 |settings, family| settings.font.family = family.to_owned(),
                             ),
@@ -176,14 +174,14 @@ impl SettingsPage {
                         self.dropdown(
                             Palette::ALL
                                 .map(|palette| {
-                                    (palette_id(palette).into(), palette_name(palette).into())
+                                    (palette_name(palette).into(), palette_name(palette).into())
                                 })
                                 .to_vec(),
-                            |settings| palette_id(settings.palette).into(),
-                            |settings, id| {
+                            |settings| palette_name(settings.palette).into(),
+                            |settings, name| {
                                 let chosen = Palette::ALL
                                     .into_iter()
-                                    .find(|palette| palette_id(*palette) == id);
+                                    .find(|palette| palette_name(*palette) == name);
                                 settings.palette = chosen.unwrap_or_default();
                             },
                         ),
@@ -192,7 +190,11 @@ impl SettingsPage {
             )
     }
 
-    fn font_options(&self, font: &FontSettings) -> Vec<(SharedString, SharedString)> {
+    fn font_options(
+        &self,
+        font: &FontSettings,
+        text_system: &TextSystem,
+    ) -> Vec<(SharedString, SharedString)> {
         let mut families = vec![bundled_font::FAMILY];
         families.extend(self.font_families.iter().map(String::as_str));
         families.push(&font.family);
@@ -201,6 +203,8 @@ impl SettingsPage {
             if options.iter().all(|(listed, _)| listed != family) {
                 let name = if family == bundled_font::FAMILY {
                     "更紗等寬黑體 TC（內附）".into()
+                } else if !font_choices::is_installed(family, text_system) {
+                    format!("{family}（沒有安裝，現在用內附的）").into()
                 } else {
                     SharedString::from(family.to_owned())
                 };
@@ -256,9 +260,12 @@ fn problem_text(problem: Problem) -> String {
         Problem::Unreadable { line } => {
             let place = line.map_or(String::new(), |line| format!("（第 {line} 行）"));
             format!(
-                "設定檔讀不懂{place}，現在用的是預設值。下次改設定時，原本的檔案會改名成 settings.broken.toml"
+                "設定檔讀不懂{place}，現在用的是預設值。下次改設定時，原本的檔案會改名成 {BROKEN_FILE}"
             )
         }
+        Problem::UnusableSites { first_line, count } => format!(
+            "設定檔裡有 {count} 筆站台不能用（第一筆在第 {first_line} 行），所以沒有列在清單裡。它們會照原樣留在設定檔，要改就自己改檔案"
+        ),
         Problem::NotSaved => "設定存不進檔案，關掉程式就會不見".to_owned(),
         Problem::NowhereToSave => "找不到 %APPDATA%，設定只在這次有效".to_owned(),
     }
@@ -286,14 +293,6 @@ fn shown_size(settings: &Settings) -> SharedString {
 
 fn choose_size(settings: &mut Settings, chosen: &str) {
     settings.font.size = chosen.parse().ok();
-}
-
-fn palette_id(palette: Palette) -> &'static str {
-    match palette {
-        Palette::Pcman => "pcman",
-        Palette::Vga => "vga",
-        Palette::Campbell => "campbell",
-    }
 }
 
 fn palette_name(palette: Palette) -> &'static str {

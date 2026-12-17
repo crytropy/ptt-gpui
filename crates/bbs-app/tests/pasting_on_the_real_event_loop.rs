@@ -2,8 +2,10 @@ use std::process::exit;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use bbs_app::destination::Destination;
 use bbs_app::pasted_text::{BYTES_PER_PIECE, text_to_paste};
 use bbs_app::session::{ConnectionStatus, Session};
+use bbs_app::site::Site;
 use bbs_app::upstream::PAUSE_BETWEEN_PIECES;
 use bbs_net::ConnectOptions;
 use bbs_net::recording::Recording;
@@ -37,7 +39,11 @@ async fn paste_thousands_of_bytes(cx: &mut AsyncApp) {
             Vec::new()
         }
     });
-    let session = cx.new(|cx| Session::start(ConnectOptions::new(site.endpoint()), cx));
+    let destination = Destination {
+        options: ConnectOptions::new(site.endpoint()),
+        site: Site::ptt(),
+    };
+    let session = cx.new(|cx| Session::start(destination, cx));
     while session.read_with(cx, |session, _| session.status()) != ConnectionStatus::Connected {
         cx.background_executor().timer(TICK).await;
     }

@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription, Window, div,
-    prelude::FluentBuilder,
+    App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled,
+    Subscription, Window, div, prelude::FluentBuilder,
 };
 use gpui_kit::component::{
     ActiveTheme, Sizable,
@@ -10,10 +10,14 @@ use gpui_kit::component::{
 };
 
 use crate::{
-    passwords::Passwords, settings_store::SettingsStore, site::Site, site_form, site_removal,
+    passwords::{Passwords, SavedPassword},
+    settings_store::SettingsStore,
+    site::Site,
+    site_form, site_removal,
 };
 
 pub const ADD_BUTTON: &str = "add-site";
+pub const UNREADABLE_PASSWORD: &str = "unreadable-password";
 
 pub type ConnectTo = Rc<dyn Fn(Site, &mut Window, &mut App)>;
 
@@ -21,6 +25,7 @@ pub struct SiteList {
     store: Entity<SettingsStore>,
     passwords: Entity<Passwords>,
     connect_to: Option<ConnectTo>,
+    rows: Vec<(Site, SavedPassword)>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -31,21 +36,42 @@ impl SiteList {
         connect_to: Option<ConnectTo>,
         cx: &mut Context<Self>,
     ) -> Self {
-        passwords.read(cx).look_again();
-        Self {
+        let mut list = Self {
             _subscriptions: [
-                cx.observe(&store, |_, _, cx| cx.notify()),
-                cx.observe(&passwords, |_, _, cx| cx.notify()),
+                cx.observe(&store, |this, _, cx| this.look_again(cx)),
+                cx.observe(&passwords, |this, _, cx| this.look_again(cx)),
             ],
             store,
             passwords,
             connect_to,
-        }
+            rows: Vec::new(),
+        };
+        list.look_again(cx);
+        list
     }
 
-    fn row(&self, index: usize, site: &Site, cx: &App) -> impl IntoElement + use<> {
+    fn look_again(&mut self, cx: &mut Context<Self>) {
+        let passwords = self.passwords.read(cx);
+        let sites = self.store.read(cx).settings().listed_sites();
+        self.rows = sites
+            .into_iter()
+            .map(|site| {
+                let password = passwords.look_for(&site);
+                (site, password)
+            })
+            .collect();
+        cx.notify();
+    }
+
+    fn row(
+        &self,
+        index: usize,
+        site: &Site,
+        password: SavedPassword,
+        cx: &App,
+    ) -> impl IntoElement + use<> {
         let mut facts = format!("{}・{}", site.connection().name(), site.encoding().name());
-        if self.passwords.read(cx).is_saved(site) {
+        if password == SavedPassword::Present {
             facts.push_str("・存了密碼");
         }
         if index == 0 {
@@ -76,7 +102,16 @@ impl SiteList {
                             .text_sm()
                             .text_color(cx.theme().muted_foreground)
                             .child(facts),
-                    ),
+                    )
+                    .when(password == SavedPassword::Unreadable, |description| {
+                        description.child(
+                            div()
+                                .debug_selector(|| UNREADABLE_PASSWORD.to_owned())
+                                .text_sm()
+                                .text_color(cx.theme().danger)
+                                .child("讀不到存的密碼"),
+                        )
+                    }),
             )
             .when_some(self.connect_to.clone(), |row, connect_to| {
                 row.child(
@@ -99,15 +134,14 @@ impl SiteList {
 
 impl Render for SiteList {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let sites = self.store.read(cx).settings().listed_sites();
         let (store, passwords) = (self.store.clone(), self.passwords.clone());
-        let rows = sites.iter().enumerate();
+        let rows = self.rows.iter().enumerate();
         div()
             .w_full()
             .flex()
             .flex_col()
             .children(
-                rows.map(|(index, site)| self.row(index, site, cx))
+                rows.map(|(index, (site, password))| self.row(index, site, *password, cx))
                     .collect::<Vec<_>>(),
             )
             .child(

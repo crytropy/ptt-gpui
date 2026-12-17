@@ -1,7 +1,6 @@
 use std::{path::PathBuf, process::ExitCode};
 
 use bbs_app::{
-    bundled_font,
     fake_page::fake_page,
     following_settings::{grid_follows, next_connection_follows},
     grid_view::GridView,
@@ -11,11 +10,10 @@ use bbs_app::{
     passwords::Passwords,
     session::Session,
     settings_store::SettingsStore,
-    titled_window,
+    start_up, titled_window,
     typing_trial::TypingTrial,
 };
 use gpui::{App, AppContext, Entity, Render, Window};
-use gpui_kit::component::{Theme, ThemeMode, set_locale};
 
 fn quit_when_last_window_closes(cx: &mut App) {
     cx.on_window_closed(|cx, _window_id| {
@@ -65,11 +63,8 @@ fn run(launch: Launch) {
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
-            gpui_kit::init(cx);
-            set_locale("zh-TW");
-            Theme::change(ThemeMode::Dark, None, cx);
+            start_up::set_up(cx).expect("the bundled font loads");
             mouse_selection::bind_keys(cx);
-            bundled_font::install(cx).expect("the bundled font loads");
             quit_when_last_window_closes(cx);
             let settings = cx.new(|_| SettingsStore::open(settings_path()));
             let passwords = cx.new(|_| Passwords::of_this_computer());

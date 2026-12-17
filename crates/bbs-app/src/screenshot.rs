@@ -2,13 +2,9 @@ use std::{rc::Rc, time::Duration};
 
 use bbs_screen::{ScreenModel, Selection};
 use gpui::{App, AppContext, Entity, Window};
-use gpui_kit::{
-    base::{ReduceMotionPreference, Root, set_reduce_motion_preference},
-    component::{Theme, ThemeMode, set_locale},
-};
+use gpui_kit::base::{ReduceMotionPreference, Root, set_reduce_motion_preference};
 
 use crate::{
-    bundled_font,
     following_settings::grid_follows,
     grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
     paint_plan::Visible,
@@ -17,7 +13,7 @@ use crate::{
     settings::Settings,
     settings_page::{FirstShown, SettingsAccess},
     settings_store::SettingsStore,
-    site_form, site_removal, titled_window,
+    site_form, site_removal, start_up, titled_window,
 };
 
 const TIME_TO_LIST_FONTS: Duration = Duration::from_secs(2);
@@ -52,11 +48,9 @@ pub enum SiteDialog {
 }
 
 fn prepare(cx: &mut App) -> gpui::Result<()> {
-    gpui_kit::init(cx);
+    start_up::set_up(cx)?;
     set_reduce_motion_preference(ReduceMotionPreference::Reduce, cx);
-    set_locale("zh-TW");
-    Theme::change(ThemeMode::Dark, None, cx);
-    bundled_font::install(cx)
+    Ok(())
 }
 
 fn window_content(shot: Shot, window: &mut Window, cx: &mut App) -> Entity<Root> {

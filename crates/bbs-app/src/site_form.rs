@@ -15,11 +15,11 @@ use gpui_kit::component::{
 
 use crate::{
     bundled_font,
-    passwords::{Password, PasswordError, Passwords},
+    dialog_buttons::{KEY_CONTEXT, let_enter_press_the_focused_one},
+    passwords::{Password, PasswordError, Passwords, SavedPassword},
     settings_store::SettingsStore,
-    site::{ConnectionKind, Encoding, Site},
+    site::{ConnectionKind, Encoding, SCHEME, Site},
     site_changes::{PasswordChoice, SiteChangeError, put_site},
-    site_removal::{KEY_CONTEXT, let_enter_press_the_focused_button},
 };
 
 pub const ADDRESS_FIELD: &str = "site-address";
@@ -29,6 +29,8 @@ pub const FORM_ERROR: &str = "site-form-error";
 pub const SAVE_BUTTON: &str = "save-site";
 pub const CANCEL_BUTTON: &str = "cancel-site";
 
+const UNREADABLE_PASSWORD: &str =
+    "讀不到存的密碼。要換就重新輸入；要刪掉就取消「存密碼」，再按「儲存」";
 const WIDTH: f32 = 560.0;
 const SHORTEST: f32 = 120.0;
 const SPACE_AROUND: f32 = 220.0;
@@ -53,7 +55,7 @@ pub fn open(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let_enter_press_the_focused_button(cx);
+    let_enter_press_the_focused_one(cx);
     let title = if replacing.is_some() {
         "編輯站台"
     } else {
@@ -96,18 +98,15 @@ impl SiteForm {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let shown = replacing
-            .as_ref()
-            .map_or("wss://", Site::address)
-            .to_owned();
+        let shown = replacing.as_ref().map_or(SCHEME, Site::address).to_owned();
         let address = cx.new(|cx| InputState::new(window, cx).default_value(shown));
-        let is_saved = replacing
-            .as_ref()
-            .is_some_and(|site| passwords.read(cx).is_saved(site));
-        let hint = if is_saved {
-            "已經存了，要換才填"
-        } else {
-            "密碼"
+        let saved = replacing.as_ref().map_or(SavedPassword::Missing, |site| {
+            passwords.read(cx).look_for(site)
+        });
+        let (hint, error) = match saved {
+            SavedPassword::Missing => ("密碼", None),
+            SavedPassword::Present => ("已經存了，要換才填", None),
+            SavedPassword::Unreadable => ("密碼", Some(UNREADABLE_PASSWORD)),
         };
         let password = cx.new(|cx| InputState::new(window, cx).masked(true).placeholder(hint));
         let subscriptions = [&address, &password].map(|input| {
@@ -124,9 +123,9 @@ impl SiteForm {
             encoding: replacing.as_ref().map(Site::encoding).unwrap_or_default(),
             replacing,
             address,
-            saves_password: is_saved,
+            saves_password: saved != SavedPassword::Missing,
             password,
-            error: None,
+            error,
             _subscriptions: subscriptions,
         }
     }
@@ -177,7 +176,7 @@ impl SiteForm {
         let saved_for = self
             .replacing
             .as_ref()
-            .filter(|site| self.passwords.read(cx).is_saved(site));
+            .filter(|site| self.passwords.read(cx).look_for(site) != SavedPassword::Missing);
         match Password::new(&self.password.read(cx).value()) {
             Ok(password) => Ok(PasswordChoice::Save(password)),
             Err(PasswordError::NotTypeable) => Err("密碼只能用半形的英文字母、數字和符號"),

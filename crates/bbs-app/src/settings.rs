@@ -1,14 +1,23 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{bundled_font, palette::Palette, site::Site};
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub cursor_blinks: bool,
     pub palette: Palette,
     pub font: FontSettings,
+    #[serde(deserialize_with = "usable_sites")]
     pub sites: Vec<Site>,
+}
+
+fn usable_sites<'de, D: Deserializer<'de>>(listed: D) -> Result<Vec<Site>, D::Error> {
+    let listed = Vec::<toml::Value>::deserialize(listed)?;
+    Ok(listed
+        .into_iter()
+        .filter_map(|site| site.try_into().ok())
+        .collect())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

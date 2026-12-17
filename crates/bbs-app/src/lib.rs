@@ -4,6 +4,7 @@ pub mod composition;
 #[cfg(windows)]
 pub mod credential_manager;
 pub mod destination;
+mod dialog_buttons;
 pub mod fake_page;
 pub mod following_settings;
 pub mod font_choices;
@@ -36,6 +37,7 @@ pub mod site_changes;
 pub mod site_form;
 pub mod site_list;
 pub mod site_removal;
+pub mod start_up;
 mod status_bar;
 pub mod titled_window;
 pub mod typing_trial;

@@ -28,12 +28,16 @@ fn is_aligned(family: &str, text_system: &TextSystem) -> bool {
         })
 }
 
-pub fn installed_or_bundled(family: &str, text_system: &TextSystem) -> String {
+pub fn is_installed(family: &str, text_system: &TextSystem) -> bool {
     let id_of = |family: &str| text_system.resolve_font(&font(family.to_owned()));
-    let is_installed = id_of(family) != id_of(NOT_INSTALLED);
-    if is_installed {
+    id_of(family) != id_of(NOT_INSTALLED)
+}
+
+pub fn installed_or_bundled(family: &str, text_system: &TextSystem) -> String {
+    if is_installed(family, text_system) {
         family.to_owned()
     } else {
+        tracing::error!("the chosen font is not installed, so the bundled one is used");
         bundled_font::FAMILY.to_owned()
     }
 }

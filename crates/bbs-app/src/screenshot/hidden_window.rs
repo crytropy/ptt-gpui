@@ -7,16 +7,14 @@ use gpui::{
 };
 use image::RgbaImage;
 use windows::Win32::{
-    Foundation::{HWND, LPARAM, RECT, WPARAM},
-    UI::WindowsAndMessaging::{
-        GetWindowRect, SendMessageW, USER_DEFAULT_SCREEN_DPI, WM_DPICHANGED,
-    },
+    Foundation::{HWND, RECT},
+    UI::WindowsAndMessaging::GetWindowRect,
 };
 
 use super::{Shot, TIME_TO_LIST_FONTS, prepare, window_content};
 use crate::{
     grid_view::{INITIAL_HEIGHT, INITIAL_WIDTH},
-    win32_window::{set_client_size, win32_handle},
+    win32_window::{change_scale, set_client_size, win32_handle},
 };
 
 pub fn capture(shot: Shot) -> Result<RgbaImage> {
@@ -77,16 +75,8 @@ async fn capture_hidden_window(shot: Shot, cx: &mut AsyncApp) -> Result<RgbaImag
 }
 
 fn set_scale_factor(handle: HWND, scale_factor: f32) -> Result<()> {
-    let dpi = (USER_DEFAULT_SCREEN_DPI as f32 * scale_factor).round() as usize;
     let mut bounds = RECT::default();
-    unsafe {
-        GetWindowRect(handle, &mut bounds)?;
-        SendMessageW(
-            handle,
-            WM_DPICHANGED,
-            Some(WPARAM(dpi << 16 | dpi)),
-            Some(LPARAM(&raw const bounds as isize)),
-        );
-    }
+    unsafe { GetWindowRect(handle, &mut bounds)? };
+    change_scale(handle, scale_factor, bounds);
     Ok(())
 }

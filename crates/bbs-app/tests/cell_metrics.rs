@@ -16,7 +16,7 @@ fn the_cell_is_the_largest_whole_number_of_pixels_that_fits_80_by_24() {
         ((80, 72), (1, 3, 2, 1)),
     ];
     for ((width, height), expected) in cases {
-        let metrics = CellMetrics::fitting(width, height);
+        let metrics = CellMetrics::fitting(None, width, height);
         assert_eq!(
             (
                 metrics.cell_width,
@@ -35,7 +35,7 @@ fn the_cell_is_the_largest_whole_number_of_pixels_that_fits_80_by_24() {
 fn the_grid_stays_inside_every_window_it_can_fit_in() {
     for width in (80..4000).step_by(37) {
         for height in (72..2400).step_by(29) {
-            let metrics = CellMetrics::fitting(width, height);
+            let metrics = CellMetrics::fitting(None, width, height);
             assert!(metrics.cell_width * 80 <= width, "in {width}x{height}");
             assert!(metrics.line_height * 24 <= height, "in {width}x{height}");
             assert!(
@@ -51,7 +51,7 @@ fn the_grid_stays_inside_every_window_it_can_fit_in() {
 #[test]
 fn a_window_too_small_for_any_grid_still_has_cells() {
     for (width, height) in [(0, 0), (1, 1000), (1000, 1), (79, 71)] {
-        let metrics = CellMetrics::fitting(width, height);
+        let metrics = CellMetrics::fitting(None, width, height);
         assert_eq!((metrics.cell_width, metrics.line_height), (1, 3));
     }
 }
@@ -67,14 +67,14 @@ fn a_chosen_font_size_is_used_until_the_window_is_too_small_for_it() {
         ((0, 0), 22.0, 1),
     ];
     for ((width, height), font_size, cell_width) in cases {
-        let metrics = CellMetrics::fitting_up_to(Some(font_size), width, height);
+        let metrics = CellMetrics::fitting(Some(font_size), width, height);
         assert_eq!(
             metrics.cell_width, cell_width,
             "{font_size} in {width}x{height}"
         );
     }
     assert_eq!(
-        CellMetrics::fitting_up_to(None, 960, 720),
-        CellMetrics::fitting(960, 720)
+        CellMetrics::fitting(None, 960, 720),
+        CellMetrics::fitting(None, 960, 720)
     );
 }

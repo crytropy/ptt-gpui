@@ -4,6 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use bbs_app::{
+    destination::Destination,
     following_settings::{grid_follows, next_connection_follows},
     grid_view::GridView,
     look::Look,
@@ -232,7 +233,7 @@ fn a_font_that_is_gone_is_drawn_with_the_bundled_one_and_can_be_replaced(cx: &mu
     let mut program = Program::start_with(Some("[font]\nfamily = \"Long Gone\""), true, cx);
     assert_eq!(program.look(), Look::default());
     program.open_settings();
-    program.click("字型: Long Gone");
+    program.click("字型: Long Gone（沒有安裝，現在用內附的）");
     program.click("更紗等寬黑體 TC（內附）");
     assert_eq!(program.after_a_restart(), Settings::default());
 }
@@ -289,7 +290,11 @@ fn a_new_address_waits_for_the_person_to_reconnect(cx: &mut TestAppContext) {
     let address = format!("wss://{}/bbs", second.local_addr().unwrap());
 
     let store = cx.new(|_| SettingsStore::open(None));
-    let session = cx.new(|cx| Session::start(ConnectOptions::new(first.endpoint()), cx));
+    let destination = Destination {
+        options: ConnectOptions::new(first.endpoint()),
+        site: Site::ptt(),
+    };
+    let session = cx.new(|cx| Session::start(destination, cx));
     cx.update(|cx| next_connection_follows(&session, &store, cx));
     let wait = |cx: &mut TestAppContext, done: &dyn Fn(&mut TestAppContext) -> bool| {
         for _ in 0..1000 {

@@ -5,8 +5,10 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use bbs_app::bundled_font;
+use bbs_app::destination::Destination;
 use bbs_app::live_window::LiveWindow;
 use bbs_app::session::{ConnectionStatus, Session};
+use bbs_app::site::Site;
 use bbs_net::ConnectOptions;
 use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{FakeServer, RecordedPage, endpoint_at, login_recording};
@@ -94,7 +96,11 @@ async fn open_hidden_window(
     options: ConnectOptions,
     cx: &mut AsyncApp,
 ) -> (Entity<Session>, AnyWindowHandle) {
-    let session = cx.new(|cx| Session::start(options, cx));
+    let destination = Destination {
+        options,
+        site: Site::ptt(),
+    };
+    let session = cx.new(|cx| Session::start(destination, cx));
     let window_options = WindowOptions {
         show: false,
         focus: false,

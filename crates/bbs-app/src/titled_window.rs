@@ -1,7 +1,7 @@
 use gpui::{
-    AnyView, AnyWindowHandle, App, AppContext, Bounds, Context, Entity, IntoElement, ParentElement,
-    Render, Styled, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
-    prelude::FluentBuilder, px, size,
+    AnyView, AnyWindowHandle, App, AppContext, Bounds, Context, Entity, InteractiveElement,
+    IntoElement, ParentElement, Render, Styled, Task, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, deferred, div, prelude::FluentBuilder, px, size,
 };
 use gpui_kit::component::{Root, TitleBar};
 
@@ -9,6 +9,7 @@ use crate::grid_view::{INITIAL_HEIGHT, INITIAL_WIDTH};
 
 pub const TITLE: &str = "ptt-gpui";
 pub const TITLE_BAR_HEIGHT: f32 = 32.0;
+const ABOVE_EVERY_DIALOG: usize = usize::MAX;
 
 pub struct TitledWindow {
     content: AnyView,
@@ -55,11 +56,16 @@ impl Render for TitledWindow {
             .flex()
             .flex_col()
             .child(
-                TitleBar::new()
-                    .h(px(TITLE_BAR_HEIGHT))
-                    .border_b_0()
-                    .when(cfg!(windows), |bar| bar.pl_0())
-                    .child(div().pl_3().child(TITLE)),
+                deferred(
+                    div().occlude().child(
+                        TitleBar::new()
+                            .h(px(TITLE_BAR_HEIGHT))
+                            .border_b_0()
+                            .when(cfg!(windows), |bar| bar.pl_0())
+                            .child(div().pl_3().child(TITLE)),
+                    ),
+                )
+                .with_priority(ABOVE_EVERY_DIALOG),
             )
             .child(
                 div()

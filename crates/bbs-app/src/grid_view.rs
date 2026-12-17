@@ -2,9 +2,10 @@ use std::{borrow::Cow, ops::Range};
 
 use bbs_screen::{DEFAULT_BACKGROUND, ScreenModel, Selection};
 use gpui::{
-    App, Bounds, ClipboardItem, Context, Entity, EntityInputHandler, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, KeyDownEvent, KeystrokeEvent, ParentElement, Pixels, Point,
-    Render, Styled, Subscription, UTF16Selection, Window, div,
+    App, Bounds, ClipboardItem, Context, ElementInputHandler, Entity, EntityInputHandler,
+    FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeystrokeEvent,
+    ParentElement, Pixels, Point, Render, Styled, Subscription, UTF16Selection, Window, canvas,
+    deferred, div, prelude::FluentBuilder,
 };
 
 use crate::{
@@ -21,6 +22,8 @@ use crate::{
 pub const INITIAL_WIDTH: f32 = 960.0;
 pub const INITIAL_HEIGHT: f32 = 720.0;
 pub const GRID: &str = "grid";
+
+const ABOVE_EVERY_FIELD: usize = usize::MAX;
 
 type TypedListener = Box<dyn Fn(Vec<u8>, &mut App)>;
 
@@ -221,6 +224,7 @@ impl Focusable for GridView {
 impl Render for GridView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.composition.is_some() && !self.focus.is_focused(window) {
+            self.reset_the_input_method(window, cx);
             cx.defer_in(window, |this, _, cx| this.set_composition(None, cx));
         }
         if self.composition.is_some() {
@@ -235,7 +239,22 @@ impl Render for GridView {
             .size_full()
             .bg(self.look.hsla(DEFAULT_BACKGROUND))
             .child(GridElement::new(cx.entity(), self.visible()))
+            .when(self.is_resetting_the_input_method, |grid| {
+                grid.child(keep_text_input_from_any_other_field(cx.entity()))
+            })
     }
+}
+
+fn keep_text_input_from_any_other_field(grid: Entity<GridView>) -> impl IntoElement {
+    deferred(canvas(
+        |_, _, _| (),
+        move |bounds, (), window, cx| {
+            if let Some(focused) = window.focused(cx) {
+                window.handle_input(&focused, ElementInputHandler::new(bounds, grid), cx);
+            }
+        },
+    ))
+    .with_priority(ABOVE_EVERY_FIELD)
 }
 
 impl EntityInputHandler for GridView {
