@@ -30,6 +30,8 @@ encoding = "big5-uao"
 
 沒寫的項目用預設值；沒寫 `size` 就是跟著視窗大小。`palette` 可以是 `pcman`、`vga`、`campbell`。`[[sites]]` 可以有好幾筆，現在只用第一筆。檔案不存在就全部用預設值。檔案讀不懂也全部用預設值，設定頁會寫是哪一行；下次改設定時，原本的檔案會改名成 `settings.broken.toml` 留著。
 
+標題列是自己畫的（gpui-kit 的 `TitleBar`），拖曳、雙擊、按鈕、Win+方向鍵、貼齊版面配置都交給 Windows 處理。驗到哪裡見 `docs/validation-report.md` 的 V-06。
+
 ## 鍵盤
 
 **格子畫面**一打開就有焦點，按重新連線之後也還在，不用先點一下。沒連上的時候打的字會直接丟掉，不會等連上再送。

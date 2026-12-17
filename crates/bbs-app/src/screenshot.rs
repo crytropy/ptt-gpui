@@ -15,6 +15,7 @@ use crate::{
     settings::Settings,
     settings_page,
     settings_store::SettingsStore,
+    titled_window,
 };
 
 const TIME_TO_LIST_FONTS: Duration = Duration::from_secs(2);
@@ -36,6 +37,7 @@ pub struct Shot {
     pub size: (u32, u32),
     pub settings: Settings,
     pub with_settings_page: bool,
+    pub title_bar: bool,
 }
 
 fn prepare(cx: &mut App) -> gpui::Result<()> {
@@ -56,7 +58,11 @@ fn window_content(shot: Shot, window: &mut Window, cx: &mut App) -> Entity<Root>
             settings_page::open(&store, window, cx);
         });
     }
-    cx.new(|cx| Root::new(grid, window, cx))
+    if shot.title_bar {
+        titled_window::root(grid, window, cx)
+    } else {
+        cx.new(|cx| Root::new(grid, window, cx))
+    }
 }
 
 pub fn first_window_size(scale_factor: f32) -> (u32, u32) {

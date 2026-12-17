@@ -16,7 +16,7 @@ use bbs_screen::ScreenModel;
 const USAGE: &str = "\
 usage:
   ptt-screenshot [--scale FACTOR] [--size WIDTHxHEIGHT] [--blinked-out]
-                 [--settings SETTINGS.toml] [--settings-page]
+                 [--settings SETTINGS.toml] [--settings-page] [--title-bar]
                  [--replay RECORDING [--at MILLIS]] OUT.png
       Draws a page in the background and saves it as a PNG.
       Without --replay, it is the fake page.
@@ -27,7 +27,8 @@ usage:
       window of bbs-app measures at that scale.
       The cursor and blinking text are shown. With --blinked-out, they are hidden.
       With --settings, the font, font size and palette are the ones in SETTINGS.toml.
-      With --settings-page, the settings page is open.";
+      With --settings-page, the settings page is open.
+      With --title-bar, the picture is the whole window with its title bar.";
 
 const LARGEST_SIDE: u32 = 8192;
 
@@ -37,6 +38,7 @@ struct Request {
     visible: Visible,
     settings: Option<PathBuf>,
     with_settings_page: bool,
+    title_bar: bool,
     recording: Option<PathBuf>,
     until: Option<Duration>,
     path: PathBuf,
@@ -48,6 +50,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
     let mut visible = Visible::EVERYTHING;
     let mut settings = None;
     let mut with_settings_page = false;
+    let mut title_bar = false;
     let mut recording = None;
     let mut until = None;
     let mut path = None;
@@ -63,6 +66,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
             }
             "--settings" => settings = Some(PathBuf::from(arguments.next()?)),
             "--settings-page" => with_settings_page = true,
+            "--title-bar" => title_bar = true,
             "--replay" => recording = Some(PathBuf::from(arguments.next()?)),
             "--at" => until = Some(Duration::from_millis(arguments.next()?.parse().ok()?)),
             flag if flag.starts_with("--") => return None,
@@ -80,6 +84,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
         visible,
         settings,
         with_settings_page,
+        title_bar,
         recording,
         until,
         path: path?,
@@ -123,6 +128,7 @@ fn run(request: &Request) -> Result<()> {
             None => Settings::default(),
         },
         with_settings_page: request.with_settings_page,
+        title_bar: request.title_bar,
         scale_factor: request.scale_factor,
         size: request
             .size
