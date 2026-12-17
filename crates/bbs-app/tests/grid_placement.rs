@@ -15,22 +15,22 @@ fn the_grid_is_centered_on_whole_device_pixels() {
         (
             bounds(0.0, 0.0, 960.0, 688.0),
             1.0,
-            bounds(80.0, 32.0, 800.0, 624.0),
+            bounds(0.0, 20.0, 960.0, 648.0),
         ),
         (
             bounds(0.0, 0.0, 961.0, 721.0),
             1.0,
-            bounds(40.0, 12.0, 880.0, 696.0),
+            bounds(0.0, 36.0, 960.0, 648.0),
         ),
         (
             bounds(0.0, 0.0, 960.0, 720.0),
             1.25,
-            bounds(32.0, 14.4, 896.0, 691.2),
+            bounds(0.0, 43.2, 960.0, 633.6),
         ),
         (
             bounds(8.0, 40.0, 960.0, 720.0),
             2.0,
-            bounds(28.0, 46.0, 920.0, 708.0),
+            bounds(8.0, 82.0, 960.0, 636.0),
         ),
     ];
     for (available, scale_factor, expected) in cases {
@@ -45,7 +45,7 @@ fn a_cell_is_found_from_the_space_the_grid_is_given() {
     let position = Position { row: 1, column: 2 };
     assert_eq!(
         placement.cell_bounds(position),
-        bounds(54.4, 43.2, 11.2, 28.8)
+        bounds(24.0, 69.6, 12.0, 26.4)
     );
 }
 
@@ -98,8 +98,8 @@ fn every_point_belongs_to_the_nearest_cell() {
 fn a_chosen_font_size_grows_with_the_display_scale_and_stays_centered() {
     let available = bounds(0.0, 0.0, 1200.0, 900.0);
     for (scale_factor, expected) in [
-        (1.0, bounds(280.0, 198.0, 640.0, 504.0)),
-        (2.0, bounds(280.0, 204.0, 640.0, 492.0)),
+        (1.0, bounds(280.0, 234.0, 640.0, 432.0)),
+        (2.0, bounds(280.0, 234.0, 640.0, 432.0)),
     ] {
         let placement = GridPlacement::with_font_up_to(Some(16), available, scale_factor);
         assert_eq!(placement.grid_bounds(), expected, "at {scale_factor}");

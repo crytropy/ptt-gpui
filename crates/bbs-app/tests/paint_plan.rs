@@ -1,6 +1,7 @@
 use bbs_app::composition::Composition;
 use bbs_app::paint_plan::{
-    CellMetrics, PaintPlan, PixelRect, RoundedCorner, Shape, Visible, has_blinking_text,
+    CellMetrics, PaintPlan, PaintedShape, PixelRect, RoundedCorner, Shape, Visible,
+    has_blinking_text,
 };
 use bbs_app::palette::Palette;
 use bbs_screen::{Color, Position, ScreenModel, Style};
@@ -444,6 +445,8 @@ fn triangles_reach_the_corners_of_the_cell() {
         ('◣', [(0, 0), (20, 25), (0, 25)]),
         ('◤', [(0, 0), (20, 0), (0, 25)]),
         ('◥', [(0, 0), (20, 0), (20, 25)]),
+        ('▲', [(10, 0), (20, 25), (0, 25)]),
+        ('▼', [(0, 0), (20, 0), (10, 25)]),
     ];
     for (character, expected) in cases {
         let mut model = ScreenModel::new();
@@ -455,6 +458,38 @@ fn triangles_reach_the_corners_of_the_cell() {
         assert_eq!(
             plan.shapes[0].shape,
             Shape::Polygon(expected.to_vec()),
+            "{character}"
+        );
+    }
+}
+
+#[test]
+fn a_two_colored_triangle_is_painted_once_per_half_and_clipped_to_it() {
+    for (character, triangle) in [
+        ('▲', [(10, 0), (20, 25), (0, 25)]),
+        ('▼', [(0, 0), (20, 0), (10, 25)]),
+    ] {
+        let mut model = ScreenModel::new();
+        model.put_wide(
+            at(0, 0),
+            character,
+            foreground(Color::Red),
+            foreground(Color::Green),
+        );
+
+        let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
+
+        let half = |color, clip| PaintedShape {
+            shape: Shape::Polygon(triangle.to_vec()),
+            color,
+            clip: Some(clip),
+        };
+        assert_eq!(
+            plan.shapes,
+            [
+                half(Color::Red, rect(0, 0, 10, 25)),
+                half(Color::Green, rect(10, 0, 10, 25)),
+            ],
             "{character}"
         );
     }

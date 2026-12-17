@@ -143,7 +143,7 @@ fn a_composition_that_would_pass_the_right_edge_moves_left(cx: &mut TestAppConte
         .find(|line| line.starts_with("23 text"))
         .unwrap();
     assert_eq!(text, format!("23 text    |{}中文字|", " ".repeat(74)));
-    let last_column = rectangle(770.5, 564.0, 9.5, 24.0);
+    let last_column = rectangle(770.5, 495.0, 9.5, 21.0);
     assert_eq!(client.bounds_of(3..3, PAINTED_GRID), last_column);
 
     client.compose(&format!("{}尾", "長".repeat(45)));
@@ -152,7 +152,7 @@ fn a_composition_that_would_pass_the_right_edge_moves_left(cx: &mut TestAppConte
 
 const PAINTED_GRID: Bounds<Pixels> = Bounds {
     origin: point(px(20.0), px(12.0)),
-    size: size(px(760.0), px(576.0)),
+    size: size(px(760.0), px(504.0)),
 };
 
 #[gpui::test]
@@ -165,11 +165,11 @@ fn the_input_method_is_told_where_the_cursor_is_on_the_painted_grid(cx: &mut Tes
     assert_eq!(selected.range, 0..0);
     assert_eq!(
         client.bounds_of(0..0, PAINTED_GRID),
-        rectangle(115.0, 108.0, 9.5, 24.0)
+        rectangle(115.0, 96.0, 9.5, 21.0)
     );
     assert_eq!(
-        client.bounds_of(0..0, rectangle(80.0, 60.0, 800.0, 612.0)),
-        rectangle(180.0, 162.0, 10.0, 25.5)
+        client.bounds_of(0..0, rectangle(80.0, 60.0, 800.0, 528.0)),
+        rectangle(180.0, 148.0, 10.0, 22.0)
     );
 
     client.compose_with_caret("中a文", 2);
@@ -179,7 +179,7 @@ fn the_input_method_is_told_where_the_cursor_is_on_the_painted_grid(cx: &mut Tes
     assert_eq!(selected.range, 2..2);
     assert_eq!(
         client.bounds_of(2..2, PAINTED_GRID),
-        rectangle(143.5, 108.0, 9.5, 24.0)
+        rectangle(143.5, 96.0, 9.5, 21.0)
     );
     assert!(client.shown().starts_with("cursor 4,13\n"));
 }

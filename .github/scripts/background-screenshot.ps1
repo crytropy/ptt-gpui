@@ -278,8 +278,8 @@ function Save-AtSizeOf([System.Drawing.Bitmap] $image, [string] $scale, [string]
 $unscaledDpi = 96
 $titleBarHeight = 32
 $sizeThatFitsAtEveryScale = New-Object System.Drawing.Size 900, 640
-$mostRoundingDifference = 1
-$mostRoundedPixels = 16
+$mostRoundingDifference = 2
+$mostRoundedPixels = 32
 $comparableScales = @(
     @{ Percent = 100; StepsAboveLowest = 0 }
     @{ Percent = 125; StepsAboveLowest = 1 }

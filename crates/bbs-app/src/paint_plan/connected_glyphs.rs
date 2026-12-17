@@ -181,7 +181,10 @@ fn rounded_corner(character: char, cell: PixelRect, stroke: i32) -> Option<Shape
 fn triangle(character: char, cell: PixelRect) -> Option<Shape> {
     let (left, top) = (cell.x, cell.y);
     let (right, bottom) = (cell.x + cell.width, cell.y + cell.height);
+    let middle = cell.x + cell.width / 2;
     let points = match character {
+        '▲' => [(middle, top), (right, bottom), (left, bottom)],
+        '▼' => [(left, top), (right, top), (middle, bottom)],
         '◢' => [(right, top), (right, bottom), (left, bottom)],
         '◣' => [(left, top), (right, bottom), (left, bottom)],
         '◤' => [(left, top), (right, top), (left, bottom)],

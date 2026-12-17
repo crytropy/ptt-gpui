@@ -1,7 +1,7 @@
 use bbs_screen::{COLUMNS, Position, ROWS};
 
 use super::PixelRect;
-use crate::bundled_font::{ASCENT_PER_EM, DESCENT_PER_EM};
+use crate::bundled_font::{ABOVE_BASELINE_PER_EM, BELOW_BASELINE_PER_EM};
 
 const SMALLEST_CELL_WIDTH: i32 = 1;
 const CELL_WIDTHS_PER_STROKE: i32 = 10;
@@ -27,11 +27,11 @@ impl CellMetrics {
 
     fn with_cell_width(cell_width: i32) -> Self {
         let font_size = font_size_for(cell_width) as f32;
-        let baseline = (ASCENT_PER_EM * font_size).ceil() as i32;
-        let descent = (DESCENT_PER_EM * font_size).ceil() as i32;
+        let baseline = (ABOVE_BASELINE_PER_EM * font_size).ceil() as i32;
+        let below = (BELOW_BASELINE_PER_EM * font_size).ceil() as i32;
         Self {
             cell_width,
-            line_height: baseline + descent,
+            line_height: baseline + below,
             baseline,
             stroke: (cell_width / CELL_WIDTHS_PER_STROKE).max(1),
         }

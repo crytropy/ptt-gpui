@@ -49,24 +49,55 @@ fn every_name_of_the_bundled_family_is_known() {
     assert_eq!(names, BTreeSet::from(known));
 }
 
-#[test]
-fn the_line_height_constants_are_the_ones_in_the_font() {
-    let face = face();
-    assert_eq!((face.ascender(), face.descender()), (965, -285));
-    assert_eq!(bundled_font::ASCENT_PER_EM, 0.965);
-    assert_eq!(bundled_font::DESCENT_PER_EM, 0.285);
+const INK_ABOVE_THE_BASELINE: i16 = 862;
+const INK_BELOW_THE_BASELINE: i16 = 223;
+
+fn ink_above_and_below_the_baseline(face: &Face, character: char) -> Option<(i16, i16)> {
+    let ink = face.glyph_bounding_box(face.glyph_index(character)?)?;
+    Some((ink.y_max, -ink.y_min))
 }
 
-const CUT_BY_LESS_THAN_A_FORTIETH_OF_THE_FONT_SIZE: &str =
-    "ÀÁÂÃÅÈÉÊÌÍÎÑÒÓÔÕÙÚÛÝǘǚǜỲ\u{212b}\u{e0b9}\u{e0bb}\u{e0bd}\u{e0bf}";
+fn is_a_big5_chinese_character(character: char) -> bool {
+    let Ok(bytes) = bbs_codec::encode(&character.to_string()) else {
+        return false;
+    };
+    let [lead, trail] = bytes[..] else {
+        return false;
+    };
+    let code = u16::from_be_bytes([lead, trail]);
+    (0xa440..=0xc67e).contains(&code) || (0xc940..=0xf9d5).contains(&code)
+}
 
 #[test]
-fn every_character_a_site_can_send_fits_its_cells_except_a_few_accented_capitals() {
+fn a_line_is_just_high_enough_for_ascii_and_chinese_characters() {
+    let face = face();
+    let chinese: Vec<char> = ('\u{3400}'..='\u{ffff}')
+        .filter(|character| is_a_big5_chinese_character(*character))
+        .collect();
+    assert!(chinese.len() > 13_000, "only {}", chinese.len());
+    let (above, below): (Vec<i16>, Vec<i16>) = ('!'..='~')
+        .chain(chinese)
+        .filter_map(|character| ink_above_and_below_the_baseline(&face, character))
+        .unzip();
+    assert_eq!(above.into_iter().max(), Some(INK_ABOVE_THE_BASELINE));
+    assert_eq!(below.into_iter().max(), Some(INK_BELOW_THE_BASELINE));
+    assert_eq!(bundled_font::ABOVE_BASELINE_PER_EM, 0.862);
+    assert_eq!(bundled_font::BELOW_BASELINE_PER_EM, 0.223);
+}
+
+const CUT_BY_AT_MOST_AN_EIGHTH_OF_THE_FONT_SIZE: &str = "\
+    ®ÀÁÂÃÄÅÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝǖǘǚǜˏЁЙỲ\u{212b}◘◙㋌㎎㎏㎡㎥㏒\u{e0ae}\u{e0af}\
+    \u{e0b0}\u{e0b1}\u{e0b2}\u{e0b3}\u{e0b4}\u{e0b5}\u{e0b6}\u{e0b7}\
+    \u{e0b8}\u{e0b9}\u{e0ba}\u{e0bb}\u{e0bc}\u{e0bd}\u{e0be}\u{e0bf}︳︴＂＄＇＾\
+    ｀ｇｊｐｑｙ｜￣￨";
+
+#[test]
+fn every_character_a_site_can_send_fits_its_cells_except_accented_capitals_and_some_symbols() {
     let face = face();
     let drawn_by_the_font = (' '..='\u{ffff}')
         .filter(|character| bbs_codec::encode(&character.to_string()).is_ok())
         .filter(|character| !('\u{2500}'..='\u{259f}').contains(character))
-        .filter(|character| !"◢◣◤◥".contains(*character));
+        .filter(|character| !"▲▼◢◣◤◥".contains(*character));
     let mut checked = 0;
     let mut cut = String::new();
     for character in drawn_by_the_font {
@@ -82,8 +113,8 @@ fn every_character_a_site_can_send_fits_its_cells_except_a_few_accented_capitals
         let outside = [
             -(ink.x_min + centering),
             ink.x_max + centering - cells,
-            ink.y_max - 965,
-            -285 - ink.y_min,
+            ink.y_max - INK_ABOVE_THE_BASELINE,
+            -INK_BELOW_THE_BASELINE - ink.y_min,
         ]
         .into_iter()
         .max()
@@ -91,10 +122,10 @@ fn every_character_a_site_can_send_fits_its_cells_except_a_few_accented_capitals
         if outside > 0 {
             cut.push(character);
         }
-        assert!(outside < 25, "{character:?} is cut by {outside}");
+        assert!(outside <= 125, "{character:?} is cut by {outside}");
     }
     assert!(checked > 19_000, "only {checked} characters");
-    assert_eq!(cut, CUT_BY_LESS_THAN_A_FORTIETH_OF_THE_FONT_SIZE);
+    assert_eq!(cut, CUT_BY_AT_MOST_AN_EIGHTH_OF_THE_FONT_SIZE);
 }
 
 #[test]
