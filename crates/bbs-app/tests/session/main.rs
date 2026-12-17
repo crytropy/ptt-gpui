@@ -1,5 +1,6 @@
 mod input_method;
 mod keyboard;
+mod pasting;
 mod scrolling;
 mod typing_trial;
 

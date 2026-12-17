@@ -163,6 +163,10 @@ impl GridView {
         })
     }
 
+    pub fn is_composing(&self) -> bool {
+        self.composition.is_some()
+    }
+
     fn set_composition(&mut self, composition: Option<Composition>, cx: &mut Context<Self>) {
         if self.composition.is_some() || composition.is_some() {
             self.composition = composition;
