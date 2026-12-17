@@ -1,7 +1,9 @@
 use bbs_codec::Decoder;
-use bbs_net::{ConnectOptions, Connection, NetError, Outgoing, connect};
+use bbs_net::{ConnectOptions, Connection, NetError, connect};
 use bbs_screen::ScreenModel;
 use gpui::{AppContext, AsyncApp, Context, Entity, Task, WeakEntity};
+
+use crate::upstream::Upstream;
 
 const BYTES_PER_TURN: usize = 4096;
 
@@ -31,7 +33,7 @@ pub struct Session {
 }
 
 struct LineThatHangsUpOnDrop {
-    outgoing: Outgoing,
+    upstream: Upstream,
     _incoming: Task<()>,
 }
 
@@ -43,7 +45,7 @@ impl LineThatHangsUpOnDrop {
     ) -> Self {
         let connection = connect(options.clone());
         Self {
-            outgoing: connection.outgoing.clone(),
+            upstream: Upstream::new(connection.outgoing.clone()),
             _incoming: follow(connection, model.clone(), cx),
         }
     }
@@ -68,10 +70,30 @@ impl Session {
         self.status
     }
 
-    pub fn send(&self, bytes: Vec<u8>) {
-        if self.status == ConnectionStatus::Connected && self.line.outgoing.send(bytes).is_err() {
-            tracing::error!("could not send keys: the connection is already closed");
+    pub fn send(&mut self, bytes: Vec<u8>) {
+        if self.status == ConnectionStatus::Connected {
+            self.line.upstream.send_typed(bytes);
         }
+    }
+
+    pub fn paste(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
+        if self.status == ConnectionStatus::Connected {
+            self.line.upstream.paste(bytes, cx);
+            cx.notify();
+        }
+    }
+
+    pub fn is_pasting(&self) -> bool {
+        self.line.upstream.has_bytes_waiting()
+    }
+
+    pub fn stop_pasting(&mut self, cx: &mut Context<Self>) {
+        self.line.upstream.drop_waiting();
+        cx.notify();
+    }
+
+    pub(crate) fn upstream(&mut self) -> &mut Upstream {
+        &mut self.line.upstream
     }
 
     pub fn reconnect(&mut self, cx: &mut Context<Self>) {
@@ -89,6 +111,9 @@ impl Session {
     fn set_status(&mut self, status: ConnectionStatus, cx: &mut Context<Self>) {
         tracing::info!("connection: {status:?}");
         self.status = status;
+        if status.is_over() {
+            self.line.upstream.drop_waiting();
+        }
         cx.notify();
     }
 }

@@ -6,7 +6,8 @@ use bbs_app::session::ConnectionStatus;
 use bbs_net::ConnectOptions;
 use bbs_net::test_support::FakeServer;
 use gpui::{
-    Bounds, Context, EntityInputHandler, Pixels, TestAppContext, Window, bounds, point, px, size,
+    Bounds, ClipboardItem, Context, EntityInputHandler, Pixels, TestAppContext, Window, bounds,
+    point, px, size,
 };
 
 use crate::{Client, TIMEOUT, site_sending};
@@ -238,10 +239,13 @@ fn the_not_sent_notice_goes_away_with_the_next_key_or_a_reconnect(cx: &mut TestA
 fn keys_the_input_method_lets_through_while_composing_are_not_sent(cx: &mut TestAppContext) {
     let site = site_with_a_page();
     let mut client = Client::on_a_page(&site, cx);
+    client
+        .cx
+        .write_to_clipboard(ClipboardItem::new_string("pasted".to_owned()));
     client.compose("ㄋ");
     client
         .cx
-        .simulate_keystrokes("enter up escape backspace tab ctrl-x a 1");
+        .simulate_keystrokes("enter up escape backspace tab ctrl-x a 1 ctrl-shift-v");
     assert!(client.shown().contains("ㄋ"));
     client.confirm("你");
     client.cx.simulate_keystrokes("ctrl-x");
