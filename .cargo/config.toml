@@ -1,2 +1,3 @@
 [alias]
-test-screenshots = "test --locked -p bbs-app --features screenshot --test blinking --test log_file --test passwords --test screenshot --test session --test settings_page"
+test-screenshots = "test --locked -p bbs-app --features screenshot --test blinking --test log_file --test passwords --test performance --test screenshot --test session --test settings_page"
+measure-performance = "run --locked -p bbs-app --features performance --bin ptt-performance"

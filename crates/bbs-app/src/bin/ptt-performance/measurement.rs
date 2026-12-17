@@ -1,0 +1,278 @@
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    time::{Duration, Instant},
+};
+
+use anyhow::{Context, Result, ensure};
+use bbs_app::{
+    bundled_font,
+    grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
+    performance::{
+        frame_times::{Frame, FrameTimes, ONE_FRAME_AT_60_FPS},
+        scenario::{Scenario, Stage},
+    },
+    win32_window::{set_client_size, win32_handle},
+};
+use bbs_screen::ScreenModel;
+use gpui::{
+    AnyWindowHandle, AppContext, AsyncApp, Bounds, Entity, QuitMode, TitlebarOptions, Window,
+    WindowBounds, WindowOptions, point, px, size,
+};
+use windows::{
+    Win32::{
+        Foundation::HWND,
+        Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute},
+        UI::WindowsAndMessaging::{SW_SHOWNOACTIVATE, ShowWindow},
+    },
+    core::BOOL,
+};
+
+use crate::{
+    frame_clock,
+    machine::{self, ProcessorTimes},
+};
+
+const TIME_TO_SETTLE: Duration = Duration::from_millis(500);
+const TICK: Duration = Duration::from_millis(50);
+const LONGEST_SCENARIO: Duration = Duration::from_secs(120);
+
+pub fn measure_everything(is_shown: bool) -> Result<()> {
+    let outcome = Rc::new(RefCell::new(None));
+    let finished = outcome.clone();
+    gpui_kit::application()
+        .with_quit_mode(QuitMode::Explicit)
+        .run(move |cx| {
+            cx.spawn(async move |cx| {
+                let result = measure_scenarios(is_shown, cx).await;
+                finished.replace(Some(result));
+                cx.update(|cx| cx.quit());
+            })
+            .detach();
+        });
+    outcome.take().context("GPUI quit before the end")?
+}
+
+async fn measure_scenarios(is_shown: bool, cx: &mut AsyncApp) -> Result<()> {
+    cx.update(|cx| bundled_font::install(cx))?;
+    println!(
+        "build: {}",
+        if cfg!(debug_assertions) {
+            "dev profile"
+        } else {
+            "release"
+        }
+    );
+    machine::describe_processor();
+    for (index, scenario) in Scenario::all().into_iter().enumerate() {
+        let window = MeasuredWindow::open(is_shown, cx).await?;
+        if index == 0 {
+            window.describe(is_shown, cx)?;
+        }
+        window.measure(scenario, cx).await?;
+        window.close(cx)?;
+    }
+    Ok(())
+}
+
+struct MeasuredWindow {
+    gpui: AnyWindowHandle,
+    win32: HWND,
+    model: Entity<ScreenModel>,
+}
+
+struct Player {
+    scenario: Scenario,
+    stage: Stage,
+    model: Entity<ScreenModel>,
+    win32: HWND,
+    pages_played: usize,
+    last_played: Option<Instant>,
+}
+
+impl Player {
+    fn pages_to_play(&self) -> usize {
+        self.scenario.steps.len() * self.scenario.passes
+    }
+
+    fn is_finished(&self) -> bool {
+        self.pages_played == self.pages_to_play()
+    }
+}
+
+fn play_from_the_next_frame(player: Rc<RefCell<Player>>, window: &Window) {
+    window.on_next_frame(move |window, cx| {
+        let mut playing = player.borrow_mut();
+        let playing = &mut *playing;
+        let refresh = window.refresh_interval(cx).unwrap_or(ONE_FRAME_AT_60_FPS);
+        let is_between_refreshes = playing
+            .last_played
+            .is_some_and(|last_played| last_played.elapsed() < refresh / 2);
+        if is_between_refreshes {
+            play_from_the_next_frame(player.clone(), window);
+            return;
+        }
+        playing.last_played = Some(Instant::now());
+        frame_clock::page_played();
+        let steps = &playing.scenario.steps;
+        let step = &steps[playing.pages_played % steps.len()];
+        playing.pages_played += 1;
+        playing.stage.play(step);
+        if !step.bytes.is_empty() {
+            playing.model.update(cx, |model, cx| {
+                model.clone_from(&playing.stage.page);
+                cx.notify();
+            });
+        }
+        if let Some((width, height)) = step.window_size {
+            let device = |length: f32| (length * window.scale_factor()).round() as i32;
+            let (win32, size) = (playing.win32, (device(width), device(height)));
+            cx.spawn(async move |_| {
+                if let Err(error) = set_client_size(win32, size) {
+                    tracing::error!("could not resize the window: {error:#}");
+                }
+            })
+            .detach();
+        }
+        if !playing.is_finished() {
+            play_from_the_next_frame(player.clone(), window);
+        }
+    });
+}
+
+impl MeasuredWindow {
+    async fn open(is_shown: bool, cx: &mut AsyncApp) -> Result<Self> {
+        let model = cx.new(|_| ScreenModel::new());
+        let options = WindowOptions {
+            show: false,
+            focus: false,
+            titlebar: Some(TitlebarOptions::default()),
+            window_bounds: Some(WindowBounds::Windowed(Bounds {
+                origin: point(px(0.0), px(0.0)),
+                size: size(px(INITIAL_WIDTH), px(INITIAL_HEIGHT)),
+            })),
+            inactive_frame_interval: None,
+            low_power_frame_interval: None,
+            ..Default::default()
+        };
+        let window = cx
+            .update(|cx| {
+                let model = model.clone();
+                cx.open_window(options, |_, cx| cx.new(|cx| GridView::new(model, cx)))
+            })
+            .await?;
+        let gpui = window.into();
+        let (win32, scale_factor) = cx.update_window(gpui, |_, window, _| {
+            win32_handle(window).map(|handle| (handle, window.scale_factor()))
+        })??;
+        if !is_shown {
+            cloak(win32)?;
+        }
+        frame_clock::watch(win32)?;
+        let _ = unsafe { ShowWindow(win32, SW_SHOWNOACTIVATE) };
+        let device = |length: f32| (length * scale_factor).round() as i32;
+        set_client_size(win32, (device(INITIAL_WIDTH), device(INITIAL_HEIGHT)))?;
+        cx.background_executor().timer(TIME_TO_SETTLE).await;
+        Ok(Self { gpui, win32, model })
+    }
+
+    fn close(self, cx: &mut AsyncApp) -> Result<()> {
+        cx.update_window(self.gpui, |_, window, _| window.remove_window())
+    }
+
+    fn describe(&self, is_shown: bool, cx: &mut AsyncApp) -> Result<()> {
+        cx.update_window(self.gpui, |_, window, cx| {
+            machine::describe_graphics(window);
+            let refreshes = window
+                .refresh_interval(cx)
+                .map_or("unknown".to_owned(), |interval| {
+                    format!("{:.1} Hz", 1.0 / interval.as_secs_f64())
+                });
+            println!(
+                "window: {} at scale {}, display refresh {refreshes}, {}",
+                describe_size(window),
+                window.scale_factor(),
+                if is_shown { "on the screen" } else { "cloaked" }
+            );
+        })
+    }
+
+    async fn measure(&self, scenario: Scenario, cx: &mut AsyncApp) -> Result<()> {
+        let name = scenario.name;
+        let first_pass = scenario.steps.len();
+        let player = Rc::new(RefCell::new(Player {
+            scenario,
+            stage: Stage::default(),
+            model: self.model.clone(),
+            win32: self.win32,
+            pages_played: 0,
+            last_played: None,
+        }));
+        let before = ProcessorTimes::now()?;
+        let started = Instant::now();
+        frame_clock::start();
+        cx.update_window(self.gpui, |_, window, _| {
+            play_from_the_next_frame(player.clone(), window);
+        })?;
+        while !player.borrow().is_finished() {
+            ensure!(
+                started.elapsed() < LONGEST_SCENARIO,
+                "{name}: only {} pages in {LONGEST_SCENARIO:?}",
+                player.borrow().pages_played
+            );
+            cx.background_executor().timer(TICK).await;
+        }
+        let load = ProcessorTimes::now()?.load_since(&before);
+        let frames = frame_clock::stop();
+        let times =
+            FrameTimes::of(&frames).with_context(|| format!("{name}: Windows drew no frames"))?;
+        println!(
+            "\n{name}: {:.1} FPS, {} dropped; {} pages played, {} frames shown; processor: {:.0}% this program, {:.0}% other programs",
+            times.frames_per_second,
+            times.dropped,
+            player.borrow().pages_to_play(),
+            frames.len(),
+            load.this_program,
+            load.other_programs,
+        );
+        let (first, rest) = frames.split_at(first_pass.min(frames.len()));
+        print_work("first time", first);
+        print_work("after that", rest);
+        Ok(())
+    }
+}
+
+fn describe_size(window: &Window) -> String {
+    let device = |length: gpui::Pixels| (f32::from(length) * window.scale_factor()).round();
+    let size = window.viewport_size();
+    format!("{}x{} pixels", device(size.width), device(size.height))
+}
+
+fn cloak(window: HWND) -> Result<()> {
+    let yes = BOOL::from(true);
+    unsafe {
+        DwmSetWindowAttribute(
+            window,
+            DWMWA_CLOAK,
+            (&raw const yes).cast(),
+            size_of::<BOOL>() as u32,
+        )?;
+    }
+    Ok(())
+}
+
+fn print_work(which: &str, frames: &[Frame]) {
+    let Some(times) = FrameTimes::of(frames) else {
+        return;
+    };
+    let millis = |time: Duration| time.as_secs_f64() * 1000.0;
+    println!(
+        "  {which}, {} frames: one takes median {:.1} ms, 99% {:.1} ms, slowest {:.1} ms; {} over {:.1} ms",
+        frames.len(),
+        millis(times.median),
+        millis(times.percentile_99),
+        millis(times.slowest),
+        times.over_one_frame,
+        millis(ONE_FRAME_AT_60_FPS),
+    );
+}
