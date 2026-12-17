@@ -25,6 +25,7 @@ windows = { version = "0.62", optional = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_System_Threading",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 
@@ -34,7 +35,6 @@ performance = [
     "dep:anyhow",
     "dep:raw-window-handle",
     "dep:windows",
-    "gpui/profiler",
 ]
 screenshot = [
     "bbs-net/replay",

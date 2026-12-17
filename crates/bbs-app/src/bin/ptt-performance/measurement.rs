@@ -16,9 +16,8 @@ use bbs_app::{
 };
 use bbs_screen::ScreenModel;
 use gpui::{
-    AnyWindowHandle, AppContext, AsyncApp, Bounds, Entity, FrameEvent, FrameTimingCollector,
-    QuitMode, TitlebarOptions, Window, WindowBounds, WindowOptions, point, px, set_trace_enabled,
-    size,
+    AnyWindowHandle, AppContext, AsyncApp, Bounds, Entity, QuitMode, TitlebarOptions, Window,
+    WindowBounds, WindowOptions, point, px, size,
 };
 use windows::{
     Win32::{
@@ -29,7 +28,10 @@ use windows::{
     core::BOOL,
 };
 
-use crate::machine::{self, ProcessorTimes};
+use crate::{
+    frame_clock,
+    machine::{self, ProcessorTimes},
+};
 
 const TIME_TO_SETTLE: Duration = Duration::from_millis(500);
 const TICK: Duration = Duration::from_millis(50);
@@ -53,7 +55,6 @@ pub fn measure_everything(is_shown: bool) -> Result<()> {
 
 async fn measure_scenarios(is_shown: bool, cx: &mut AsyncApp) -> Result<()> {
     cx.update(|cx| bundled_font::install(cx))?;
-    set_trace_enabled(true);
     println!(
         "build: {}",
         if cfg!(debug_assertions) {
@@ -85,16 +86,16 @@ struct Player {
     stage: Stage,
     model: Entity<ScreenModel>,
     win32: HWND,
-    frames_started: Vec<Instant>,
+    pages_played: usize,
 }
 
 impl Player {
-    fn frames_to_play(&self) -> usize {
+    fn pages_to_play(&self) -> usize {
         self.scenario.steps.len() * self.scenario.passes
     }
 
     fn is_finished(&self) -> bool {
-        self.frames_started.len() == self.frames_to_play()
+        self.pages_played == self.pages_to_play()
     }
 }
 
@@ -102,9 +103,10 @@ fn play_from_the_next_frame(player: Rc<RefCell<Player>>, window: &Window) {
     window.on_next_frame(move |window, cx| {
         let mut playing = player.borrow_mut();
         let playing = &mut *playing;
-        playing.frames_started.push(Instant::now());
+        frame_clock::page_played();
         let steps = &playing.scenario.steps;
-        let step = &steps[(playing.frames_started.len() - 1) % steps.len()];
+        let step = &steps[playing.pages_played % steps.len()];
+        playing.pages_played += 1;
         playing.stage.play(step);
         playing.model.update(cx, |model, cx| {
             model.clone_from(&playing.stage.page);
@@ -154,6 +156,7 @@ impl MeasuredWindow {
         if !is_shown {
             cloak(win32)?;
         }
+        frame_clock::watch(win32)?;
         let _ = unsafe { ShowWindow(win32, SW_SHOWNOACTIVATE) };
         let device = |length: f32| (length * scale_factor).round() as i32;
         set_client_size(win32, (device(INITIAL_WIDTH), device(INITIAL_HEIGHT)))?;
@@ -190,33 +193,28 @@ impl MeasuredWindow {
             stage: Stage::default(),
             model: self.model.clone(),
             win32: self.win32,
-            frames_started: Vec::new(),
+            pages_played: 0,
         }));
-        let mut collector = FrameTimingCollector::new();
         let before = ProcessorTimes::now()?;
         let started = Instant::now();
+        frame_clock::start();
         cx.update_window(self.gpui, |_, window, _| {
             play_from_the_next_frame(player.clone(), window);
         })?;
         while !player.borrow().is_finished() {
             ensure!(
                 started.elapsed() < LONGEST_SCENARIO,
-                "{name}: only {} frames in {LONGEST_SCENARIO:?}",
-                player.borrow().frames_started.len()
+                "{name}: only {} pages in {LONGEST_SCENARIO:?}",
+                player.borrow().pages_played
             );
             cx.background_executor().timer(TICK).await;
         }
         let load = ProcessorTimes::now()?.load_since(&before);
-        cx.background_executor().timer(TIME_TO_SETTLE).await;
-
-        let frames = frames_shown(
-            &player.borrow().frames_started,
-            &collector.collect_unseen(),
-            started,
-        );
+        let frames = frame_clock::stop();
+        ensure!(!frames.is_empty(), "{name}: Windows drew no frame");
         println!(
             "\n{name}: {} pages played, {} frames shown; processor: {:.0}% this program, {:.0}% other programs",
-            player.borrow().frames_to_play(),
+            player.borrow().pages_to_play(),
             frames.len(),
             load.this_program,
             load.other_programs,
@@ -245,32 +243,6 @@ fn cloak(window: HWND) -> Result<()> {
         )?;
     }
     Ok(())
-}
-
-fn frames_shown(started: &[Instant], events: &[FrameEvent], origin: Instant) -> Vec<Frame> {
-    let mut starts = started.iter().copied().peekable();
-    let mut drawn_from = None;
-    let mut frames = Vec::new();
-    for event in events {
-        match event {
-            FrameEvent::Draw(draw) => {
-                let mut start = None;
-                while let Some(step) = starts.next_if(|step| *step <= draw.draw_start) {
-                    start = Some(step);
-                }
-                drawn_from = start;
-            }
-            FrameEvent::Present(present) => {
-                if let Some(start) = drawn_from.take() {
-                    frames.push(Frame {
-                        work: present.present_end - start,
-                        submitted: present.present_end - origin,
-                    });
-                }
-            }
-        }
-    }
-    frames
 }
 
 fn report(which: &str, frames: &[Frame]) {

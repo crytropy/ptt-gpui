@@ -1,4 +1,6 @@
 #[cfg(windows)]
+mod frame_clock;
+#[cfg(windows)]
 mod machine;
 #[cfg(windows)]
 mod measurement;
@@ -19,6 +21,7 @@ fn main() -> std::process::ExitCode {
 
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
+        .with_max_level(tracing::Level::WARN)
         .init();
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     let arguments: Vec<_> = arguments.iter().map(String::as_str).collect();
