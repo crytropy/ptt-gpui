@@ -15,4 +15,5 @@ pub mod palette;
 pub mod screenshot;
 pub mod session;
 mod status_bar;
+pub mod titled_window;
 pub mod typing_trial;
