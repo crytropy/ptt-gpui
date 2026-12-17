@@ -20,6 +20,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetForegroundWindow, USER_DEFAULT_SCREEN_DPI, WM_NCHITTEST, WM_NCMOUSEMOVE,
 };
 
+use crate::real_input::count_as_the_program_with_the_last_input;
+
 const TICK: Duration = Duration::from_millis(5);
 const STEP_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -52,6 +54,7 @@ impl TestWindow {
     pub async fn bring_to_front(&self, cx: &mut AsyncApp) {
         wait_until("window in front", cx, || {
             if !self.is_in_front() {
+                count_as_the_program_with_the_last_input();
                 let _ = unsafe { SetForegroundWindow(self.win32) };
             }
             self.is_in_front()

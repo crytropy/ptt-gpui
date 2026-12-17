@@ -98,6 +98,10 @@ pub async fn drag(from: POINT, (across, down): (i32, i32), cx: &mut AsyncApp) {
     perform(steps, cx).await;
 }
 
+pub fn count_as_the_program_with_the_last_input() {
+    send(mouse(MOUSE_EVENT_FLAGS(0)));
+}
+
 pub fn press(pressed: VIRTUAL_KEY) {
     send(key(pressed, KEYBD_EVENT_FLAGS(0)));
     send(key(pressed, KEYEVENTF_KEYUP));
