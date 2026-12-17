@@ -1,0 +1,666 @@
+# scripts/windows-vm.sh, Parallels VM (Windows 11 ARM, display scale 200%) on an Apple M5 Pro Mac, 2026-12-17.
+# cargo test --locked --workspace, then cargo test-screenshots.
+commit 91b64ceb0aa5882c9cd3c44075a7bd909c6cf718
+Another run is using the Windows machine; waiting for it to finish.
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 44.11s
+     Running unittests src\lib.rs (target\debug\build\bbs-app/967fe37731b75d34\out\bbs_app-967fe37731b75d34.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\build\bbs-app/25bcdc61c7cd51e1\out\bbs_app-25bcdc61c7cd51e1.exe)
+
+running 4 tests
+test action_macros_resolve_with_both_gpui_and_gpui_kit::gpui_kit_derive_uses_the_given_namespace ... ok
+test action_macros_resolve_with_both_gpui_and_gpui_kit::gpui_kit_actions_macro_uses_the_given_namespace ... ok
+test action_macros_resolve_with_both_gpui_and_gpui_kit::gpui_derive_uses_the_given_namespace ... ok
+test action_macros_resolve_with_both_gpui_and_gpui_kit::actions_from_both_macros_are_the_same_gpui_action_trait ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\bundled_font.rs (target\debug\build\bbs-app/85d50a7a9889c9ab\out\bundled_font-85d50a7a9889c9ab.exe)
+
+running 6 tests
+test every_ascii_character_is_half_an_em_wide_and_a_chinese_character_is_one_em ... ok
+test every_name_of_the_bundled_family_is_known ... ok
+test the_line_height_constants_are_the_ones_in_the_font ... ok
+test the_family_name_is_the_one_the_app_asks_for ... ok
+test every_fake_page_character_is_in_the_font_and_fits_its_cells ... ok
+test every_character_a_site_can_send_fits_its_cells_except_a_few_accented_capitals ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+     Running tests\cell_metrics.rs (target\debug\build\bbs-app/4e33a060b9b0cd9a\out\cell_metrics-4e33a060b9b0cd9a.exe)
+
+running 4 tests
+test a_chosen_font_size_is_used_until_the_window_is_too_small_for_it ... ok
+test a_window_too_small_for_any_grid_still_has_cells ... ok
+test the_cell_is_the_largest_whole_number_of_pixels_that_fits_80_by_24 ... ok
+test the_grid_stays_inside_every_window_it_can_fit_in ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\font_choices.rs (target\debug\build\bbs-app/2ead2123e4bca27d\out\font_choices-2ead2123e4bca27d.exe)
+12 of 91 fonts in 6.936417ms: ["MS Gothic", "NSimSun", "SimSun", "SimSun-ExtB", "SimSun-ExtG", "標楷體", "細明體", "細明體-ExtB", "細明體_HKSCS", "細明體_HKSCS-ExtB", "細明體_MSCS", "細明體_MSCS-ExtB"]
+     Running tests\grid_placement.rs (target\debug\build\bbs-app/09f2f90955b60036\out\grid_placement-09f2f90955b60036.exe)
+
+running 6 tests
+test a_chosen_font_size_grows_with_the_display_scale_and_stays_centered ... ok
+test a_grid_larger_than_its_space_starts_at_the_top_left ... ok
+test a_cell_is_found_from_the_space_the_grid_is_given ... ok
+test every_point_belongs_to_the_nearest_cell ... ok
+test the_grid_is_centered_on_whole_device_pixels ... ok
+test the_painted_grid_has_the_same_cells_as_the_space_around_it ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\keyboard_on_windows\main.rs (target\debug\build\bbs-app/5fb150e661975771\out\keyboard_on_windows-5fb150e661975771.exe)
+173 keys sent the right bytes
+both paste shortcuts paste
+340 reserved keys sent nothing
+AltGr and dead keys sent the right bytes
+candidates belong at POINT { x: 80, y: 44 } for the first cell and POINT { x: 1818, y: 1332 } for the last
+key message to bytes handed to the connection, a character, nothing to draw: median 184.417µs, 99% 2.951375ms, slowest 3.107583ms (key 183 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 4.307959ms, 99% 6.907458ms, slowest 15.599625ms (key 2 of 300)
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 150.458µs, 99% 5.879875ms, slowest 6.627375ms (key 274 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 4.37975ms, 99% 7.306ms, slowest 11.350459ms (key 142 of 300)
+40 bursts of 14 keys kept their order on the plain US layout
+40 bursts of 14 keys kept their order in Microsoft Bopomofo
+Microsoft Bopomofo wrote Chinese on the grid
+reconnecting dropped what Microsoft Bopomofo was composing
+40 bursts of Chinese and keys kept their order
+Microsoft Bopomofo wrote Chinese in a gpui-kit field
+leaving the grid took nothing Microsoft Bopomofo was composing along
+opening the site form took nothing Microsoft Bopomofo was composing along
+     Running tests\keys.rs (target\debug\build\bbs-app/5da47f3c66619078\out\keys-5da47f3c66619078.exe)
+
+running 8 tests
+test altgr_and_dead_keys_are_left_to_text_input ... ok
+test a_character_is_known_when_its_key_goes_down ... ok
+test chinese_is_sent_as_big5_uao ... ok
+test control_characters_in_text_are_left_out ... ok
+test every_printable_ascii_character_is_sent_as_it_is ... ok
+test ctrl_and_a_letter ... ok
+test keys_the_site_knows_by_name ... ok
+test characters_without_a_code_are_left_out_and_named ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\launch.rs (target\debug\build\bbs-app/f699df96f7b9c005\out\launch-f699df96f7b9c005.exe)
+
+running 2 tests
+test a_plain_start_connects_and_the_rest_is_asked_for_by_name ... ok
+test a_misspelled_or_unknown_argument_never_falls_back_to_connecting ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\paint_plan.rs (target\debug\build\bbs-app/56c031b7b28cfc7d\out\paint_plan-56c031b7b28cfc7d.exe)
+
+running 26 tests
+test a_blank_screen_paints_nothing ... ok
+test a_hidden_cursor_leaves_the_rest_of_the_page ... ok
+test a_character_that_blinks_in_one_half_keeps_its_other_half ... ok
+test a_two_colored_character_is_painted_once_per_half_and_clipped_to_it ... ok
+test bold_and_reverse_decide_the_painted_colors ... ok
+test a_two_colored_line_character_is_painted_once_per_half_and_clipped_to_it ... ok
+test block_characters_fill_their_share_of_the_cell ... ok
+test diagonals_run_from_corner_to_corner ... ok
+test hidden_blinking_text_keeps_its_background_and_leaves_steady_text_alone ... ok
+test double_lines_join_without_gaps_and_keep_their_hollow_middle ... ok
+test double_verticals_meet_single_horizontals ... ok
+test neighbours_with_the_same_background_share_one_rectangle ... ok
+test only_characters_with_ink_count_as_blinking_text ... ok
+test rounded_corners_end_on_the_same_pixels_as_straight_lines ... ok
+test same_colored_text_is_one_run_with_every_character_on_its_own_cell ... ok
+test shade_characters_cover_both_cells ... ok
+test single_and_double_lines_meet ... ok
+test single_lines_join_without_gaps_across_cells_and_rows ... ok
+test the_cursor_is_a_line_under_its_cell ... ok
+test the_cursor_follows_each_color_of_a_two_colored_block ... ok
+test the_cursor_stands_out_from_a_block_that_fills_the_bottom_of_the_cell ... ok
+test the_cursor_underlines_a_whole_full_width_character_from_either_half ... ok
+test the_cursor_is_on_the_caret_of_the_text_being_composed ... ok
+test border_lines_stay_inside_the_smallest_cells ... ok
+test triangles_reach_the_corners_of_the_cell ... ok
+test the_cursor_stands_out_from_every_background ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests\palette.rs (target\debug\build\bbs-app/f3db111ec97a6e2a\out\palette-f3db111ec97a6e2a.exe)
+
+running 1 test
+test each_palette_is_the_well_known_sixteen_colors_in_ansi_order ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\pasted_text.rs (target\debug\build\bbs-app/0b6a3a98ef8e2ffa\out\pasted_text-0b6a3a98ef8e2ffa.exe)
+
+running 7 tests
+test a_tab_becomes_spaces ... ok
+test control_characters_never_become_commands ... ok
+test characters_that_cannot_be_seen_are_named_by_their_number ... ok
+test characters_without_a_code_are_left_out_and_reported_once_each ... ok
+test nothing_to_paste_makes_no_pieces ... ok
+test every_kind_of_line_break_becomes_one_enter ... ok
+test pieces_lose_nothing_and_never_cut_a_character ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\pasting_on_the_real_event_loop.rs (target\debug\build\bbs-app/477b0bb7409b1d1d\out\pasting_on_the_real_event_loop-477b0bb7409b1d1d.exe)
+2590 bytes arrived in 41 pieces of at most 64 bytes in 2.39009725s: 1084 bytes a second
+     Running tests\reconnecting_on_the_real_event_loop.rs (target\debug\build\bbs-app/8fbd4fc02b251e79\out\reconnecting_on_the_real_event_loop-8fbd4fc02b251e79.exe)
+50 connections, a burst, a silent site and a closed port in 13.14824125s; longest event loop pauses: 27.1395ms, 25.769833ms, 31.669208ms, 25.590167ms
+     Running tests\settings_file.rs (target\debug\build\bbs-app/e06ba8484d8d3641\out\settings_file-e06ba8484d8d3641.exe)
+
+running 18 tests
+test a_saved_password_is_named_after_where_it_would_be_sent ... ok
+test a_folder_in_the_place_of_the_file_gives_the_defaults ... ok
+test a_site_added_to_an_emptied_list_does_not_push_out_the_default_one ... ok
+test a_site_that_cannot_be_used_leaves_the_other_settings_alone ... ok
+test a_site_that_could_not_work_yet_is_refused ... ok
+test an_address_is_encrypted_names_a_host_and_has_no_login_in_it ... ok
+test a_broken_file_gives_the_defaults_and_says_which_line ... ok
+test an_empty_list_of_sites_still_connects_to_ptt ... ok
+test a_password_in_the_file_is_not_carried_into_the_next_one ... ok
+test saved_settings_come_back_and_the_file_is_the_documented_toml ... ok
+test a_site_that_cannot_be_used_stays_in_the_file ... ok
+test settings_left_out_of_the_file_keep_their_defaults ... ok
+test sites_are_added_changed_removed_and_the_one_connected_to_comes_first ... ok
+test saving_over_a_broken_file_keeps_it_next_to_the_new_one ... ok
+test the_origin_is_the_one_ptt_wants_or_the_site_itself ... ok
+test without_a_file_the_defaults_are_used_and_nothing_is_written ... ok
+test several_sites_fit_in_the_file_and_the_first_one_is_connected_to ... ok
+test something_that_is_no_site_at_all_stays_in_the_file_too ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running unittests src\lib.rs (target\debug\build\bbs-codec/6096cb675e4b8745\out\bbs_codec-6096cb675e4b8745.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\bytes_to_snapshot.rs (target\debug\build\bbs-codec/b0b4a81accfe514f\out\bytes_to_snapshot-b0b4a81accfe514f.exe)
+
+running 42 tests
+test a_byte_that_cannot_be_decoded_shows_a_replacement_in_one_cell ... ok
+test a_control_character_inside_a_sequence_still_acts ... ok
+test a_broken_sequence_does_not_swallow_what_follows ... ok
+test a_color_change_between_the_two_bytes_colors_each_half_on_its_own ... ok
+test a_first_byte_whose_second_byte_never_comes_shows_a_replacement_in_its_own_color ... ok
+test a_line_feed_elsewhere_only_moves_the_cursor_while_a_scroll_region_is_set ... ok
+test a_line_feed_on_the_last_row_of_the_scroll_region_scrolls_only_the_region_up ... ok
+test a_line_feed_on_the_last_row_scrolls_every_row_up ... ok
+test a_full_line_wraps_only_when_the_next_character_arrives ... ok
+test a_reset_in_the_middle_of_a_color_sequence_clears_what_came_before ... ok
+test a_reverse_line_feed_elsewhere_only_moves_the_cursor_up ... ok
+test a_reverse_line_feed_on_the_first_row_of_the_scroll_region_scrolls_only_the_region_down ... ok
+test a_scroll_region_of_less_than_two_rows_is_ignored ... ok
+test a_two_byte_character_takes_two_cells ... ok
+test a_scroll_region_without_numbers_is_the_whole_grid_again ... ok
+test a_wide_character_carries_its_color_in_both_halves ... ok
+test a_wide_character_that_does_not_fit_moves_to_the_next_row ... ok
+test an_escape_sequence_with_an_intermediate_byte_is_not_a_reverse_line_feed ... ok
+test ambiguous_width_characters_take_two_cells ... ok
+test ascii_text_appears_at_the_cursor_and_moves_it ... ok
+test attributes_add_up_until_they_are_turned_off_or_reset ... ok
+test backspace_and_tab_move_without_erasing ... ok
+test carriage_return_and_line_feed_each_move_one_way ... ok
+test characters_outside_plain_big5_decode_through_the_uao_table ... ok
+test cursor_addressing_counts_from_one_and_defaults_to_the_top_left ... ok
+test cursor_addressing_past_the_edge_stops_at_the_edge ... ok
+test erased_cells_go_back_to_the_default_style ... ok
+test erasing_half_of_a_wide_character_removes_all_of_it ... ok
+test erasing_in_a_line_covers_the_cursor_cell_and_leaves_the_cursor_alone ... ok
+test relative_moves_stop_at_the_edges ... ok
+test erasing_in_the_screen_model_covers_the_cursor_cell_and_leaves_the_cursor_alone ... ok
+test moving_up_or_down_inside_the_scroll_region_stops_at_its_edges ... ok
+test several_color_changes_between_the_two_bytes_all_apply_to_the_right_half ... ok
+test sixteen_foreground_and_background_colors ... ok
+test setting_the_scroll_region_moves_the_cursor_to_the_top_left ... ok
+test turning_wrapping_on_again_keeps_the_wrap_waiting_at_the_edge ... ok
+test unsupported_sequences_leave_no_trace ... ok
+test the_cursor_moves_relative_to_where_it_is ... ok
+test wrapping_on_the_last_row_of_the_scroll_region_scrolls_only_the_region_up ... ok
+test with_wrapping_off_text_past_the_edge_overwrites_the_end_of_the_row ... ok
+test wrapping_on_the_last_row_scrolls_every_row_up ... ok
+test splitting_the_bytes_into_packets_anywhere_changes_nothing ... ok
+
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\text_to_bytes.rs (target\debug\build\bbs-codec/d89b71b00a168f44\out\text_to_bytes-d89b71b00a168f44.exe)
+
+running 2 tests
+test characters_without_a_code_are_reported_once_each_in_order ... ok
+test text_becomes_big5_uao_bytes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\uao_rs_agreement.rs (target\debug\build\bbs-codec/deb2582e3a5dc18d\out\uao_rs_agreement-deb2582e3a5dc18d.exe)
+
+running 2 tests
+test every_two_byte_code_decodes_the_same_as_uao_rs ... ok
+test characters_encode_the_same_as_uao_rs_except_two_known_differences ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.87s
+
+     Running unittests src\lib.rs (target\debug\build\bbs-net/5845c9fff73032fc\out\bbs_net-5845c9fff73032fc.exe)
+
+running 1 test
+test person_only::tests::only_loopback_addresses_are_this_machine ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\ptt-replay.rs (target\debug\build\bbs-net/644db150c0810f2d\out\ptt_replay-644db150c0810f2d.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\committed_recordings.rs (target\debug\build\bbs-net/5bf8df778eda8676\out\committed_recordings-5bf8df778eda8676.exe)
+
+running 5 tests
+test an_address_split_across_packets_and_telnet_commands_is_found ... ok
+test an_address_other_than_ptt_is_reported ... ok
+test ptt_own_address_is_not_reported ... ok
+test things_that_only_look_like_addresses_are_not_reported ... ok
+test committed_recordings_are_masked ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests\connection.rs (target\debug\build\bbs-net/880af5ca4825ff8e\out\connection-880af5ca4825ff8e.exe)
+
+running 15 tests
+test an_agent_cannot_connect_to_a_real_site ... ok
+test bytes_sent_during_the_handshake_arrive_in_order ... ok
+test established_is_signalled_before_the_site_sends_anything ... ok
+test connects_to_local_server_with_origin_header ... ok
+test fake_server_replays_again_for_every_new_connection ... ok
+test connecting_gives_up_on_a_site_that_never_answers ... ok
+test hanging_up_during_the_handshake_closes_the_socket_at_once ... ok
+test incoming_channel_closes_when_server_hangs_up ... ok
+test fake_server_sends_its_whole_script_before_it_hangs_up ... ok
+test negotiation_is_answered_and_iac_never_reaches_received_data ... ok
+test sent_bytes_reach_the_server ... ok
+test recording_holds_raw_downstream_bytes_with_times ... ok
+test typed_password_never_reaches_the_recording ... ok
+test fake_server_replays_recording_by_its_times ... ok
+test established_is_never_signalled_when_the_site_is_unreachable ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.02s
+
+     Running tests\endpoint.rs (target\debug\build\bbs-net/21138c508aa6be09\out\endpoint-21138c508aa6be09.exe)
+
+running 4 tests
+test encrypted_url_is_accepted ... ok
+test unencrypted_url_needs_the_test_support_constructor ... ok
+test unencrypted_url_is_refused_on_production_path ... ok
+test ptt_default_site_is_encrypted_websocket ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\recording.rs (target\debug\build\bbs-net/01554385ac8cd3cf\out\recording-01554385ac8cd3cf.exe)
+
+running 15 tests
+test big5_pattern_must_start_and_end_on_character_boundaries ... ok
+test mask_finds_pattern_split_across_chunks ... ok
+test mask_ignoring_ascii_case_covers_every_spelling ... ok
+test ascii_text_equal_to_a_big5_trail_byte_is_not_masked ... ok
+test mask_keeps_big5_width_by_replacing_every_byte ... ok
+test mask_ignoring_case_still_skips_big5_trail_bytes ... ok
+test mask_replaces_pattern_with_same_width_fake_bytes_keeping_times ... ok
+test mask_with_empty_pattern_changes_nothing ... ok
+test pattern_overlapping_telnet_iac_bytes_is_not_masked ... ok
+test pattern_inside_subnegotiation_is_not_masked ... ok
+test plain_mask_still_respects_case ... ok
+test recording_text_is_a_header_then_one_line_per_chunk ... ok
+test recording_text_parses_back ... ok
+test recording_with_bad_hex_is_rejected ... ok
+test recording_without_header_is_rejected ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\replay.rs (target\debug\build\bbs-net/5ae1940d5fe5c06b\out\replay-5ae1940d5fe5c06b.exe)
+
+running 14 tests
+test replaying_reports_each_unsupported_control_sequence_once ... ok
+test replaying_leaves_telnet_commands_out_of_the_screen_model ... ok
+test replaying_until_a_time_includes_every_packet_of_that_millisecond ... ok
+test the_board_list_page_matches_its_snapshot ... ok
+test the_gossiping_article_list_page_matches_its_snapshot ... ok
+test the_c_chat_entry_art_page_matches_its_snapshot ... ok
+test the_c_chat_article_page_matches_its_snapshot ... ok
+test the_gossiping_article_page_matches_its_snapshot ... ok
+test the_gossiping_entry_art_page_matches_its_snapshot ... ok
+test the_login_page_matches_its_snapshot ... ok
+test the_last_page_of_the_birthday_article_matches_its_snapshot ... ok
+test the_main_menu_page_matches_its_snapshot ... ok
+test the_press_any_key_page_matches_its_snapshot ... ok
+test the_login_recording_has_only_the_sequences_left_unsupported_on_purpose ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\telnet.rs (target\debug\build\bbs-net/1387a925df29d23c\out\telnet-1387a925df29d23c.exe)
+
+running 12 tests
+test do_naws_is_answered_with_will_and_80_by_24 ... ok
+test dont_on_an_agreed_option_is_acknowledged_once ... ok
+test escaped_iac_becomes_a_single_data_byte ... ok
+test negotiation_split_at_every_position_gives_same_result ... ok
+test other_options_are_refused ... ok
+test option_asked_again_after_peer_backs_off_is_answered_again ... ok
+test plain_bytes_pass_through_without_replies ... ok
+test repeated_requests_are_answered_only_once ... ok
+test ttype_send_is_answered_with_vt100 ... ok
+test unknown_subnegotiation_and_commands_are_dropped ... ok
+test unasked_wont_and_dont_get_no_reply ... ok
+test upstream_iac_is_escaped ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\build\bbs-screen/456d6c11e6b74f5c\out\bbs_screen-456d6c11e6b74f5c.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\screen_model.rs (target\debug\build\bbs-screen/ef50ae8a6856c41b\out\screen_model-ef50ae8a6856c41b.exe)
+
+running 11 tests
+test a_narrow_character_takes_one_cell ... ok
+test a_new_model_is_80_by_24_blank_cells_with_the_cursor_at_the_top_left ... ok
+test a_wide_character_between_two_others_blanks_both_leftover_halves ... ok
+test a_snapshot_shows_each_half_of_a_wide_character_in_its_own_color ... ok
+test a_wide_character_takes_two_cells_and_each_half_keeps_its_own_style ... ok
+test bold_brightens_the_foreground_and_leaves_the_background_alone ... ok
+test bold_on_an_already_bright_color_changes_nothing ... ok
+test a_wide_character_in_the_last_column_is_rejected - should panic ... ok
+test overwriting_one_half_of_a_wide_character_blanks_the_other_half ... ok
+test reverse_swaps_the_colors_after_bold_brightens_the_foreground ... ok
+test the_cursor_stays_where_it_is_put ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\selection.rs (target\debug\build\bbs-screen/803ee2e8e76081d5\out\selection-803ee2e8e76081d5.exe)
+
+running 5 tests
+test a_selection_of_nothing_but_blanks_in_one_row_has_no_text ... ok
+test either_half_of_a_wide_character_selects_all_of_it ... ok
+test rows_are_joined_with_line_breaks_and_lose_the_blanks_at_their_end ... ok
+test the_selected_columns_of_each_row_take_in_whole_characters ... ok
+test the_text_runs_from_the_first_cell_to_the_last_in_either_direction ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests bbs_app
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests bbs_codec
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests bbs_net
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests bbs_screen
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 33.34s
+     Running tests\blinking.rs (target\debug\build\bbs-app/de24a708e5048da7\out\blinking-de24a708e5048da7.exe)
+
+running 9 tests
+test a_steady_cursor_stays_while_text_blinks ... ok
+test a_cursor_that_moves_is_shown_for_a_whole_interval ... ok
+test a_page_that_keeps_changing_does_not_hold_up_the_blinking ... ok
+test a_composition_that_ends_with_the_focus_shows_the_cursor_back_at_its_place ... ok
+test blinking_starts_and_stops_with_the_text_that_blinks ... ok
+test a_still_grid_never_changes ... ok
+test composing_text_shows_the_cursor_at_its_caret ... ok
+test the_cursor_and_blinking_text_go_away_and_come_back ... ok
+test turning_cursor_blinking_off_shows_a_hidden_cursor_and_stops_redrawing ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests\log_file.rs (target\debug\build\bbs-app/6430111f0cd9b21c\out\log_file-6430111f0cd9b21c.exe)
+
+running 1 test
+test the_log_holds_errors_but_no_password_and_no_screen_content ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+
+     Running tests\passwords.rs (target\debug\build\bbs-app/84e17d17289210b9\out\passwords-84e17d17289210b9.exe)
+
+running 6 tests
+test a_password_does_not_show_itself ... ok
+test only_what_a_keyboard_types_without_an_input_method_is_a_password ... ok
+test passwords_in_memory_behave_like_a_store ... ok
+test in_the_real_credential_manager::a_password_this_program_could_not_have_saved_is_an_error_and_can_be_deleted ... ok
+test in_the_real_credential_manager::it_refuses_what_passwords_in_memory_refuse ... ok
+test in_the_real_credential_manager::it_behaves_like_a_store ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests\performance.rs (target\debug\build\bbs-app/7869c8db08b6221c\out\performance-7869c8db08b6221c.exe)
+
+running 12 tests
+test a_faster_display_may_skip_a_refresh_without_dropping_below_60_fps ... ok
+test a_gap_counts_the_frames_missing_from_60_fps ... ok
+test frames_on_every_refresh_of_a_60_hz_display_run_at_60_fps ... ok
+test new_characters_never_come_back_in_the_same_run ... ok
+test one_frame_has_no_frame_rate ... ok
+test blinking_fills_the_page_with_text_that_blinks_and_changes ... ok
+test dense_art_gives_both_halves_of_every_character_their_own_color_in_every_frame ... ok
+test the_99th_percentile_of_a_few_frames_is_the_slowest ... ok
+test work_is_summed_up_by_its_median_99th_percentile_and_slowest ... ok
+test paging_goes_through_the_recorded_pages ... ok
+test recorded_art_changes_the_whole_page_between_two_recorded_pages ... ok
+test every_step_of_zooming_changes_the_window_size ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running tests\screenshot.rs (target\debug\build\bbs-app/ec1e62bfd61f3b1d\out\screenshot-ec1e62bfd61f3b1d.exe)
+
+running 17 tests
+test a_recording_that_cannot_be_read_is_named_in_the_error ... ok
+test a_bad_request_prints_the_usage_and_fails ... ok
+test a_full_width_character_and_the_letter_after_it_fill_their_own_cells ... ok
+test a_full_width_character_leaves_the_blank_cell_after_it_empty ... ok
+test border_lines_continue_across_every_cell_boundary ... ok
+test both_halves_of_a_replayed_two_colored_chinese_character_have_ink ... ok
+test single_border_lines_continue_even_when_the_window_is_tiny ... ok
+test colored_cells_start_and_end_exactly_on_the_grid ... ok
+test the_grid_is_drawn_with_the_chosen_palette_and_font_size ... ok
+test the_cursor_is_a_line_under_the_whole_character_it_is_on ... ok
+test the_png_is_as_large_as_the_window ... ok
+test every_selected_cell_and_no_other_looks_different ... ok
+test only_the_cursor_and_blinking_text_go_away ... ok
+test the_replayed_board_list_has_the_colors_in_its_snapshot ... ok
+test the_settings_page_covers_the_middle_of_the_grid ... ok
+test the_replayed_login_page_has_the_colors_in_its_snapshot ... ok
+test the_replayed_pages_with_two_colored_characters_have_the_colors_in_their_snapshots ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 45.16s
+
+     Running tests\session\main.rs (target\debug\build\bbs-app/66014eecbf672968\out\session-66014eecbf672968.exe)
+
+running 69 tests
+test a_character_split_between_two_packets_is_put_together ... ok
+test a_hang_up_is_shown_and_leaves_the_last_page_in_place ... ok
+test a_page_that_arrives_later_redraws_the_window ... ok
+test a_site_that_never_answers_is_given_up ... ok
+test clicking_reconnect_starts_over_on_an_empty_grid ... ok
+test closing_the_session_hangs_up ... ok
+test closing_the_session_while_connecting_leaves_at_once ... ok
+test input_method::a_composition_that_would_pass_the_right_edge_moves_left ... ok
+test input_method::a_page_arriving_during_composition_takes_the_composition_along ... ok
+test input_method::characters_that_cannot_be_sent_are_named_in_the_window ... ok
+test input_method::composition_disappears_when_the_grid_loses_focus ... ok
+test input_method::confirmed_text_reaches_the_site_as_big5_uao ... ok
+test input_method::keys_the_input_method_lets_through_while_composing_are_not_sent ... ok
+test input_method::reconnecting_drops_the_composition ... ok
+test input_method::text_being_composed_is_shown_at_the_cursor_and_not_sent ... ok
+test input_method::text_confirmed_without_a_connection_is_never_sent ... ok
+test input_method::the_grid_turns_the_input_method_on ... ok
+test input_method::the_input_method_is_told_where_the_cursor_is_on_the_painted_grid ... ok
+test input_method::the_not_sent_notice_goes_away_with_the_next_key_or_a_reconnect ... ok
+test keyboard::a_key_held_down_is_sent_again_and_again ... ok
+test clicking_reconnect_while_connected_leaves_the_old_connection_for_a_new_one ... ok
+test keyboard::a_key_the_site_does_not_get_still_reaches_a_shortcut ... ok
+test keyboard::no_shortcut_takes_a_key_of_the_site ... ok
+test keyboard::reserved_keys_send_nothing ... ok
+test bytes_of_the_old_connection_still_waiting_at_a_reconnect_are_never_shown ... ok
+test keyboard::typing_goes_on_after_other_clicks_in_the_window ... ok
+test keyboard::typing_goes_on_after_a_click_on_reconnect ... ok
+test keyboard::typing_needs_no_click_first ... ok
+test keyboard::keys_typed_without_a_connection_are_never_sent ... ok
+test an_unreachable_site_is_shown ... ok
+test nothing_reconnects_by_itself ... ok
+test only_telnet_answers_are_sent_without_a_person ... ok
+test pasting::an_empty_clipboard_pastes_nothing ... ok
+test pasting::a_long_paste_is_sent_one_piece_per_pause ... ok
+test pasting::a_paste_cut_off_by_a_hang_up_never_goes_on ... ok
+test pasting::a_paste_cut_off_by_a_reconnect_never_goes_on ... ok
+test pasting::cancelling_sends_nothing_and_gives_the_keyboard_back ... ok
+test pasting::both_shortcuts_paste_several_lines ... ok
+test pasting::nothing_is_pasted_or_asked_without_a_connection ... ok
+test pasting::keys_and_pastes_made_during_a_paste_wait_for_their_turn ... ok
+test pasting::stopping_drops_everything_still_waiting ... ok
+test pasting::nothing_is_sent_until_the_person_agrees_to_leave_characters_out ... ok
+test pasting::the_keyboard_can_agree_only_after_moving_to_that_button ... ok
+test pasting::the_question_goes_away_with_a_hang_up ... ok
+test pasting::the_question_goes_away_with_a_reconnect ... ok
+test saved_password::a_password_deleted_behind_the_programs_back_is_mentioned ... ok
+test saved_password::a_password_is_not_in_the_recording ... ok
+test saved_password::a_password_is_not_sent_into_the_middle_of_a_paste ... ok
+test saved_password::a_password_that_cannot_be_read_is_mentioned_and_can_be_tried_again ... ok
+test saved_password::a_password_saved_for_another_site_is_not_offered ... ok
+test pasting::thousands_of_chinese_lines_arrive_whole_and_in_order ... ok
+test saved_password::the_password_button_never_takes_the_place_of_the_one_that_stops_a_paste ... ok
+test saved_password::the_password_is_sent_once_per_connection ... ok
+test scrolling::an_article_scrolls_inside_a_scroll_region ... ok
+test reconnecting_is_ignored_while_already_connecting ... ok
+test selecting::a_click_clears_the_selection_and_copying_then_leaves_the_clipboard_alone ... ok
+test selecting::a_drag_goes_on_outside_the_grid_until_the_button_is_released ... ok
+test selecting::a_release_that_was_never_seen_ends_the_drag ... ok
+test selecting::dragging_selects_whole_characters_and_both_shortcuts_copy_them ... ok
+test scrolling::an_article_scrolls_the_way_pttbbs_does_it ... ok
+test selecting::only_a_change_to_the_selected_text_clears_the_selection ... ok
+test selecting::selecting_leaves_the_text_being_composed_alone ... ok
+test saved_password::choosing_a_site_in_the_list_leaves_the_old_one_and_connects ... ok
+test saved_password::a_saved_password_is_sent_only_when_the_button_is_pressed ... ok
+test typing_trial::the_bytes_that_would_be_sent_are_shown_and_echoed_on_the_grid ... ok
+test typing_trial::the_field_of_the_component_library_keeps_its_text_to_itself ... ok
+test typing_trial::only_the_latest_bytes_are_shown ... ok
+test the_grid_shows_each_page_as_it_is_replayed ... ok
+test selecting::selecting_and_copying_send_nothing_and_typing_goes_on ... ok
+
+test result: ok. 69 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.78s
+
+     Running tests\settings_page\main.rs (target\debug\build\bbs-app/a7fbadcc62dc3255\out\settings_page-a7fbadcc62dc3255.exe)
+
+running 24 tests
+test a_cursor_kept_steady_from_the_command_line_ignores_the_settings ... ok
+test a_new_address_waits_for_the_person_to_reconnect ... ok
+test a_font_that_is_gone_is_drawn_with_the_bundled_one_and_can_be_replaced ... ok
+test a_broken_file_is_mentioned_until_a_setting_is_changed ... ok
+test cursor_blinking_is_switched_on_and_off ... ok
+test a_chosen_palette_and_font_size_reach_the_grid_and_are_there_after_a_restart ... ok
+test sites::a_password_that_cannot_be_read_goes_away_with_its_site ... ok
+test sites::a_password_is_kept_outside_the_settings_file_and_goes_away_with_its_site ... ok
+test sites::a_password_that_cannot_be_deleted_keeps_its_site ... ok
+test sites::a_password_that_cannot_be_read_is_deleted_by_unticking_it ... ok
+test sites::a_password_that_cannot_be_read_is_an_error_and_not_a_missing_one ... ok
+test sites::a_saved_password_stays_until_it_is_replaced_or_unticked ... ok
+test sites::a_saved_password_does_not_follow_the_site_to_a_new_address ... ok
+test sites::a_site_that_cannot_be_used_is_mentioned_and_survives_changes ... ok
+test sites::a_site_is_added_changed_and_removed ... ok
+test sites::a_typed_password_cannot_be_read_or_copied_back ... ok
+test sites::a_site_whose_password_cannot_be_saved_is_not_added ... ok
+test sites::an_address_that_is_wrong_or_already_listed_keeps_the_form_open ... ok
+test sites::ssh_and_utf_8_are_shown_as_not_usable_and_cannot_be_chosen ... ok
+test sites::enter_removes_a_site_only_after_moving_to_that_button ... ok
+test without_a_place_to_save_the_settings_still_work ... ok
+test typing_goes_to_the_page_while_it_is_open_and_back_to_the_grid_after ... ok
+test sites::without_a_credential_store_sites_still_work_but_no_password_is_saved ... ok
+test sites::the_list_is_also_the_connection_page_of_the_settings ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.99s
+
+     Running tests\title_bar_on_windows\main.rs (target\debug\build\bbs-app/054a0f9b897a2c25\out\title_bar_on_windows-054a0f9b897a2c25.exe)
+title bar from left to right [(2, (0, 32)), (8, (2650, 32)), (9, (2718, 32)), (20, (2786, 32))], from top to bottom [(12, (1427, 0)), (2, (1427, 14)), (1, (1427, 64))]
+with Settings open, the title bar is [(2, (0, 32)), (8, (2650, 32)), (9, (2718, 32)), (20, (2786, 32))]
+with SiteForm open, the title bar is [(2, (0, 32)), (8, (2650, 32)), (9, (2718, 32)), (20, (2786, 32))]
+with SiteRemoval open, the title bar is [(2, (0, 32)), (8, (2650, 32)), (9, (2718, 32)), (20, (2786, 32))]
+with PastePrompt open, the title bar is [(2, (0, 32)), (8, (2650, 32)), (9, (2718, 32)), (20, (2786, 32))]
+the window resizes at every edge and corner
+[2m2026-12-17T05:55:48.045526Z[0m [32m INFO[0m [2mgpui_platform_windows::direct_write[0m[2m:[0m Use Microsoft JhengHei UI as UI font.
+[2m2026-12-17T05:55:48.054113Z[0m [31mERROR[0m [2m[0m[2m:[0m 此應用程式要求了某操作，該操作所依賴的 SDK 元件遺失了或不相符。 (0x887A002D)
+[2m2026-12-17T05:55:48.054316Z[0m [33m WARN[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Failed to get DXGI debug interface. DirectX debugging features will be disabled.
+[2m2026-12-17T05:55:48.059921Z[0m [32m INFO[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Using GPU: Parallels Display Adapter (WDDM)
+[2m2026-12-17T05:55:48.061800Z[0m [32m INFO[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Created device with Direct3D 11.1 feature level.
+[2m2026-12-17T05:55:48.094860Z[0m [33m WARN[0m [2mgpui::text_system[0m[2m:[0m failed to load font Font { family: "gpui-kit-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }: Failed to select font: Font { family: "gpui-kit-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }
+[2m2026-12-17T05:55:48.138213Z[0m [33m WARN[0m [2mgpui::text_system[0m[2m:[0m failed to load font Font { family: "ptt-gpui-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }: Failed to select font: Font { family: "ptt-gpui-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }
+moved to 1: grid 1414x711, largest difference 0
+[2m2026-12-17T05:55:48.799564Z[0m [32m INFO[0m [2mgpui_platform_windows::direct_write[0m[2m:[0m Use Microsoft JhengHei UI as UI font.
+[2m2026-12-17T05:55:48.808188Z[0m [31mERROR[0m [2m[0m[2m:[0m 此應用程式要求了某操作，該操作所依賴的 SDK 元件遺失了或不相符。 (0x887A002D)
+[2m2026-12-17T05:55:48.808369Z[0m [33m WARN[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Failed to get DXGI debug interface. DirectX debugging features will be disabled.
+[2m2026-12-17T05:55:48.814074Z[0m [32m INFO[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Using GPU: Parallels Display Adapter (WDDM)
+[2m2026-12-17T05:55:48.816093Z[0m [32m INFO[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Created device with Direct3D 11.1 feature level.
+[2m2026-12-17T05:55:48.848546Z[0m [33m WARN[0m [2mgpui::text_system[0m[2m:[0m failed to load font Font { family: "gpui-kit-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }: Failed to select font: Font { family: "gpui-kit-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }
+[2m2026-12-17T05:55:48.891369Z[0m [33m WARN[0m [2mgpui::text_system[0m[2m:[0m failed to load font Font { family: "ptt-gpui-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }: Failed to select font: Font { family: "ptt-gpui-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }
+moved to 1.5: grid 2134x1073, largest difference 0
+[2m2026-12-17T05:55:50.098899Z[0m [32m INFO[0m [2mgpui_platform_windows::direct_write[0m[2m:[0m Use Microsoft JhengHei UI as UI font.
+[2m2026-12-17T05:55:50.107275Z[0m [31mERROR[0m [2m[0m[2m:[0m 此應用程式要求了某操作，該操作所依賴的 SDK 元件遺失了或不相符。 (0x887A002D)
+[2m2026-12-17T05:55:50.107444Z[0m [33m WARN[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Failed to get DXGI debug interface. DirectX debugging features will be disabled.
+[2m2026-12-17T05:55:50.113163Z[0m [32m INFO[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Using GPU: Parallels Display Adapter (WDDM)
+[2m2026-12-17T05:55:50.115019Z[0m [32m INFO[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Created device with Direct3D 11.1 feature level.
+[2m2026-12-17T05:55:50.147708Z[0m [33m WARN[0m [2mgpui::text_system[0m[2m:[0m failed to load font Font { family: "gpui-kit-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }: Failed to select font: Font { family: "gpui-kit-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }
+[2m2026-12-17T05:55:50.189918Z[0m [33m WARN[0m [2mgpui::text_system[0m[2m:[0m failed to load font Font { family: "ptt-gpui-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }: Failed to select font: Font { family: "ptt-gpui-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }
+moved to 1: grid 1414x711, largest difference 0
+[2m2026-12-17T05:55:50.826437Z[0m [32m INFO[0m [2mgpui_platform_windows::direct_write[0m[2m:[0m Use Microsoft JhengHei UI as UI font.
+[2m2026-12-17T05:55:50.834947Z[0m [31mERROR[0m [2m[0m[2m:[0m 此應用程式要求了某操作，該操作所依賴的 SDK 元件遺失了或不相符。 (0x887A002D)
+[2m2026-12-17T05:55:50.835121Z[0m [33m WARN[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Failed to get DXGI debug interface. DirectX debugging features will be disabled.
+[2m2026-12-17T05:55:50.840919Z[0m [32m INFO[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Using GPU: Parallels Display Adapter (WDDM)
+[2m2026-12-17T05:55:50.842885Z[0m [32m INFO[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Created device with Direct3D 11.1 feature level.
+[2m2026-12-17T05:55:50.875396Z[0m [33m WARN[0m [2mgpui::text_system[0m[2m:[0m failed to load font Font { family: "gpui-kit-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }: Failed to select font: Font { family: "gpui-kit-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }
+[2m2026-12-17T05:55:50.918089Z[0m [33m WARN[0m [2mgpui::text_system[0m[2m:[0m failed to load font Font { family: "ptt-gpui-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }: Failed to select font: Font { family: "ptt-gpui-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }
+moved to 1.25: grid 1774x892, largest difference 0
+[2m2026-12-17T05:55:51.827244Z[0m [32m INFO[0m [2mgpui_platform_windows::direct_write[0m[2m:[0m Use Microsoft JhengHei UI as UI font.
+[2m2026-12-17T05:55:51.835891Z[0m [31mERROR[0m [2m[0m[2m:[0m 此應用程式要求了某操作，該操作所依賴的 SDK 元件遺失了或不相符。 (0x887A002D)
+[2m2026-12-17T05:55:51.836066Z[0m [33m WARN[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Failed to get DXGI debug interface. DirectX debugging features will be disabled.
+[2m2026-12-17T05:55:51.841611Z[0m [32m INFO[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Using GPU: Parallels Display Adapter (WDDM)
+[2m2026-12-17T05:55:51.843545Z[0m [32m INFO[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Created device with Direct3D 11.1 feature level.
+[2m2026-12-17T05:55:51.876391Z[0m [33m WARN[0m [2mgpui::text_system[0m[2m:[0m failed to load font Font { family: "gpui-kit-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }: Failed to select font: Font { family: "gpui-kit-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }
+[2m2026-12-17T05:55:51.919846Z[0m [33m WARN[0m [2mgpui::text_system[0m[2m:[0m failed to load font Font { family: "ptt-gpui-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }: Failed to select font: Font { family: "ptt-gpui-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }
+moved to 2: grid 2854x1435, largest difference 0
+[2m2026-12-17T05:55:53.957699Z[0m [32m INFO[0m [2mgpui_platform_windows::direct_write[0m[2m:[0m Use Microsoft JhengHei UI as UI font.
+[2m2026-12-17T05:55:53.966068Z[0m [31mERROR[0m [2m[0m[2m:[0m 此應用程式要求了某操作，該操作所依賴的 SDK 元件遺失了或不相符。 (0x887A002D)
+[2m2026-12-17T05:55:53.966246Z[0m [33m WARN[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Failed to get DXGI debug interface. DirectX debugging features will be disabled.
+[2m2026-12-17T05:55:53.971884Z[0m [32m INFO[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Using GPU: Parallels Display Adapter (WDDM)
+[2m2026-12-17T05:55:53.973822Z[0m [32m INFO[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Created device with Direct3D 11.1 feature level.
+[2m2026-12-17T05:55:54.006933Z[0m [33m WARN[0m [2mgpui::text_system[0m[2m:[0m failed to load font Font { family: "gpui-kit-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }: Failed to select font: Font { family: "gpui-kit-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }
+[2m2026-12-17T05:55:54.049841Z[0m [33m WARN[0m [2mgpui::text_system[0m[2m:[0m failed to load font Font { family: "ptt-gpui-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }: Failed to select font: Font { family: "ptt-gpui-font-that-is-not-installed", features: FontFeatures, fallbacks: None, weight: FontWeight(400.0), style: Normal }
+moved to 1.5: grid 2134x1073, largest difference 0
+dragging the title bar moved the window and the grid kept the keyboard
+double clicking the title bar maximized and restored the window
+the buttons minimized, maximized, restored and closed the window, dialog: None
+the buttons minimized, maximized, restored and closed the window, dialog: Some(Settings)
+the buttons minimized, maximized, restored and closed the window, dialog: Some(SiteRemoval)
+Win with [VIRTUAL_KEY(37), VIRTUAL_KEY(38), VIRTUAL_KEY(40)]: ["111,60 to 889,609", "0,0 to 1920,2064", "0,0 to 1920,1032", "0,0 to 1920,2064"]
+Win with [VIRTUAL_KEY(37), VIRTUAL_KEY(39), VIRTUAL_KEY(39)]: ["111,60 to 889,609", "0,0 to 1920,2064", "111,60 to 889,609", "1920,0 to 3840,2064"]
+Win with [VIRTUAL_KEY(39), VIRTUAL_KEY(40)]: ["111,60 to 889,609", "1920,0 to 3840,2064", "1920,1032 to 3840,2064"]
+Win with [VIRTUAL_KEY(38), VIRTUAL_KEY(40), VIRTUAL_KEY(40)]: ["111,60 to 889,609", "maximized 0,0 to 3840,2064", "111,60 to 889,609", "minimized"]
+Win with [VIRTUAL_KEY(38), VIRTUAL_KEY(37)]: ["111,60 to 889,609", "maximized 0,0 to 3840,2064", "0,0 to 1920,2064"]
+exit 0
