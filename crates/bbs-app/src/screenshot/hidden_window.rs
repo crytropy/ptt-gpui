@@ -47,6 +47,7 @@ async fn capture_hidden_window(shot: Shot, cx: &mut AsyncApp) -> Result<RgbaImag
         size: (width, height),
         title_bar,
     } = shot;
+    let model = cx.new(|_| model);
     cx.update(|cx| bundled_font::install(cx))?;
     if title_bar {
         cx.update(install_what_the_title_bar_needs);

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use gpui::{AnyWindowHandle, HeadlessAppContext, px, size};
+use gpui::{AnyWindowHandle, AppContext, HeadlessAppContext, px, size};
 use image::RgbaImage;
 
 use super::{Shot, install_what_the_title_bar_needs, still_grid};
@@ -23,6 +23,7 @@ pub fn capture(shot: Shot) -> Result<RgbaImage> {
         title_bar,
     } = shot;
     let logical = |device: u32| px(device as f32 / scale_factor);
+    let model = cx.new(|_| model);
     let size = size(logical(width), logical(height));
     let window: AnyWindowHandle = if title_bar {
         cx.update(install_what_the_title_bar_needs);

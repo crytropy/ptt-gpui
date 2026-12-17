@@ -30,8 +30,7 @@ fn install_what_the_title_bar_needs(cx: &mut App) {
     Theme::change(ThemeMode::Dark, None, cx);
 }
 
-fn still_grid(model: ScreenModel, visible: Visible, cx: &mut App) -> Entity<GridView> {
-    let model = cx.new(|_| model);
+fn still_grid(model: Entity<ScreenModel>, visible: Visible, cx: &mut App) -> Entity<GridView> {
     cx.new(|cx| GridView::new(model, cx).still(visible))
 }
 
