@@ -8,6 +8,8 @@ use bbs_screen::{
 use connected_glyphs::shapes_for;
 pub use metrics::CellMetrics;
 
+use crate::palette::Palette;
+
 const LINE_HEIGHTS_PER_CURSOR: i32 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,27 +122,6 @@ fn is_blank(glyph: Glyph) -> bool {
     )
 }
 
-fn color_against(background: Color) -> Color {
-    match background {
-        Color::Black
-        | Color::Red
-        | Color::Green
-        | Color::Blue
-        | Color::Magenta
-        | Color::Cyan
-        | Color::BrightBlue => Color::BrightWhite,
-        Color::Yellow
-        | Color::White
-        | Color::BrightBlack
-        | Color::BrightRed
-        | Color::BrightGreen
-        | Color::BrightYellow
-        | Color::BrightMagenta
-        | Color::BrightCyan
-        | Color::BrightWhite => Color::Black,
-    }
-}
-
 struct Ink {
     character: char,
     rect: PixelRect,
@@ -150,19 +131,24 @@ struct Ink {
 }
 
 impl PaintPlan {
-    pub fn new(model: &ScreenModel, metrics: CellMetrics, visible: Visible) -> Self {
+    pub fn new(
+        palette: Palette,
+        model: &ScreenModel,
+        metrics: CellMetrics,
+        visible: Visible,
+    ) -> Self {
         let mut plan = Self::default();
         for row in 0..ROWS {
             plan.add_backgrounds(model, metrics, row);
             plan.add_glyphs(model, metrics, visible, row);
         }
         if visible.cursor {
-            plan.add_cursor(model, metrics);
+            plan.add_cursor(palette, model, metrics);
         }
         plan
     }
 
-    fn add_cursor(&mut self, model: &ScreenModel, metrics: CellMetrics) {
+    fn add_cursor(&mut self, palette: Palette, model: &ScreenModel, metrics: CellMetrics) {
         let Position { row, column } = model.cursor();
         let columns = match model.cell(model.cursor()).glyph {
             Glyph::Narrow(_) => column..=column,
@@ -181,7 +167,8 @@ impl PaintPlan {
             let behind = self
                 .color_filling(line)
                 .unwrap_or(model.cell(position).style.visible_background());
-            self.cursor.push((line, color_against(behind)));
+            self.cursor
+                .push((line, palette.black_or_white_against(behind)));
         }
     }
 

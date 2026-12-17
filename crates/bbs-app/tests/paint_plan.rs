@@ -2,7 +2,7 @@ use bbs_app::composition::Composition;
 use bbs_app::paint_plan::{
     CellMetrics, PaintPlan, PixelRect, RoundedCorner, Shape, Visible, has_blinking_text,
 };
-use bbs_app::palette::pcman_rgb;
+use bbs_app::palette::Palette;
 use bbs_screen::{Color, Position, ScreenModel, Style};
 
 const METRICS: CellMetrics = CellMetrics {
@@ -97,9 +97,13 @@ fn filled_pixels(plan: &PaintPlan, width: i32, height: i32) -> Vec<String> {
         .collect()
 }
 
+fn plan_of(model: &ScreenModel, metrics: CellMetrics, visible: Visible) -> PaintPlan {
+    PaintPlan::new(Palette::Pcman, model, metrics, visible)
+}
+
 #[test]
 fn a_blank_screen_paints_nothing() {
-    let plan = PaintPlan::new(&ScreenModel::new(), METRICS, Visible::EVERYTHING);
+    let plan = plan_of(&ScreenModel::new(), METRICS, Visible::EVERYTHING);
 
     assert_eq!(plan.backgrounds, []);
     assert_eq!(plan.shapes, []);
@@ -113,7 +117,7 @@ fn neighbours_with_the_same_background_share_one_rectangle() {
     put_wide_text(&mut model, at(1, 3), "中", background(Color::Blue));
     model.put_narrow(at(1, 5), 'b', background(Color::BrightRed));
 
-    let plan = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+    let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
 
     assert_eq!(
         plan.backgrounds,
@@ -132,7 +136,7 @@ fn same_colored_text_is_one_run_with_every_character_on_its_own_cell() {
     model.put_narrow(at(2, 7), 'B', Style::default());
     model.put_narrow(at(2, 8), 'C', foreground(Color::Green));
 
-    let plan = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+    let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
 
     assert_eq!(
         text_runs(&plan),
@@ -161,7 +165,7 @@ fn bold_and_reverse_decide_the_painted_colors() {
     };
     model.put_narrow(at(0, 0), 'x', bold_reverse);
 
-    let plan = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+    let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
 
     assert_eq!(plan.backgrounds, [(rect(0, 0, 10, 25), Color::BrightRed)]);
     assert_eq!(plan.text_runs[0].color, Color::Cyan);
@@ -177,7 +181,7 @@ fn a_two_colored_character_is_painted_once_per_half_and_clipped_to_it() {
         foreground(Color::Green),
     );
 
-    let plan = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+    let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
 
     let left_half = Some(rect(40, 25, 10, 25));
     let right_half = Some(rect(50, 25, 10, 25));
@@ -200,7 +204,7 @@ fn a_two_colored_line_character_is_painted_once_per_half_and_clipped_to_it() {
         foreground(Color::Green),
     );
 
-    let plan = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+    let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
 
     let painted: Vec<_> = plan
         .shapes
@@ -223,7 +227,7 @@ fn single_lines_join_without_gaps_across_cells_and_rows() {
         put_wide_text(&mut model, at(row, 0), text, Style::default());
     }
 
-    let plan = PaintPlan::new(&model, TINY_METRICS, Visible::EVERYTHING);
+    let plan = plan_of(&model, TINY_METRICS, Visible::EVERYTHING);
 
     assert_eq!(
         filled_pixels(&plan, 18, 15),
@@ -255,7 +259,7 @@ fn double_lines_join_without_gaps_and_keep_their_hollow_middle() {
         put_wide_text(&mut model, at(row, 0), text, Style::default());
     }
 
-    let plan = PaintPlan::new(&model, TINY_METRICS, Visible::EVERYTHING);
+    let plan = plan_of(&model, TINY_METRICS, Visible::EVERYTHING);
 
     assert_eq!(
         filled_pixels(&plan, 18, 15),
@@ -286,7 +290,7 @@ fn single_and_double_lines_meet() {
         put_wide_text(&mut model, at(row, 0), text, Style::default());
     }
 
-    let plan = PaintPlan::new(&model, TINY_METRICS, Visible::EVERYTHING);
+    let plan = plan_of(&model, TINY_METRICS, Visible::EVERYTHING);
 
     assert_eq!(
         filled_pixels(&plan, 18, 15),
@@ -317,7 +321,7 @@ fn double_verticals_meet_single_horizontals() {
         put_wide_text(&mut model, at(row, 0), text, Style::default());
     }
 
-    let plan = PaintPlan::new(&model, TINY_METRICS, Visible::EVERYTHING);
+    let plan = plan_of(&model, TINY_METRICS, Visible::EVERYTHING);
 
     assert_eq!(
         filled_pixels(&plan, 18, 15),
@@ -353,7 +357,7 @@ fn rounded_corners_end_on_the_same_pixels_as_straight_lines() {
         let mut model = ScreenModel::new();
         model.put_wide(at(0, 0), character, Style::default(), Style::default());
 
-        let plan = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+        let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
 
         assert_eq!(plan.shapes.len(), 1, "{character}");
         assert_eq!(
@@ -381,7 +385,7 @@ fn diagonals_run_from_corner_to_corner() {
         let mut model = ScreenModel::new();
         model.put_wide(at(0, 0), character, Style::default(), Style::default());
 
-        let plan = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+        let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
 
         let shapes: Vec<_> = plan
             .shapes
@@ -406,7 +410,7 @@ fn block_characters_fill_their_share_of_the_cell() {
         let mut model = ScreenModel::new();
         model.put_wide(at(0, 0), character, Style::default(), Style::default());
 
-        let plan = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+        let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
 
         assert_eq!(plan.shapes.len(), 1, "{character}");
         assert_eq!(plan.shapes[0].shape, Shape::Rect(expected), "{character}");
@@ -419,7 +423,7 @@ fn shade_characters_cover_both_cells() {
         let mut model = ScreenModel::new();
         model.put_wide(at(0, 0), character, Style::default(), Style::default());
 
-        let plan = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+        let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
 
         assert_eq!(plan.shapes.len(), 1, "{character}");
         assert_eq!(
@@ -445,7 +449,7 @@ fn triangles_reach_the_corners_of_the_cell() {
         let mut model = ScreenModel::new();
         model.put_wide(at(0, 0), character, Style::default(), Style::default());
 
-        let plan = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+        let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
 
         assert_eq!(plan.shapes.len(), 1, "{character}");
         assert_eq!(
@@ -458,13 +462,13 @@ fn triangles_reach_the_corners_of_the_cell() {
 
 #[test]
 fn border_lines_stay_inside_the_smallest_cells() {
-    let smallest = CellMetrics::fitting(0, 0);
+    let smallest = CellMetrics::fitting(None, 0, 0);
     let cell = rect(0, 0, smallest.cell_width * 2, smallest.line_height);
     for character in '\u{2500}'..='\u{256c}' {
         let mut model = ScreenModel::new();
         model.put_wide(at(0, 0), character, Style::default(), Style::default());
 
-        for painted in PaintPlan::new(&model, smallest, Visible::EVERYTHING).shapes {
+        for painted in plan_of(&model, smallest, Visible::EVERYTHING).shapes {
             let Shape::Rect(line) = painted.shape else {
                 panic!("{character} is not made of rectangles");
             };
@@ -498,7 +502,7 @@ fn the_cursor_is_a_line_under_its_cell() {
     let mut model = ScreenModel::new();
     model.set_cursor(at(2, 3));
 
-    let plan = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+    let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
 
     assert_eq!(plan.cursor, [(rect(30, 72, 10, 3), Color::BrightWhite)]);
 }
@@ -515,7 +519,7 @@ fn the_cursor_underlines_a_whole_full_width_character_from_either_half() {
     for column in [4, 5] {
         model.set_cursor(at(2, column));
 
-        let plan = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+        let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
 
         assert_eq!(
             plan.cursor,
@@ -528,24 +532,35 @@ fn the_cursor_underlines_a_whole_full_width_character_from_either_half() {
     }
 }
 
-fn luminance(color: Color) -> f32 {
-    let [_, red, green, blue] = pcman_rgb(color).to_be_bytes();
+fn luminance(palette: Palette, color: Color) -> f32 {
+    let [_, red, green, blue] = palette.rgb(color).to_be_bytes();
     let linear = |channel: u8| (f32::from(channel) / 255.0).powf(2.2);
     0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
 }
 
 #[test]
 fn the_cursor_stands_out_from_every_background() {
-    const READABLE_CONTRAST: f32 = 4.5;
-    for color in Color::ALL {
-        let mut model = ScreenModel::new();
-        model.put_narrow(at(0, 0), ' ', background(color));
+    for (palette, readable_contrast) in [
+        (Palette::Pcman, 4.5),
+        (Palette::Vga, 4.5),
+        (Palette::Campbell, 4.0),
+    ] {
+        for color in Color::ALL {
+            let mut model = ScreenModel::new();
+            model.put_narrow(at(0, 0), ' ', background(color));
 
-        let plan = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+            let plan = PaintPlan::new(palette, &model, METRICS, Visible::EVERYTHING);
 
-        let (one, other) = (luminance(plan.cursor[0].1), luminance(color));
-        let contrast = (one.max(other) + 0.05) / (one.min(other) + 0.05);
-        assert!(contrast >= READABLE_CONTRAST, "{contrast} on {color:?}");
+            let (one, other) = (
+                luminance(palette, plan.cursor[0].1),
+                luminance(palette, color),
+            );
+            let contrast = (one.max(other) + 0.05) / (one.min(other) + 0.05);
+            assert!(
+                contrast >= readable_contrast,
+                "{contrast} on {color:?} of {palette:?}"
+            );
+        }
     }
 }
 
@@ -574,7 +589,7 @@ fn the_cursor_stands_out_from_a_block_that_fills_the_bottom_of_the_cell() {
         let mut model = ScreenModel::new();
         put_wide_text(&mut model, at(0, 0), character, style);
 
-        let plan = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+        let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
 
         let colors: Vec<Color> = plan.cursor.iter().map(|(_, color)| *color).collect();
         assert_eq!(colors, expected, "on {character} in {style:?}");
@@ -591,8 +606,8 @@ fn the_cursor_follows_each_color_of_a_two_colored_block() {
         blinking(foreground(Color::BrightWhite)),
     );
 
-    let shown = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
-    let hidden = PaintPlan::new(&model, METRICS, BLINKING_TEXT_HIDDEN);
+    let shown = plan_of(&model, METRICS, Visible::EVERYTHING);
+    let hidden = plan_of(&model, METRICS, BLINKING_TEXT_HIDDEN);
 
     let colors =
         |plan: &PaintPlan| -> Vec<Color> { plan.cursor.iter().map(|(_, color)| *color).collect() };
@@ -605,7 +620,7 @@ fn a_hidden_cursor_leaves_the_rest_of_the_page() {
     let mut model = ScreenModel::new();
     model.put_narrow(at(0, 0), 'a', blinking(Style::default()));
 
-    let plan = PaintPlan::new(
+    let plan = plan_of(
         &model,
         METRICS,
         Visible {
@@ -625,7 +640,7 @@ fn hidden_blinking_text_keeps_its_background_and_leaves_steady_text_alone() {
     put_wide_text(&mut model, at(0, 2), "█", blinking(Style::default()));
     model.put_narrow(at(0, 4), 'b', Style::default());
 
-    let plan = PaintPlan::new(&model, METRICS, BLINKING_TEXT_HIDDEN);
+    let plan = plan_of(&model, METRICS, BLINKING_TEXT_HIDDEN);
 
     assert_eq!(plan.backgrounds, [(rect(10, 0, 10, 25), Color::Blue)]);
     assert_eq!(plan.shapes, []);
@@ -641,7 +656,7 @@ fn a_character_that_blinks_in_one_half_keeps_its_other_half() {
     let mut model = ScreenModel::new();
     model.put_wide(at(0, 0), '雙', blinking(Style::default()), Style::default());
 
-    let plan = PaintPlan::new(&model, METRICS, BLINKING_TEXT_HIDDEN);
+    let plan = plan_of(&model, METRICS, BLINKING_TEXT_HIDDEN);
 
     let right_half = Some(rect(10, 0, 10, 25));
     assert_eq!(
@@ -680,7 +695,7 @@ fn the_cursor_is_on_the_caret_of_the_text_being_composed() {
         page.set_cursor(at(1, column));
         let shown = Composition::new(text, Some(caret)).unwrap().shown_on(&page);
 
-        let plan = PaintPlan::new(&shown, METRICS, Visible::EVERYTHING);
+        let plan = plan_of(&shown, METRICS, Visible::EVERYTHING);
 
         let cells: Vec<i32> = plan.cursor.iter().map(|(line, _)| line.x).collect();
         assert_eq!(

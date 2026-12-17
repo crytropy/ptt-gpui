@@ -1,0 +1,230 @@
+# 2026-12-17, scripts/windows-vm.sh, Parallels VM (Windows 11 ARM, 4 threads) on an Apple M5 Pro Mac. No other builds ran on the Mac.
+# The keyboard_on_windows test, dev profile, 7f64a6f (before issues 15-20) and 91b64ce (after) in turns; only the lines about latency, the input method and failures.
+# The load of the Mac (time, 1, 5 and 15 minute load average):
+#   14:11:26 { 2.00 2.95 2.73 }
+#   14:11:56 { 1.34 2.70 2.65 }
+#   14:12:26 { 1.16 2.52 2.58 }
+#   14:12:56 { 1.10 2.37 2.53 }
+#   14:13:27 { 1.17 2.27 2.48 }
+#   14:13:57 { 1.03 2.13 2.43 }
+#   14:14:27 { 0.75 1.96 2.35 }
+#   14:14:57 { 0.73 1.84 2.29 }
+#   14:15:27 { 0.75 1.74 2.24 }
+#   14:15:57 { 0.90 1.68 2.20 }
+#   14:16:27 { 0.80 1.58 2.15 }
+#   14:16:57 { 1.06 1.56 2.12 }
+#   14:17:27 { 0.96 1.49 2.07 }
+#   14:17:57 { 0.90 1.42 2.03 }
+#   14:18:27 { 0.77 1.33 1.97 }
+#   14:18:57 { 1.03 1.35 1.96 }
+#   14:19:27 { 0.88 1.28 1.91 }
+#   14:19:57 { 0.83 1.22 1.86 }
+#   14:20:27 { 1.07 1.23 1.84 }
+#   14:20:57 { 0.96 1.19 1.81 }
+#   14:21:27 { 1.07 1.19 1.78 }
+#   14:21:57 { 1.26 1.22 1.77 }
+#   14:22:27 { 1.33 1.25 1.76 }
+#   14:22:57 { 1.42 1.27 1.75 }
+#   14:23:27 { 1.11 1.21 1.71 }
+#   14:23:57 { 1.42 1.27 1.71 }
+#   14:24:27 { 1.05 1.19 1.67 }
+#   14:24:57 { 1.19 1.22 1.66 }
+#   14:25:27 { 1.00 1.18 1.63 }
+#   14:25:57 { 0.71 1.10 1.59 }
+#   14:26:27 { 0.67 1.05 1.55 }
+#   14:26:57 { 0.81 1.05 1.53 }
+#   14:27:27 { 1.04 1.08 1.53 }
+#   14:27:57 { 0.91 1.05 1.50 }
+#   14:28:27 { 0.95 1.04 1.48 }
+#   14:28:57 { 1.28 1.10 1.49 }
+#   14:29:27 { 1.25 1.11 1.48 }
+#   14:29:57 { 0.93 1.05 1.44 }
+#   14:30:27 { 0.95 1.04 1.42 }
+#   14:30:57 { 0.78 0.99 1.39 }
+#   14:31:27 { 0.73 0.96 1.37 }
+#   14:31:57 { 1.13 1.02 1.37 }
+#   14:32:27 { 0.97 1.00 1.35 }
+#   14:32:57 { 1.64 1.15 1.39 }
+#   14:33:27 { 1.56 1.17 1.39 }
+#   14:33:57 { 1.34 1.15 1.37 }
+#   14:34:27 { 1.27 1.15 1.37 }
+#   14:34:57 { 0.97 1.08 1.33 }
+#   14:35:27 { 0.84 1.04 1.31 }
+#   14:35:57 { 0.77 1.01 1.29 }
+#   14:36:27 { 0.96 1.02 1.28 }
+#   14:36:58 { 1.05 1.03 1.27 }
+
+##### 14:11:32 latency round 1 before (7f64a6f)
+thread 'main' (9680) panicked at crates\bbs-app\tests\keyboard_on_windows\test_window.rs:279:9:
+exit -1073740791
+##### 14:12:23 latency round 1 after (91b64ce)
+key message to bytes handed to the connection, a character, nothing to draw: median 198µs, 99% 3.832208ms, slowest 12.094541ms (key 122 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 4.053459ms, 99% 6.590125ms, slowest 21.358166ms (key 2 of 300)
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 149.292µs, 99% 5.739833ms, slowest 6.39925ms (key 123 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 4.629625ms, 99% 6.841792ms, slowest 9.204292ms (key 2 of 300)
+40 bursts of 14 keys kept their order in Microsoft Bopomofo
+Microsoft Bopomofo wrote Chinese on the grid
+reconnecting dropped what Microsoft Bopomofo was composing
+Microsoft Bopomofo wrote Chinese in a gpui-kit field
+leaving the grid took nothing Microsoft Bopomofo was composing along
+opening the site form took nothing Microsoft Bopomofo was composing along
+exit 0
+##### 14:14:06 latency round 2 after (91b64ce)
+key message to bytes handed to the connection, a character, nothing to draw: median 172.416µs, 99% 3.0305ms, slowest 3.616708ms (key 186 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 4.544083ms, 99% 7.209917ms, slowest 17.116ms (key 2 of 300)
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 150.125µs, 99% 4.224042ms, slowest 5.62575ms (key 276 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 4.535791ms, 99% 6.894292ms, slowest 8.479ms (key 1 of 300)
+40 bursts of 14 keys kept their order in Microsoft Bopomofo
+Microsoft Bopomofo wrote Chinese on the grid
+reconnecting dropped what Microsoft Bopomofo was composing
+Microsoft Bopomofo wrote Chinese in a gpui-kit field
+leaving the grid took nothing Microsoft Bopomofo was composing along
+opening the site form took nothing Microsoft Bopomofo was composing along
+exit 0
+##### 14:15:46 latency round 2 before (7f64a6f)
+key message to bytes handed to the connection, a character, nothing to draw: median 190.792µs, 99% 3.0495ms, slowest 3.257292ms (key 180 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 4.827541ms, 99% 7.154625ms, slowest 16.595625ms (key 2 of 300)
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 153.875µs, 99% 4.471917ms, slowest 5.35425ms (key 92 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 5.064084ms, 99% 7.315625ms, slowest 9.097ms (key 2 of 300)
+40 bursts of 14 keys kept their order in Microsoft Bopomofo
+Microsoft Bopomofo wrote Chinese on the grid
+reconnecting dropped what Microsoft Bopomofo was composing
+Microsoft Bopomofo wrote Chinese in a gpui-kit field
+exit 0
+##### 14:17:23 latency round 3 before (7f64a6f)
+key message to bytes handed to the connection, a character, nothing to draw: median 185.583µs, 99% 2.835708ms, slowest 4.029583ms (key 122 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 4.680416ms, 99% 7.092042ms, slowest 15.053708ms (key 2 of 300)
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 158.917µs, 99% 6.125834ms, slowest 13.62ms (key 246 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 4.638083ms, 99% 7.230458ms, slowest 8.133125ms (key 1 of 300)
+40 bursts of 14 keys kept their order in Microsoft Bopomofo
+Microsoft Bopomofo wrote Chinese on the grid
+reconnecting dropped what Microsoft Bopomofo was composing
+Microsoft Bopomofo wrote Chinese in a gpui-kit field
+exit 0
+##### 14:19:01 latency round 3 after (91b64ce)
+key message to bytes handed to the connection, a character, nothing to draw: median 177.916µs, 99% 3.415958ms, slowest 4.017709ms (key 124 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 4.208625ms, 99% 6.719042ms, slowest 18.184041ms (key 2 of 300)
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 145.959µs, 99% 5.618125ms, slowest 5.892ms (key 61 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 4.20525ms, 99% 6.768584ms, slowest 8.175208ms (key 2 of 300)
+40 bursts of 14 keys kept their order in Microsoft Bopomofo
+Microsoft Bopomofo wrote Chinese on the grid
+reconnecting dropped what Microsoft Bopomofo was composing
+Microsoft Bopomofo wrote Chinese in a gpui-kit field
+leaving the grid took nothing Microsoft Bopomofo was composing along
+opening the site form took nothing Microsoft Bopomofo was composing along
+exit 0
+##### 14:20:41 latency round 4 after (91b64ce)
+key message to bytes handed to the connection, a character, nothing to draw: median 167.25µs, 99% 3.138583ms, slowest 3.484917ms (key 183 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 4.39275ms, 99% 6.987667ms, slowest 20.335917ms (key 2 of 300)
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 143.917µs, 99% 5.31775ms, slowest 5.586917ms (key 212 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 4.5605ms, 99% 7.303791ms, slowest 9.601292ms (key 2 of 300)
+40 bursts of 14 keys kept their order in Microsoft Bopomofo
+Microsoft Bopomofo wrote Chinese on the grid
+reconnecting dropped what Microsoft Bopomofo was composing
+Microsoft Bopomofo wrote Chinese in a gpui-kit field
+leaving the grid took nothing Microsoft Bopomofo was composing along
+opening the site form took nothing Microsoft Bopomofo was composing along
+exit 0
+##### 14:22:20 latency round 4 before (7f64a6f)
+key message to bytes handed to the connection, a character, nothing to draw: median 184.708µs, 99% 2.888459ms, slowest 3.23675ms (key 184 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 4.40775ms, 99% 7.174625ms, slowest 26.979416ms (key 2 of 300)
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 171.084µs, 99% 5.212041ms, slowest 6.544834ms (key 59 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 4.739542ms, 99% 7.401792ms, slowest 9.799542ms (key 2 of 300)
+40 bursts of 14 keys kept their order in Microsoft Bopomofo
+Microsoft Bopomofo wrote Chinese on the grid
+reconnecting dropped what Microsoft Bopomofo was composing
+Microsoft Bopomofo wrote Chinese in a gpui-kit field
+exit 0
+##### 14:23:58 latency round 5 before (7f64a6f)
+key message to bytes handed to the connection, a character, nothing to draw: median 183.833µs, 99% 3.52125ms, slowest 4.118042ms (key 244 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 4.411916ms, 99% 7.048666ms, slowest 18.19875ms (key 2 of 300)
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 153.708µs, 99% 5.872375ms, slowest 6.355125ms (key 242 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 4.64975ms, 99% 7.337667ms, slowest 8.683375ms (key 2 of 300)
+40 bursts of 14 keys kept their order in Microsoft Bopomofo
+Microsoft Bopomofo wrote Chinese on the grid
+reconnecting dropped what Microsoft Bopomofo was composing
+Microsoft Bopomofo wrote Chinese in a gpui-kit field
+exit 0
+##### 14:25:36 latency round 5 after (91b64ce)
+key message to bytes handed to the connection, a character, nothing to draw: median 170.333µs, 99% 3.338791ms, slowest 3.741583ms (key 243 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 4.086625ms, 99% 6.664708ms, slowest 16.114167ms (key 2 of 300)
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 139.208µs, 99% 5.334709ms, slowest 6.852291ms (key 244 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 4.732667ms, 99% 6.826375ms, slowest 9.060042ms (key 2 of 300)
+40 bursts of 14 keys kept their order in Microsoft Bopomofo
+Microsoft Bopomofo wrote Chinese on the grid
+reconnecting dropped what Microsoft Bopomofo was composing
+Microsoft Bopomofo wrote Chinese in a gpui-kit field
+leaving the grid took nothing Microsoft Bopomofo was composing along
+opening the site form took nothing Microsoft Bopomofo was composing along
+exit 0
+##### 14:27:17 latency round 6 after (91b64ce)
+key message to bytes handed to the connection, a character, nothing to draw: median 166.083µs, 99% 3.302333ms, slowest 3.518542ms (key 184 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 4.333834ms, 99% 7.125667ms, slowest 20.180584ms (key 2 of 300)
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 153.375µs, 99% 5.493875ms, slowest 6.675958ms (key 90 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 4.531416ms, 99% 6.898208ms, slowest 9.024291ms (key 2 of 300)
+40 bursts of 14 keys kept their order in Microsoft Bopomofo
+Microsoft Bopomofo wrote Chinese on the grid
+reconnecting dropped what Microsoft Bopomofo was composing
+Microsoft Bopomofo wrote Chinese in a gpui-kit field
+leaving the grid took nothing Microsoft Bopomofo was composing along
+opening the site form took nothing Microsoft Bopomofo was composing along
+exit 0
+##### 14:28:57 latency round 6 before (7f64a6f)
+key message to bytes handed to the connection, a character, nothing to draw: median 182.417µs, 99% 2.911084ms, slowest 4.224834ms (key 185 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 4.398667ms, 99% 7.066917ms, slowest 16.57175ms (key 2 of 300)
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 152.5µs, 99% 6.20475ms, slowest 6.636041ms (key 154 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 4.479167ms, 99% 6.865208ms, slowest 7.323334ms (key 276 of 300)
+40 bursts of 14 keys kept their order in Microsoft Bopomofo
+Microsoft Bopomofo wrote Chinese on the grid
+reconnecting dropped what Microsoft Bopomofo was composing
+Microsoft Bopomofo wrote Chinese in a gpui-kit field
+exit 0
+##### 14:30:35 latency round 7 before (7f64a6f)
+key message to bytes handed to the connection, a character, nothing to draw: median 182.875µs, 99% 2.886583ms, slowest 3.737917ms (key 244 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 4.331708ms, 99% 6.969125ms, slowest 22.925375ms (key 2 of 300)
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 159.791µs, 99% 5.563625ms, slowest 6.296125ms (key 275 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 4.958792ms, 99% 7.198833ms, slowest 9.156334ms (key 2 of 300)
+thread 'main' (4508) panicked at crates\bbs-app\tests\keyboard_on_windows\test_window.rs:279:9:
+exit -1073740791
+##### 14:31:58 latency round 7 after (91b64ce)
+key message to bytes handed to the connection, a character, nothing to draw: median 176.041µs, 99% 3.33975ms, slowest 3.98325ms (key 276 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 4.269958ms, 99% 6.648375ms, slowest 21.256792ms (key 2 of 300)
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 152.542µs, 99% 5.627292ms, slowest 6.201125ms (key 273 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 4.58825ms, 99% 6.781209ms, slowest 7.818875ms (key 2 of 300)
+40 bursts of 14 keys kept their order in Microsoft Bopomofo
+Microsoft Bopomofo wrote Chinese on the grid
+reconnecting dropped what Microsoft Bopomofo was composing
+Microsoft Bopomofo wrote Chinese in a gpui-kit field
+leaving the grid took nothing Microsoft Bopomofo was composing along
+opening the site form took nothing Microsoft Bopomofo was composing along
+exit 0
+##### 14:33:37 latency round 8 after (91b64ce)
+key message to bytes handed to the connection, a character, nothing to draw: median 168.208µs, 99% 3.299042ms, slowest 3.822084ms (key 123 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 4.477875ms, 99% 7.230708ms, slowest 21.072292ms (key 2 of 300)
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 147.708µs, 99% 6.084ms, slowest 6.706875ms (key 152 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 4.293291ms, 99% 7.189584ms, slowest 8.898375ms (key 1 of 300)
+40 bursts of 14 keys kept their order in Microsoft Bopomofo
+Microsoft Bopomofo wrote Chinese on the grid
+reconnecting dropped what Microsoft Bopomofo was composing
+Microsoft Bopomofo wrote Chinese in a gpui-kit field
+leaving the grid took nothing Microsoft Bopomofo was composing along
+opening the site form took nothing Microsoft Bopomofo was composing along
+exit 0
+##### 14:35:17 latency round 8 before (7f64a6f)
+key message to bytes handed to the connection, a character, nothing to draw: median 180.167µs, 99% 2.754458ms, slowest 3.177125ms (key 184 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 4.451125ms, 99% 6.819666ms, slowest 17.603792ms (key 2 of 300)
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 171.542µs, 99% 5.905625ms, slowest 6.237042ms (key 62 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 4.433291ms, 99% 7.596792ms, slowest 9.37375ms (key 2 of 300)
+40 bursts of 14 keys kept their order in Microsoft Bopomofo
+Microsoft Bopomofo wrote Chinese on the grid
+reconnecting dropped what Microsoft Bopomofo was composing
+Microsoft Bopomofo wrote Chinese in a gpui-kit field
+exit 0
+
+##### An earlier run during issue 19, finished at 11:43 while scripts/check.sh of another branch ran on the Mac
+key message to bytes handed to the connection, a character, nothing to draw: median 211.458µs, 99% 4.758959ms, slowest 5.476667ms (key 184 of 300)
+key message to bytes handed to the connection, a character, a new page to draw: median 6.169125ms, 99% 32.617083ms, slowest 39.259375ms (key 2 of 300)
+FAILED: the 99th percentile is over 16ms
+key message to bytes handed to the connection, an arrow key, nothing to draw: median 174.584µs, 99% 6.377584ms, slowest 6.561917ms (key 124 of 300)
+key message to bytes handed to the connection, an arrow key, a new page to draw: median 6.728042ms, 99% 60.356292ms, slowest 74.322291ms (key 2 of 300)
+FAILED: the 99th percentile is over 16ms

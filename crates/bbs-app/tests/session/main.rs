@@ -1,6 +1,9 @@
 mod input_method;
 mod keyboard;
+mod pasting;
+mod saved_password;
 mod scrolling;
+mod selecting;
 mod typing_trial;
 
 use std::cell::Cell;
@@ -8,8 +11,11 @@ use std::io::Read;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use bbs_app::destination::Destination;
 use bbs_app::live_window::{LiveWindow, RECONNECT_BUTTON};
+use bbs_app::mouse_selection;
 use bbs_app::session::{ConnectionStatus, Session};
+use bbs_app::site::Site;
 use bbs_net::ConnectOptions;
 use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{FakeServer, RecordedPage, endpoint_at, login_recording};
@@ -49,9 +55,14 @@ struct Client<'a> {
 
 impl<'a> Client<'a> {
     fn open(options: ConnectOptions, cx: &'a mut TestAppContext) -> Self {
+        Self::open_at(to(options), cx)
+    }
+
+    fn open_at(destination: Destination, cx: &'a mut TestAppContext) -> Self {
         cx.executor().allow_parking();
         cx.update(gpui_kit::init);
-        let session = cx.new(|cx| Session::start(options, cx));
+        cx.update(mouse_selection::bind_keys);
+        let session = cx.new(|cx| Session::start(destination, cx));
         let renders = Rc::new(Cell::new(0));
         let (window, cx) = cx.add_window_view({
             let (session, renders) = (session.clone(), renders.clone());
@@ -115,18 +126,31 @@ impl<'a> Client<'a> {
         }
     }
 
-    fn click_reconnect(&mut self) {
+    fn click(&mut self, button: &'static str) {
         self.cx.run_until_parked();
-        let button = self
-            .cx
-            .debug_bounds(RECONNECT_BUTTON)
-            .expect("the status bar offers to reconnect");
-        self.cx.simulate_click(button.center(), Modifiers::none());
+        let place = self.cx.debug_bounds(button).expect(button);
+        self.cx.simulate_click(place.center(), Modifiers::none());
+        self.cx.run_until_parked();
+    }
+
+    fn shows(&mut self, selector: &'static str) -> bool {
+        self.cx.run_until_parked();
+        self.cx.debug_bounds(selector).is_some()
+    }
+
+    fn click_reconnect(&mut self) {
+        self.click(RECONNECT_BUTTON);
     }
 
     fn offers_to_reconnect(&mut self) -> bool {
-        self.cx.run_until_parked();
-        self.cx.debug_bounds(RECONNECT_BUTTON).is_some()
+        self.shows(RECONNECT_BUTTON)
+    }
+}
+
+fn to(options: ConnectOptions) -> Destination {
+    Destination {
+        options,
+        site: Site::ptt(),
     }
 }
 
@@ -346,7 +370,7 @@ fn only_telnet_answers_are_sent_without_a_person(cx: &mut TestAppContext) {
 fn closing_the_session_hangs_up(cx: &mut TestAppContext) {
     let site = site_sending(&[(0, b"hello")]);
     cx.executor().allow_parking();
-    let session = cx.new(|cx| Session::start(ConnectOptions::new(site.endpoint()), cx));
+    let session = cx.new(|cx| Session::start(to(ConnectOptions::new(site.endpoint())), cx));
     let deadline = Instant::now() + TIMEOUT;
     while session.read_with(cx, |session, _| session.status()) != ConnectionStatus::Connected {
         assert!(Instant::now() < deadline, "never connected");
@@ -370,7 +394,7 @@ fn closing_the_session_while_connecting_leaves_at_once(cx: &mut TestAppContext) 
     let silent_site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let endpoint = endpoint_at(silent_site.local_addr().unwrap());
     cx.executor().allow_parking();
-    let session = cx.new(|cx| Session::start(ConnectOptions::new(endpoint), cx));
+    let session = cx.new(|cx| Session::start(to(ConnectOptions::new(endpoint)), cx));
     let (mut visitor, _) = silent_site.accept().unwrap();
     drop(session);
     cx.update(|_| {});

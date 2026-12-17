@@ -511,6 +511,36 @@ fn only_the_cursor_and_blinking_text_go_away() {
 }
 
 #[test]
+fn every_selected_cell_and_no_other_looks_different() {
+    let plain = fake_page_in_every_window("not-selected");
+    let selected = in_every_window("selected", &["--select", "11,66-14,5"]);
+    for (plain, selected) in plain.into_iter().zip(selected) {
+        for (row, column) in (0..24).flat_map(|row| (0..80).map(move |column| (row, column))) {
+            let is_selected = match row {
+                11 => column >= 65,
+                12 | 13 => true,
+                14 => column <= 6,
+                _ => false,
+            };
+            let mut pixels = plain
+                .pixels(row, column)
+                .zip(selected.pixels(row, column))
+                .map(|(before, after)| before != after);
+            let as_expected = if is_selected {
+                pixels.all(|differs| differs)
+            } else {
+                !pixels.any(|differs| differs)
+            };
+            assert!(
+                as_expected,
+                "row {row}, column {column} in {}",
+                selected.window
+            );
+        }
+    }
+}
+
+#[test]
 fn a_recording_that_cannot_be_read_is_named_in_the_error() {
     let output = screenshot_command(&["--replay", "no-such.rec", "out.png"]);
     assert!(!output.status.success());
@@ -528,6 +558,9 @@ fn a_bad_request_prints_the_usage_and_fails() {
         &["--size", "0x400", "out.png"],
         &["--size", "640x9999", "out.png"],
         &["--at", "5316", "out.png"],
+        &["--select", "1,2", "out.png"],
+        &["--select", "1,2-24,0", "out.png"],
+        &["--select", "1,80-2,0", "out.png"],
         &[
             "--replay",
             recording.to_str().unwrap(),
@@ -540,4 +573,36 @@ fn a_bad_request_prints_the_usage_and_fails() {
         assert!(!output.status.success());
         assert!(String::from_utf8_lossy(&output.stderr).contains("usage:"));
     }
+}
+
+#[test]
+fn the_grid_is_drawn_with_the_chosen_palette_and_font_size() {
+    const CAMPBELL_BLACK: [u8; 4] = [0x0c, 0x0c, 0x0c, 255];
+    const CAMPBELL_BLUE: [u8; 4] = [0, 0x37, 0xda, 255];
+    let settings = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("chosen-look.toml");
+    std::fs::write(&settings, "palette = \"campbell\"\n[font]\nsize = 16\n").unwrap();
+    let window = resized("960x720", "1", 8, 21);
+    let page = take_screenshot(
+        "chosen-look",
+        &window,
+        &["--settings", settings.to_str().unwrap()],
+    );
+    let (left, top) = (page.columns(0..1).start, page.lines(0..1).start);
+    assert_eq!((left, top), (160, 108));
+    assert_eq!(page.image.get_pixel(left - 1, top).0, CAMPBELL_BLACK);
+    assert_eq!(page.image.get_pixel(left, top - 1).0, CAMPBELL_BLACK);
+    assert_eq!(page.image.get_pixel(left, top).0, CAMPBELL_BLUE);
+}
+
+#[test]
+fn the_settings_page_covers_the_middle_of_the_grid() {
+    let window = resized("960x720", "1", 11, 29);
+    let closed = take_screenshot("settings-page-closed", &window, &[]);
+    let open = take_screenshot("settings-page-open", &window, &["--settings-page"]);
+    let differs = |x, y| closed.image.get_pixel(x, y) != open.image.get_pixel(x, y);
+    let changed = (200..760)
+        .flat_map(|x| (150..550).map(move |y| (x, y)))
+        .filter(|(x, y)| differs(*x, *y))
+        .count();
+    assert!(changed > 20_000, "only {changed} pixels changed");
 }

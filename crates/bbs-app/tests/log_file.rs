@@ -4,13 +4,19 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use bbs_app::live_window::LiveWindow;
+use bbs_app::destination::Destination;
+use bbs_app::live_window::{LiveWindow, SEND_PASSWORD_BUTTON};
 use bbs_app::log_file;
+use bbs_app::passwords::{Password, Passwords};
+use bbs_app::passwords_in_memory::PasswordsInMemory;
 use bbs_app::session::{ConnectionStatus, Session};
-use bbs_net::ConnectOptions;
+use bbs_app::settings::Settings;
+use bbs_app::settings_store::SettingsStore;
+use bbs_app::site::Site;
 use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{FakeServer, endpoint_at};
-use gpui::{AppContext, Entity, EntityInputHandler, TestAppContext};
+use bbs_net::{ConnectOptions, Endpoint};
+use gpui::{AppContext, Entity, EntityInputHandler, Modifiers, TestAppContext};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -62,10 +68,17 @@ fn site_refusing_with(body: &'static str) -> SocketAddr {
     address
 }
 
+fn to(endpoint: Endpoint) -> Destination {
+    Destination {
+        options: ConnectOptions::new(endpoint),
+        site: Site::ptt(),
+    }
+}
+
 fn type_password_in_the_window(log: &Path, cx: &mut TestAppContext) {
     let site = FakeServer::start(Recording::default());
     cx.update(gpui_kit::init);
-    let session = cx.new(|cx| Session::start(ConnectOptions::new(site.endpoint()), cx));
+    let session = cx.new(|cx| Session::start(to(site.endpoint()), cx));
     wait_for_status(&session, ConnectionStatus::Connected, cx);
     let shown = session.clone();
     let (live, window) = cx.add_window_view(|window, cx| LiveWindow::new(shown, window, cx));
@@ -87,6 +100,28 @@ fn type_password_in_the_window(log: &Path, cx: &mut TestAppContext) {
     wait_for_status(&session, ConnectionStatus::Disconnected, cx);
 }
 
+fn send_a_saved_password(cx: &mut TestAppContext) {
+    let server = FakeServer::start(Recording::default());
+    let site = Site::ptt();
+    let saved = Passwords::kept_in(PasswordsInMemory::default());
+    saved
+        .save(&site, &Password::new("correcthorse").unwrap())
+        .unwrap();
+    let session = cx.new(|cx| Session::start(to(server.endpoint()), cx));
+    wait_for_status(&session, ConnectionStatus::Connected, cx);
+    let store = cx.new(|_| SettingsStore::unsaved(Settings::default()));
+    let passwords = cx.new(|_| saved);
+    let (_, window) = cx.add_window_view(|window, cx| {
+        let mut live = LiveWindow::new(session, window, cx);
+        live.give_settings(store, passwords, cx);
+        live
+    });
+    window.run_until_parked();
+    let button = window.debug_bounds(SEND_PASSWORD_BUTTON).unwrap();
+    window.simulate_click(button.center(), Modifiers::none());
+    server.wait_for_upstream(|bytes| bytes == b"correcthorse", TIMEOUT);
+}
+
 fn type_before_the_hang_up_shows(session: &Entity<Session>, log: &Path, cx: &mut TestAppContext) {
     let deadline = Instant::now() + TIMEOUT;
     while !std::fs::read_to_string(log)
@@ -95,7 +130,7 @@ fn type_before_the_hang_up_shows(session: &Entity<Session>, log: &Path, cx: &mut
     {
         assert!(Instant::now() < deadline, "a failed send is not logged");
         std::thread::sleep(Duration::from_millis(5));
-        session.read_with(cx, |session, _| session.send(b"swordfish".to_vec()));
+        session.update(cx, |session, _| session.send(b"swordfish".to_vec()));
     }
 }
 
@@ -142,17 +177,18 @@ fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppCo
             bytes: b"private-mail\x1b[?7777h\x1b[8888z".to_vec(),
         }],
     });
-    let session = cx.new(|cx| Session::start(ConnectOptions::new(site.endpoint()), cx));
+    let session = cx.new(|cx| Session::start(to(site.endpoint()), cx));
     wait_for_status(&session, ConnectionStatus::Connected, cx);
     site.hang_up();
     let page = wait_for_status(&session, ConnectionStatus::Disconnected, cx);
     assert!(page.contains("private-mail"));
 
     let refusing = endpoint_at(site_refusing_with("private-mail"));
-    let session = cx.new(|cx| Session::start(ConnectOptions::new(refusing), cx));
+    let session = cx.new(|cx| Session::start(to(refusing), cx));
     wait_for_status(&session, ConnectionStatus::Unreachable, cx);
 
     type_password_in_the_window(&path, cx);
+    send_a_saved_password(cx);
     panic_quoting_the_screen();
     let usual_panic_output = std::mem::take(&mut *usual_panic_output.lock().unwrap());
     assert_eq!(usual_panic_output.message, "cannot draw private-mail");
@@ -176,6 +212,8 @@ fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppCo
     for leaked in [
         "hunter2",
         "swordfish",
+        "correcthorse",
+        "[99, 111",
         "[104]",
         "[115",
         "keystroke",

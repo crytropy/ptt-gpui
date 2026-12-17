@@ -26,6 +26,7 @@ fn main() {
         bbs_app::bundled_font::install(cx).expect("the bundled font loads");
         cx.spawn(async move |cx| {
             posted_keys::keys_reach_the_site(cx).await;
+            posted_keys::paste_shortcuts_paste_and_send_no_key(cx).await;
             posted_keys::reserved_keys_send_nothing(cx).await;
             posted_keys::german_characters_reach_the_site(cx).await;
             input_method::candidates_belong_next_to_the_cursor(cx).await;
@@ -38,6 +39,8 @@ fn main() {
                 input_method::reconnecting_drops_what_bopomofo_is_composing(cx).await;
                 input_method::bopomofo_keeps_the_order_of_fast_typing(cx).await;
                 input_method::bopomofo_writes_chinese_in_a_component_library_field(cx).await;
+                input_method::leaving_the_grid_takes_no_composition_along(cx).await;
+                input_method::opening_the_site_form_takes_no_composition_along(cx).await;
             }
             exit(if is_fast_enough { 0 } else { 1 });
         })

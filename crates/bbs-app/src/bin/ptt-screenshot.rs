@@ -2,18 +2,23 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use bbs_app::{
     fake_page::fake_page,
     paint_plan::Visible,
-    screenshot::{self, Shot},
+    screenshot::{self, Shot, SiteDialog},
+    settings::Settings,
+    settings_store::SettingsFile,
 };
 use bbs_net::{recording::Recording, replay::replay_until};
-use bbs_screen::ScreenModel;
+use bbs_screen::{COLUMNS, Position, ROWS, ScreenModel, Selection};
 
 const USAGE: &str = "\
 usage:
   ptt-screenshot [--scale FACTOR] [--size WIDTHxHEIGHT] [--blinked-out]
+                 [--select ROW,COLUMN-ROW,COLUMN]
+                 [--settings SETTINGS.toml] [--settings-page] [--title-bar]
+                 [--site-list | --site-form | --site-removal]
                  [--replay RECORDING [--at MILLIS]] OUT.png
       Draws a page in the background and saves it as a PNG.
       Without --replay, it is the fake page.
@@ -22,7 +27,14 @@ usage:
       FACTOR is the display scale: 1 (default), 1.25, 1.5, 2...
       WIDTHxHEIGHT is the size of the picture in pixels. Without --size, it is what the first
       window of bbs-app measures at that scale.
-      The cursor and blinking text are shown. With --blinked-out, they are hidden.";
+      The cursor and blinking text are shown. With --blinked-out, they are hidden.
+      With --select, the cells from the first to the last are selected. Rows and columns count
+      from 0.
+      With --settings, the font, font size and palette are the ones in SETTINGS.toml.
+      With --settings-page, the settings page is open.
+      With --site-list, it is open at the sites. With --site-form or --site-removal, the
+      dialog that changes or removes the first site is open over it.
+      With --title-bar, the picture is the whole window with its title bar.";
 
 const LARGEST_SIDE: u32 = 8192;
 
@@ -30,6 +42,11 @@ struct Request {
     scale_factor: f32,
     size: Option<(u32, u32)>,
     visible: Visible,
+    selection: Option<Selection>,
+    settings: Option<PathBuf>,
+    with_settings_page: bool,
+    site_dialog: Option<SiteDialog>,
+    title_bar: bool,
     recording: Option<PathBuf>,
     until: Option<Duration>,
     path: PathBuf,
@@ -39,6 +56,11 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
     let mut scale_factor = 1.0;
     let mut size = None;
     let mut visible = Visible::EVERYTHING;
+    let mut selection = None;
+    let mut settings = None;
+    let mut with_settings_page = false;
+    let mut site_dialog = None;
+    let mut title_bar = false;
     let mut recording = None;
     let mut until = None;
     let mut path = None;
@@ -52,6 +74,13 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
                     blinking_text: false,
                 };
             }
+            "--select" => selection = Some(parse_selection(&arguments.next()?)?),
+            "--settings" => settings = Some(PathBuf::from(arguments.next()?)),
+            "--settings-page" => with_settings_page = true,
+            "--site-list" => site_dialog = Some(SiteDialog::List),
+            "--site-form" => site_dialog = Some(SiteDialog::Form),
+            "--site-removal" => site_dialog = Some(SiteDialog::Removal),
+            "--title-bar" => title_bar = true,
             "--replay" => recording = Some(PathBuf::from(arguments.next()?)),
             "--at" => until = Some(Duration::from_millis(arguments.next()?.parse().ok()?)),
             flag if flag.starts_with("--") => return None,
@@ -67,6 +96,11 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
         scale_factor,
         size,
         visible,
+        selection,
+        settings,
+        with_settings_page: with_settings_page || site_dialog.is_some(),
+        site_dialog,
+        title_bar,
         recording,
         until,
         path: path?,
@@ -82,11 +116,29 @@ fn parse_size(text: &str) -> Option<(u32, u32)> {
     Some((side(width)?, side(height)?))
 }
 
+fn parse_selection(text: &str) -> Option<Selection> {
+    let position = |text: &str| {
+        let (row, column) = text.split_once(',')?;
+        let (row, column) = (row.parse().ok()?, column.parse().ok()?);
+        (row < ROWS && column < COLUMNS).then_some(Position { row, column })
+    };
+    let (one, other) = text.split_once('-')?;
+    Some(Selection::between(position(one)?, position(other)?))
+}
+
 fn replayed_page(path: &Path, until: Duration) -> Result<ScreenModel> {
     let in_recording = || path.display().to_string();
     let text = std::fs::read_to_string(path).with_context(in_recording)?;
     let recording = Recording::parse(&text).with_context(in_recording)?;
     Ok(replay_until(&recording, until).model)
+}
+
+fn settings_in(path: &Path) -> Result<Settings> {
+    let (settings, problem) = SettingsFile::at(path.to_owned()).load();
+    match problem {
+        None => Ok(settings),
+        Some(problem) => bail!("{}: {problem:?}", path.display()),
+    }
 }
 
 fn run(request: &Request) -> Result<()> {
@@ -97,6 +149,14 @@ fn run(request: &Request) -> Result<()> {
     let shot = Shot {
         model: page,
         visible: request.visible,
+        selection: request.selection,
+        settings: match &request.settings {
+            Some(path) => settings_in(path)?,
+            None => Settings::default(),
+        },
+        with_settings_page: request.with_settings_page,
+        site_dialog: request.site_dialog,
+        title_bar: request.title_bar,
         scale_factor: request.scale_factor,
         size: request
             .size

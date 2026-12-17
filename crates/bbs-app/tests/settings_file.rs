@@ -1,0 +1,418 @@
+use std::fs;
+use std::path::PathBuf;
+
+use bbs_app::{
+    palette::Palette,
+    settings::{FontSettings, Settings},
+    settings_store::{Problem, SettingsFile},
+    site::{ConnectionKind, Encoding, Site, SiteError},
+};
+use tempfile::TempDir;
+
+const EVERYTHING_CHANGED: &str = r#"cursor_blinks = false
+palette = "campbell"
+
+[font]
+family = "MingLiU"
+size = 24
+
+[[sites]]
+connection = "websocket"
+address = "wss://example.invalid/bbs"
+encoding = "big5-uao"
+"#;
+
+fn everything_changed() -> Settings {
+    Settings {
+        cursor_blinks: false,
+        palette: Palette::Campbell,
+        font: FontSettings {
+            family: "MingLiU".to_owned(),
+            size: Some(24),
+        },
+        sites: vec![Site::websocket("wss://example.invalid/bbs").unwrap()],
+    }
+}
+
+struct Folder {
+    folder: TempDir,
+    path: PathBuf,
+}
+
+impl Folder {
+    fn empty() -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("ptt-gpui").join("settings.toml");
+        Self { folder, path }
+    }
+
+    fn with(contents: impl AsRef<[u8]>) -> Self {
+        let folder = Self::empty();
+        fs::create_dir_all(folder.path.parent().unwrap()).unwrap();
+        fs::write(&folder.path, contents).unwrap();
+        folder
+    }
+
+    fn load(&self) -> (Settings, Option<Problem>) {
+        SettingsFile::at(self.path.clone()).load()
+    }
+
+    fn files(&self) -> Vec<String> {
+        let mut names: Vec<_> = fs::read_dir(self.path.parent().unwrap())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+#[test]
+fn without_a_file_the_defaults_are_used_and_nothing_is_written() {
+    let folder = Folder::empty();
+    let (settings, problem) = folder.load();
+    assert_eq!(problem, None);
+    assert_eq!(settings.font.family, "Sarasa Mono TC");
+    assert_eq!(settings.font.size, None);
+    assert_eq!(settings.palette, Palette::Pcman);
+    assert!(settings.cursor_blinks);
+    assert_eq!(settings.site().address(), "wss://ws.ptt.cc/bbs");
+    assert_eq!(fs::read_dir(folder.folder.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn saved_settings_come_back_and_the_file_is_the_documented_toml() {
+    let folder = Folder::empty();
+    SettingsFile::at(folder.path.clone())
+        .save(&everything_changed())
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(&folder.path).unwrap(),
+        EVERYTHING_CHANGED
+    );
+    assert_eq!(folder.load(), (everything_changed(), None));
+    assert_eq!(folder.files(), ["settings.toml"]);
+}
+
+#[test]
+fn settings_left_out_of_the_file_keep_their_defaults() {
+    let folder = Folder::with("\u{feff}[font]\r\nsize = 18\r\n");
+    let (settings, problem) = folder.load();
+    assert_eq!(problem, None);
+    let expected = Settings {
+        font: FontSettings {
+            size: Some(18),
+            ..FontSettings::default()
+        },
+        ..Settings::default()
+    };
+    assert_eq!(settings, expected);
+}
+
+#[test]
+fn several_sites_fit_in_the_file_and_the_first_one_is_connected_to() {
+    let folder = Folder::with(
+        r#"
+[[sites]]
+address = "wss://one.invalid/bbs"
+[[sites]]
+address = "wss://two.invalid/bbs"
+"#,
+    );
+    let (settings, problem) = folder.load();
+    assert_eq!(problem, None);
+    let addresses: Vec<_> = settings.sites.iter().map(Site::address).collect();
+    assert_eq!(
+        addresses,
+        ["wss://one.invalid/bbs", "wss://two.invalid/bbs"]
+    );
+    assert_eq!(settings.site().address(), "wss://one.invalid/bbs");
+}
+
+#[test]
+fn an_empty_list_of_sites_still_connects_to_ptt() {
+    let (settings, problem) = Folder::with("sites = []").load();
+    assert_eq!(problem, None);
+    assert_eq!(settings.site(), Site::ptt());
+}
+
+#[test]
+fn a_broken_file_gives_the_defaults_and_says_which_line() {
+    let cases: [(&[u8], Option<usize>); 7] = [
+        (b"cursor_blinks = ", Some(1)),
+        (b"cursor_blinks = true\npalette = \"purple\"", Some(2)),
+        (b"\n\ncursor_blinks = \"yes\"", Some(3)),
+        (b"[font]\nsize = -3", Some(2)),
+        (b"sites = \"wss://example.invalid\"", Some(1)),
+        (b"\xff\xfe\x00", None),
+        (b"{\"json\": true}", Some(1)),
+    ];
+    for (contents, line) in cases {
+        let (settings, problem) = Folder::with(contents).load();
+        assert_eq!(settings, Settings::default());
+        assert_eq!(
+            problem,
+            Some(Problem::Unreadable { line }),
+            "{}",
+            String::from_utf8_lossy(contents)
+        );
+    }
+}
+
+const TWO_USABLE_SITES_OF_SIX: &str = r#"palette = "vga"
+
+[[sites]]
+connection = "ssh"
+address = "wss://ssh.invalid/bbs"
+note = "kept as it is"
+
+[[sites]]
+connection = "websocket"
+address = "wss://one.invalid/bbs"
+encoding = "big5-uao"
+
+[[sites]]
+encoding = "utf-8"
+
+[[sites]]
+encoding = "utf-7"
+
+[[sites]]
+address = "ws://example.invalid"
+
+[[sites]]
+address = "wss://two.invalid/bbs"
+"#;
+
+#[test]
+fn a_site_that_cannot_be_used_leaves_the_other_settings_alone() {
+    let (settings, problem) = Folder::with(TWO_USABLE_SITES_OF_SIX).load();
+    assert_eq!(
+        problem,
+        Some(Problem::UnusableSites {
+            first_line: 3,
+            count: 4
+        })
+    );
+    assert_eq!(settings.palette, Palette::Vga);
+    assert_eq!(
+        listed(&settings),
+        ["wss://one.invalid/bbs", "wss://two.invalid/bbs"]
+    );
+}
+
+#[test]
+fn a_site_that_cannot_be_used_stays_in_the_file() {
+    let folder = Folder::with(TWO_USABLE_SITES_OF_SIX);
+    let mut file = SettingsFile::at(folder.path.clone());
+    file.load();
+    let left = Some(Problem::UnusableSites {
+        first_line: 13,
+        count: 4,
+    });
+    for _ in 0..2 {
+        assert_eq!(file.save(&everything_changed()).unwrap(), left);
+    }
+    let expected = format!(
+        "{EVERYTHING_CHANGED}{}",
+        r#"
+[[sites]]
+address = "wss://ssh.invalid/bbs"
+connection = "ssh"
+note = "kept as it is"
+
+[[sites]]
+encoding = "utf-8"
+
+[[sites]]
+encoding = "utf-7"
+
+[[sites]]
+address = "ws://example.invalid"
+"#
+    );
+    assert_eq!(fs::read_to_string(&folder.path).unwrap(), expected);
+    assert_eq!(folder.load(), (everything_changed(), left));
+    assert_eq!(folder.files(), ["settings.toml"]);
+}
+
+#[test]
+fn something_that_is_no_site_at_all_stays_in_the_file_too() {
+    let folder = Folder::with("sites = [\"wss://one.invalid\", 3]");
+    let mut file = SettingsFile::at(folder.path.clone());
+    let (settings, problem) = file.load();
+    let left_on = |first_line| {
+        Some(Problem::UnusableSites {
+            first_line,
+            count: 2,
+        })
+    };
+    assert_eq!((settings.site(), problem), (Site::ptt(), left_on(1)));
+    file.save(&settings).unwrap();
+    let written = fs::read_to_string(&folder.path).unwrap();
+    assert!(written.contains("\"wss://one.invalid\", 3"), "{written}");
+    assert_eq!(folder.load(), (settings, left_on(3)));
+}
+
+#[test]
+fn a_folder_in_the_place_of_the_file_gives_the_defaults() {
+    let folder = Folder::empty();
+    fs::create_dir_all(&folder.path).unwrap();
+    let (settings, problem) = folder.load();
+    assert_eq!(settings, Settings::default());
+    assert_eq!(problem, Some(Problem::Unreadable { line: None }));
+}
+
+#[test]
+fn saving_over_a_broken_file_keeps_it_next_to_the_new_one() {
+    let folder = Folder::with("cursor_blinks = ");
+    let mut file = SettingsFile::at(folder.path.clone());
+    file.load();
+    file.save(&everything_changed()).unwrap();
+    assert_eq!(folder.load(), (everything_changed(), None));
+    assert_eq!(folder.files(), ["settings.broken.toml", "settings.toml"]);
+    let kept = folder.path.with_file_name("settings.broken.toml");
+    assert_eq!(fs::read_to_string(&kept).unwrap(), "cursor_blinks = ");
+
+    file.save(&Settings::default()).unwrap();
+    assert_eq!(fs::read_to_string(&kept).unwrap(), "cursor_blinks = ");
+}
+
+#[test]
+fn a_password_in_the_file_is_not_carried_into_the_next_one() {
+    let folder = Folder::with(
+        "password = \"hunter2\"\n[[sites]]\naddress = \"wss://one.invalid\"\npassword = \"hunter2\"",
+    );
+    let mut file = SettingsFile::at(folder.path.clone());
+    let (settings, problem) = file.load();
+    assert_eq!(problem, None);
+    file.save(&settings).unwrap();
+    let written = fs::read_to_string(&folder.path).unwrap();
+    assert!(written.contains("wss://one.invalid"));
+    assert!(!written.contains("hunter2") && !written.contains("password"));
+}
+
+#[test]
+fn an_address_is_encrypted_names_a_host_and_has_no_login_in_it() {
+    let refused = [
+        ("", SiteError::NotEncrypted),
+        ("ws://example.invalid/bbs", SiteError::NotEncrypted),
+        ("https://example.invalid/bbs", SiteError::NotEncrypted),
+        ("wss://", SiteError::NoHost),
+        ("wss:///bbs", SiteError::NoHost),
+        ("wss://:443/bbs", SiteError::NoHost),
+        ("wss://exam ple.invalid/bbs", SiteError::NoHost),
+        ("wss://me:hunter2@example.invalid/bbs", SiteError::HasLogin),
+        ("wss://me@example.invalid", SiteError::HasLogin),
+    ];
+    let longest = format!("wss://{}", "x".repeat(506));
+    assert!(Site::websocket(&longest).is_ok());
+    let too_long = Site::websocket(&format!("{longest}x"));
+    assert_eq!(too_long, Err(SiteError::TooLong));
+    for (address, error) in refused {
+        assert_eq!(Site::websocket(address), Err(error), "{address}");
+    }
+    let site = Site::websocket(" wss://example.invalid/a@b ").unwrap();
+    assert_eq!(site.address(), "wss://example.invalid/a@b");
+}
+
+#[test]
+fn the_origin_is_the_one_ptt_wants_or_the_site_itself() {
+    let cases = [
+        ("wss://ws.ptt.cc/bbs", "https://term.ptt.cc"),
+        ("WSS://WS.PTT.CC/bbs", "https://term.ptt.cc"),
+        (
+            "wss://example.invalid:8443/bbs?a=b",
+            "https://example.invalid:8443",
+        ),
+        (
+            "wss://ws.ptt.cc.example.invalid",
+            "https://ws.ptt.cc.example.invalid",
+        ),
+    ];
+    for (address, origin) in cases {
+        let endpoint = Site::websocket(address).unwrap().endpoint();
+        assert_eq!((endpoint.url(), endpoint.origin()), (address, origin));
+    }
+    assert_eq!(Site::ptt().endpoint(), bbs_net::Endpoint::ptt());
+}
+
+#[test]
+fn a_site_that_could_not_work_yet_is_refused() {
+    let address = "wss://example.invalid/bbs";
+    for (connection, encoding) in [
+        (ConnectionKind::Ssh, Encoding::Big5Uao),
+        (ConnectionKind::Ssh, Encoding::Utf8),
+        (ConnectionKind::Websocket, Encoding::Utf8),
+    ] {
+        assert_eq!(
+            Site::new(connection, encoding, address),
+            Err(SiteError::NotBuiltYet)
+        );
+    }
+    let site = Site::new(ConnectionKind::Websocket, Encoding::Big5Uao, address).unwrap();
+    assert_eq!(
+        (site.connection(), site.encoding()),
+        (ConnectionKind::Websocket, Encoding::Big5Uao)
+    );
+}
+
+#[test]
+fn a_saved_password_is_named_after_where_it_would_be_sent() {
+    let name = |address| Site::websocket(address).unwrap().password_name();
+    assert_eq!(name("wss://ws.ptt.cc/bbs"), "wss://ws.ptt.cc/bbs");
+    assert_eq!(name("WSS://WS.PTT.CC/bbs"), name("wss://ws.ptt.cc/bbs"));
+    for elsewhere in ["wss://ws.ptt.cc.invalid/bbs", "wss://ws.ptt.cc:444/bbs"] {
+        assert_ne!(name(elsewhere), name("wss://ws.ptt.cc/bbs"));
+    }
+}
+
+fn listed(settings: &Settings) -> Vec<&str> {
+    settings.sites.iter().map(Site::address).collect()
+}
+
+#[test]
+fn sites_are_added_changed_removed_and_the_one_connected_to_comes_first() {
+    let [one, two, three] = [
+        "wss://one.invalid",
+        "wss://two.invalid",
+        "wss://three.invalid",
+    ]
+    .map(|address| Site::websocket(address).unwrap());
+    let mut settings = Settings::default();
+    settings.put_site(None, one.clone());
+    settings.put_site(None, two.clone());
+    assert_eq!(
+        listed(&settings),
+        [
+            "wss://ws.ptt.cc/bbs",
+            "wss://one.invalid",
+            "wss://two.invalid"
+        ]
+    );
+    settings.put_site(Some(&one), three.clone());
+    settings.connect_first_to(&two);
+    assert_eq!(
+        listed(&settings),
+        [
+            "wss://two.invalid",
+            "wss://ws.ptt.cc/bbs",
+            "wss://three.invalid"
+        ]
+    );
+    settings.remove_site(&two);
+    settings.remove_site(&Site::ptt());
+    assert_eq!(listed(&settings), ["wss://three.invalid"]);
+    settings.remove_site(&three);
+    assert_eq!(settings.sites, [Site::ptt()]);
+}
+
+#[test]
+fn a_site_added_to_an_emptied_list_does_not_push_out_the_default_one() {
+    let (mut settings, _) = Folder::with("sites = []").load();
+    settings.put_site(None, Site::websocket("wss://one.invalid").unwrap());
+    assert_eq!(
+        listed(&settings),
+        ["wss://ws.ptt.cc/bbs", "wss://one.invalid"]
+    );
+}

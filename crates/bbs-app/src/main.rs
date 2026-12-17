@@ -1,38 +1,19 @@
-use std::process::ExitCode;
+use std::{path::PathBuf, process::ExitCode};
 
 use bbs_app::{
-    bundled_font,
     fake_page::fake_page,
-    grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
+    following_settings::{grid_follows, next_connection_follows},
+    grid_view::GridView,
     launch::{self, Launch, LaunchMode},
     live_window::LiveWindow,
-    log_file,
+    log_file, mouse_selection,
+    passwords::Passwords,
     session::Session,
+    settings_store::SettingsStore,
+    start_up, titled_window,
     typing_trial::TypingTrial,
 };
-use bbs_net::{ConnectOptions, Endpoint};
-use gpui::{
-    App, AppContext, Bounds, Entity, Render, TitlebarOptions, Window, WindowBounds, WindowOptions,
-    px, size,
-};
-use gpui_kit::component::{Theme, ThemeMode};
-
-const APP_TITLE: &str = "ptt-gpui";
-
-fn main_window_options(cx: &App) -> WindowOptions {
-    WindowOptions {
-        titlebar: Some(TitlebarOptions {
-            title: Some(APP_TITLE.into()),
-            ..Default::default()
-        }),
-        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-            None,
-            size(px(INITIAL_WIDTH), px(INITIAL_HEIGHT)),
-            cx,
-        ))),
-        ..Default::default()
-    }
-}
+use gpui::{App, AppContext, Entity, Render, Window};
 
 fn quit_when_last_window_closes(cx: &mut App) {
     cx.on_window_closed(|cx, _window_id| {
@@ -47,7 +28,7 @@ fn open_window<V: Render>(
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
 ) {
-    let opening = gpui_kit::open_window(main_window_options(cx), cx, build);
+    let opening = titled_window::open(titled_window::options(cx), cx, build);
     cx.spawn(async move |_| {
         if let Err(error) = opening.await {
             tracing::error!("could not open the window: {error:#}");
@@ -69,38 +50,51 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn settings_path() -> Option<PathBuf> {
+    let app_data = std::env::var_os("APPDATA").filter(|folder| !folder.is_empty())?;
+    Some(
+        PathBuf::from(app_data)
+            .join("ptt-gpui")
+            .join("settings.toml"),
+    )
+}
+
 fn run(launch: Launch) {
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
-            gpui_kit::init(cx);
-            Theme::change(ThemeMode::Dark, None, cx);
-            bundled_font::install(cx).expect("the bundled font loads");
+            start_up::set_up(cx).expect("the bundled font loads");
+            mouse_selection::bind_keys(cx);
             quit_when_last_window_closes(cx);
-            let follow_the_cursor_setting = move |grid: &Entity<GridView>, cx: &mut App| {
-                grid.update(cx, |grid, cx| {
-                    grid.set_cursor_blinks(launch.cursor_blinks, cx);
-                });
-            };
+            let settings = cx.new(|_| SettingsStore::open(settings_path()));
+            let passwords = cx.new(|_| Passwords::of_this_computer());
             match launch.mode {
                 LaunchMode::FakePage => open_window(cx, move |_, cx| {
                     let model = cx.new(|_| fake_page());
                     let grid = cx.new(|cx| GridView::new(model, cx));
-                    follow_the_cursor_setting(&grid, cx);
+                    grid_follows(&grid, &settings, launch.cursor_blinks, cx);
                     grid
                 }),
                 LaunchMode::TypingTrial => open_window(cx, move |window, cx| {
-                    let trial = cx.new(|cx| TypingTrial::new(window, cx));
+                    let trial = cx.new(|cx| {
+                        TypingTrial::new(window, cx)
+                            .with_settings(settings.clone(), passwords.clone())
+                    });
                     let grid = trial.read(cx).grid().clone();
-                    follow_the_cursor_setting(&grid, cx);
+                    grid_follows(&grid, &settings, launch.cursor_blinks, cx);
                     trial
                 }),
                 LaunchMode::Connected => open_window(cx, move |window, cx| {
-                    let options = ConnectOptions::new(Endpoint::ptt());
-                    let session = cx.new(|cx| Session::start(options, cx));
-                    let live = cx.new(|cx| LiveWindow::new(session, window, cx));
+                    let site = settings.read(cx).settings().site();
+                    let session = cx.new(|cx| Session::start(&site, cx));
+                    next_connection_follows(&session, &settings, cx);
+                    let live = cx.new(|cx| {
+                        let mut live = LiveWindow::new(session, window, cx);
+                        live.give_settings(settings.clone(), passwords, cx);
+                        live
+                    });
                     let grid = live.read(cx).grid().clone();
-                    follow_the_cursor_setting(&grid, cx);
+                    grid_follows(&grid, &settings, launch.cursor_blinks, cx);
                     live
                 }),
             }

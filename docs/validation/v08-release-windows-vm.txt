@@ -1,0 +1,21 @@
+# scripts/windows-vm.sh, Parallels VM (Windows 11 ARM) on an Apple M5 Pro Mac, 2026-12-17.
+# The release build of bbs-app.exe, driven with window messages off screen. %APPDATA% was a temporary folder.
+commit 91b64ceb0aa5882c9cd3c44075a7bd909c6cf718
+window 41812552 visible False exited False
+shown off screen, foreground unchanged: True
+start : running, private MB 79
+1920x1504 scale 2 at 1782,1472
+sites : running, private MB 68
+1920x1504 scale 2 at 1460,520
+form : running, private MB 71
+1920x1504 scale 2 at 1568,520
+removal : running, private MB 71
+1920x1504 scale 2 at 1872,1472
+settings : running, private MB 71
+foreground still unchanged: True
+%USERPROFILE%\AppData\Local\Temp\ptt-gpui-issue-20\form.png 170120
+%USERPROFILE%\AppData\Local\Temp\ptt-gpui-issue-20\removal.png 152507
+%USERPROFILE%\AppData\Local\Temp\ptt-gpui-issue-20\settings.png 159376
+%USERPROFILE%\AppData\Local\Temp\ptt-gpui-issue-20\sites.png 135546
+%USERPROFILE%\AppData\Local\Temp\ptt-gpui-issue-20\start.png 211605
+%USERPROFILE%\AppData\Local\Temp\ptt-gpui-issue-20\ptt-gpui\bbs-app.log 0

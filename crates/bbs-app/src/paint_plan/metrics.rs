@@ -15,8 +15,10 @@ pub struct CellMetrics {
 }
 
 impl CellMetrics {
-    pub fn fitting(width: i32, height: i32) -> Self {
-        (SMALLEST_CELL_WIDTH + 1..=width / COLUMNS as i32)
+    pub fn fitting(font_size: Option<f32>, width: i32, height: i32) -> Self {
+        let widest = width / COLUMNS as i32;
+        let widest = font_size.map_or(widest, |size| widest.min(cell_width_for(size)));
+        (SMALLEST_CELL_WIDTH + 1..=widest)
             .rev()
             .map(Self::with_cell_width)
             .find(|metrics| metrics.grid_height() <= height)
@@ -55,6 +57,10 @@ impl CellMetrics {
             height: self.line_height,
         }
     }
+}
+
+fn cell_width_for(font_size: f32) -> i32 {
+    (font_size / 2.0) as i32
 }
 
 fn font_size_for(cell_width: i32) -> i32 {
