@@ -1,6 +1,7 @@
 use gpui::{
     AnyView, AnyWindowHandle, App, AppContext, Bounds, Context, Entity, IntoElement, ParentElement,
-    Render, Styled, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, size,
+    Render, Styled, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
+    prelude::FluentBuilder, px, size,
 };
 use gpui_kit::component::TitleBar;
 
@@ -45,7 +46,12 @@ impl Render for TitledWindow {
             .size_full()
             .flex()
             .flex_col()
-            .child(TitleBar::new().child(TITLE))
+            .child(
+                TitleBar::new()
+                    .h(px(TITLE_BAR_HEIGHT))
+                    .when(cfg!(windows), |bar| bar.pl_0())
+                    .child(div().pl_3().child(TITLE)),
+            )
             .child(
                 div()
                     .flex_1()

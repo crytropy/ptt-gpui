@@ -52,6 +52,8 @@ public static class Desktop {
 
     const int AlwaysOnTop = -1;
     const uint KeepSize = 0x0001;
+    const uint KeepPosition = 0x0002;
+    const uint KeepOrder = 0x0004;
     const uint DoNotActivate = 0x0010;
 
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
@@ -123,6 +125,8 @@ public static class Desktop {
         }, IntPtr.Zero);
         return found.ToArray();
     }
+
+    public static void Resize(IntPtr window, int width, int height) { SetWindowPos(window, IntPtr.Zero, 0, 0, width, height, KeepPosition | KeepOrder | DoNotActivate); }
 
     public static void PinToCorner(IntPtr window) { SetWindowPos(window, new IntPtr(AlwaysOnTop), 0, 0, 0, 0, KeepSize | DoNotActivate); }
 
@@ -272,6 +276,8 @@ function Save-AtSizeOf([System.Drawing.Bitmap] $image, [string] $scale, [string]
 }
 
 $unscaledDpi = 96
+$titleBarHeight = 32
+$sizeThatFitsAtEveryScale = New-Object System.Drawing.Size 900, 640
 $mostRoundingDifference = 1
 $mostRoundedPixels = 16
 $comparableScales = @(
@@ -286,39 +292,67 @@ function Set-DisplayScale([int] $percent, [int] $stepsAboveLowest) {
     $true
 }
 
-$onScreen = @{}
-foreach ($scale in $comparableScales) {
-    $percent = $scale.Percent
-    if (-not (Set-DisplayScale $percent $scale.StepsAboveLowest)) { continue }
-    Focus-Typist
+function Start-OnDesktop([int] $percent) {
     $process = Start-Process $App -ArgumentList '--fake-page', '--steady-cursor' -PassThru
     $seen = Watch-ForegroundWhileTyping $process 5000
     Note "control, bbs-app.exe --fake-page on the desktop: foreground lost in $($seen.ForegroundLost) of $($seen.Samples) samples, $($seen.ForegroundChanges) foreground changes, most visible windows $($seen.VisibleWindows)"
     if ($seen.ForegroundChanges -eq 0) { Fail 'the foreground watch missed a normal start' }
     $process.Refresh()
+    if ($process.MainWindowHandle -eq [IntPtr]::Zero) { Fail "bbs-app.exe has no window at ${percent}%"; return $null }
+    $process
+}
+
+function Save-GridOnDesktop([System.Diagnostics.Process] $process, [int] $percent, [string] $name) {
     $window = $process.MainWindowHandle
-    if ($window -eq [IntPtr]::Zero) { Fail "bbs-app.exe has no window at ${percent}%"; continue }
     $form.Hide()
     [Desktop]::PinToCorner($window)
     Start-Sleep 2
-    $onScreen[$percent] = [Desktop]::CaptureClient($window)
-    $onScreen[$percent].Save("$Out\desktop-$percent.png", [System.Drawing.Imaging.ImageFormat]::Png)
+    $client = [Desktop]::CaptureClient($window)
+    $client.Save("$Out\$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
     $dpi = [Desktop]::GetDpiForWindow($window)
     if ($dpi -ne $unscaledDpi * $percent / 100) { Fail "bbs-app.exe is at $dpi dpi, not at ${percent}%" }
+    $titleBar = $titleBarHeight * $percent / 100
+    $grid = New-Object System.Drawing.Rectangle 0, $titleBar, $client.Width, ($client.Height - $titleBar)
+    $form.Show()
+    @{ Name = $name; Percent = $percent; Image = $client.Clone($grid, $client.PixelFormat) }
+}
+
+$onScreen = @()
+foreach ($scale in $comparableScales) {
+    $percent = $scale.Percent
+    if (-not (Set-DisplayScale $percent $scale.StepsAboveLowest)) { continue }
+    Focus-Typist
+    $process = Start-OnDesktop $percent
+    if (-not $process) { continue }
+    $onScreen += Save-GridOnDesktop $process $percent "desktop-$percent"
     $process.Kill()
     $process.WaitForExit()
-    $form.Show()
+}
+
+if (Set-DisplayScale 100 0) {
+    Focus-Typist
+    $process = Start-OnDesktop 100
+    if ($process) {
+        [Desktop]::Resize($process.MainWindowHandle, $sizeThatFitsAtEveryScale.Width, $sizeThatFitsAtEveryScale.Height)
+        foreach ($scale in $comparableScales[2], $comparableScales[0], $comparableScales[1]) {
+            if (-not (Set-DisplayScale $scale.Percent $scale.StepsAboveLowest)) { continue }
+            $onScreen += Save-GridOnDesktop $process $scale.Percent "desktop-changed-to-$($scale.Percent)"
+        }
+        $process.Kill()
+        $process.WaitForExit()
+    }
 }
 
 $null = Set-DisplayScale 100 0
-foreach ($percent in $onScreen.Keys | Sort-Object) {
-    $sameSize = "$Out\background-like-desktop-$percent.png"
-    Save-AtSizeOf $onScreen[$percent] ([string]($percent / 100)) $sameSize
-    $comparison = [Desktop]::Compare($onScreen[$percent], (New-Object System.Drawing.Bitmap $sameSize))
-    Note "bbs-app.exe on screen at ${percent}% against a background screenshot taken at 100%: $comparison"
-    if ($comparison.Left -ne $comparison.Right) { Fail "the pictures at ${percent}% are not the same size" }
-    if ($comparison.LitPixels -eq 0) { Fail "bbs-app.exe is all black on screen at ${percent}%" }
-    if ($comparison.LargestChannelDifference -gt $mostRoundingDifference -or $comparison.DifferentPixels -gt $mostRoundedPixels) { Fail "the background screenshot at ${percent}% is not what bbs-app.exe shows" }
+foreach ($shown in $onScreen) {
+    $percent = $shown.Percent
+    $sameSize = "$Out\background-like-$($shown.Name).png"
+    Save-AtSizeOf $shown.Image ([string]($percent / 100)) $sameSize
+    $comparison = [Desktop]::Compare($shown.Image, (New-Object System.Drawing.Bitmap $sameSize))
+    Note "$($shown.Name), bbs-app.exe on screen at ${percent}% below its title bar, against a background screenshot taken at 100%: $comparison"
+    if ($comparison.Left -ne $comparison.Right) { Fail "the pictures of $($shown.Name) are not the same size" }
+    if ($comparison.LitPixels -eq 0) { Fail "$($shown.Name) is all black" }
+    if ($comparison.LargestChannelDifference -gt $mostRoundingDifference -or $comparison.DifferentPixels -gt $mostRoundedPixels) { Fail "the background screenshot is not what bbs-app.exe shows in $($shown.Name)" }
 }
 Note "SKIPPED: 200% is not compared, Windows offers at most 175% on a $largestRunnerResolution screen"
 if ($failed) { throw 'a check failed; see the FAILED lines in evidence.txt' }
