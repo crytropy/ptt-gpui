@@ -305,7 +305,7 @@ fn an_address_is_encrypted_names_a_host_and_has_no_login_in_it() {
         ("wss://me:hunter2@example.invalid/bbs", SiteError::HasLogin),
         ("wss://me@example.invalid", SiteError::HasLogin),
     ];
-    let longest = format!("wss://{}", "x".repeat(507));
+    let longest = format!("wss://{}", "x".repeat(506));
     assert!(Site::websocket(&longest).is_ok());
     let too_long = Site::websocket(&format!("{longest}x"));
     assert_eq!(too_long, Err(SiteError::TooLong));

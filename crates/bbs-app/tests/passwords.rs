@@ -31,10 +31,17 @@ fn what_does_not_fit_is_refused_and_nothing_is_kept(store: &dyn PasswordStore) {
     assert_eq!(store.write(NAME, &too_long), Err(StoreFailed));
     assert_eq!(store.read(NAME), Ok(Some(longest)));
 
-    let longest_name = "n".repeat(513);
+    let longest_name = "n".repeat(512);
     assert_eq!(store.write(&longest_name, &password("hunter2")), Ok(()));
     assert_eq!(store.read(&longest_name), Ok(Some(password("hunter2"))));
     assert_eq!(store.delete(&longest_name), Ok(()));
+    let too_long_to_write = "n".repeat(513);
+    assert_eq!(
+        store.write(&too_long_to_write, &password("hunter2")),
+        Err(StoreFailed)
+    );
+    assert_eq!(store.read(&too_long_to_write), Ok(None));
+    assert_eq!(store.delete(&too_long_to_write), Ok(()));
     let too_long_name = "n".repeat(514);
     assert_eq!(
         store.write(&too_long_name, &password("hunter2")),

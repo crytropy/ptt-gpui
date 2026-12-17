@@ -2,11 +2,16 @@ use std::time::Duration;
 
 use bbs_app::grid_view::GridView;
 use bbs_app::live_window::LiveWindow;
+use bbs_app::passwords::Passwords;
+use bbs_app::settings::Settings;
+use bbs_app::settings_store::SettingsStore;
+use bbs_app::site_form;
 use bbs_app::typing_trial::TypingTrial;
 use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::FakeServer;
 use bbs_screen::{COLUMNS, ROWS};
 use gpui::{AppContext, AsyncApp, Entity, Focusable};
+use gpui_kit::component::WindowExt;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -361,4 +366,34 @@ pub async fn leaving_the_grid_takes_no_composition_along(cx: &mut AsyncApp) {
     assert_eq!(typing.in_the_field(cx), "你好", "composing in the field");
     assert_eq!(typing.sent(cx), "", "composing in the field");
     println!("leaving the grid took nothing Microsoft Bopomofo was composing along");
+}
+
+pub async fn opening_the_site_form_takes_no_composition_along(cx: &mut AsyncApp) {
+    let typing = Trial::open(cx).await;
+    typing.window.write_chinese(cx).await;
+    typing.window.type_at_once(&keys(&NI_HAO));
+    wait_until("composition on the grid", cx, |cx| {
+        typing.on_the_grid(cx).contains("你好")
+    })
+    .await;
+
+    let store = cx.new(|_| SettingsStore::unsaved(Settings::default()));
+    let passwords = cx.new(|_| Passwords::default());
+    cx.update_window(typing.window.gpui, |_, window, cx| {
+        site_form::open(None, &store, &passwords, window, cx);
+    })
+    .unwrap();
+    cx.background_executor()
+        .timer(LONG_ENOUGH_FOR_THE_INPUT_METHOD)
+        .await;
+    typing.press(&[VK_END], cx).await;
+    let address = cx
+        .update_window(typing.window.gpui, |_, window, cx| {
+            let field = window.focused_input(cx).expect("the form has the keyboard");
+            field.as_input().unwrap().read(cx).value().to_string()
+        })
+        .unwrap();
+    assert_eq!(address, "wss://");
+    assert_eq!(typing.sent(cx), "");
+    println!("opening the site form took nothing Microsoft Bopomofo was composing along");
 }

@@ -2,6 +2,7 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use crate::passwords::{Password, PasswordStore, StoreFailed};
 
+const LONGEST_NAME_TO_WRITE: usize = 512;
 const LONGEST_NAME: usize = 513;
 const MOST_BYTES_IN_UTF_16: usize = 2560;
 
@@ -55,8 +56,9 @@ impl PasswordStore for PasswordsInMemory {
 
     fn write(&self, name: &str, password: &Password) -> Result<(), StoreFailed> {
         let mut contents = self.0.borrow_mut();
-        let does_not_fit = size_of_val(&*utf_16(password)) > MOST_BYTES_IN_UTF_16;
-        if contents.refuses_to_write || does_not_fit || is_too_long(name) {
+        let does_not_fit = name.len() > LONGEST_NAME_TO_WRITE
+            || size_of_val(&*utf_16(password)) > MOST_BYTES_IN_UTF_16;
+        if contents.refuses_to_write || does_not_fit {
             return Err(StoreFailed);
         }
         contents.saved.insert(name.to_owned(), password.clone());

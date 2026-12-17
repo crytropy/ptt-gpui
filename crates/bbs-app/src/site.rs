@@ -1,7 +1,7 @@
 use bbs_net::Endpoint;
 use serde::{Deserialize, Serialize};
 
-const LONGEST_PASSWORD_NAME: usize = 513;
+const LONGEST_PASSWORD_NAME: usize = 512;
 pub(crate) const SCHEME: &str = "wss://";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

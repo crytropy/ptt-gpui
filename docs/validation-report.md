@@ -244,7 +244,8 @@ Windows 的判定（CI run 49832434041，Windows Server 10.0.26100，軟體算�
 - 組字時輸入法放過來的鍵會被丟掉。如果有輸入法取消組字卻沒有通知程式，藍底的字會留著，鍵也都送不出去；點「重新連線」或再組一次字才會好。測微軟注音時沒有碰到，別的輸入法沒有試過取消。
 - 已經轉成國字的組字，游標移到最前面時，**格子畫面**會把游標線畫在最後面：「你好」按一次「左」在兩字中間，再按一次，微軟注音回報的位置是 0，游標線卻跳到最右邊（實測）。GPUI 只在游標旁邊有還沒轉換的字時才用輸入法給的位置，其他時候一律當成在最後（`should_use_ime_cursor_position`）。
 - GPUI 告訴輸入法的位置是游標那一格的正中間，不是底部。微軟注音和 0c輸入法會自己閃開，別的輸入法可能會蓋住字。
-- 組字到一半用滑鼠點到同一個視窗的別的輸入框，輸入法不會取消，剩下的字會跑到新的那一個。這是讀 GPUI 0.3.0 的原始碼推出來的，沒有測。正式的視窗從 #19 起多了設定頁的位址欄，所以組字到一半打開設定頁可能碰得到，也沒有測。
+
+組字到一半離開**格子畫面**（2026-12-17，#15～#20 的 code review 找到的）：原本輸入法不會取消，剩下的字會跑到新的輸入框。在 Windows 11 虛擬機用真的微軟注音重現過：在**格子畫面**組「你好」，把焦點移到同一個視窗的輸入框，按 Enter，「你好」就寫進輸入框。現在焦點一離開，就用跟「重新連線」一樣的做法讓輸入法結束組字，結束時送來的字不要。作法是多登記一個不收文字的輸入處理，蓋過新的輸入框一格時間。同一個測試現在是綠的，另外也測了組字到一半打開新增**站台**的表單，位址欄沒有變（`input_method.rs` 最後兩個測試）。
 
 ### 要真人試的
 
@@ -276,7 +277,8 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 9. 點回**格子畫面**，打 `s` `u` `3`，按 Alt+Tab 切走再切回來，按 Enter。成功：只送出一次「你」（`a7 41`），沒有不見、沒有重複。
 10. 按 Ctrl+空白鍵、Win+空白鍵切換輸入法。成功：最下面的位元組不變。
 11. 把視窗拖到縮放比例不同的螢幕（只有一個螢幕就到「設定 > 系統 > 顯示器」改縮放），重做第 1、2 步。成功：選字視窗還是在字的旁邊。
-12. 有裝新酷音、嘸蝦米或倉頡的話，每一種都重做第 1、2、4 步。看選字視窗有沒有蓋住字、Esc 取消組字後藍底的字有沒有消失、消失後按「上」有沒有送出 `1b 5b 41`。
+12. 在**格子畫面**打 `s` `u` `3` `c` `l` `3`，字還是藍底時點中間的輸入框，按 Enter。成功：藍底的「你好」消失，輸入框沒有多出字，最下面的位元組不變。
+13. 有裝新酷音、嘸蝦米或倉頡的話，每一種都重做第 1、2、4 步。看選字視窗有沒有蓋住字、Esc 取消組字後藍底的字有沒有消失、消失後按「上」有沒有送出 `1b 5b 41`。
 
 第 3 步跳到最右邊是已知的問題，不算失敗。哪一步失敗，把截圖和 commit 告訴 agent，由它記進這一題。
 
@@ -369,17 +371,14 @@ FPS 和掉幀是整段的。「第一次」是字還沒畫過的那一輪，錄�
 
 ### 要真人試的
 
-在有 Windows 11 的實體電腦上做（不是 Mac 裡的 Parallels），要有 Git 和 Rust（能編這個專案就行）。筆電要插電。先關掉其他程式，尤其是正在編譯的。打開開始功能表的「Windows PowerShell」，整段貼上。第一次要編譯，可能要十幾分鐘；量兩次，每次約 1 分鐘：
+在有 Windows 11 的實體電腦上做（不是 Mac 裡的 Parallels），要有 Git 和 Rust（能編這個專案就行）。筆電要插電。先關掉其他程式，尤其是正在編譯的。等這些改動合進 `main` 之後，打開開始功能表的「Windows PowerShell」，整段貼上。第一次要編譯，可能要十幾分鐘；量兩次，每次約 1 分鐘：
 
 ```powershell
 cd $env:TEMP
 if (-not (Test-Path ptt-gpui-v04)) { git clone https://github.com/crytropy/ptt-gpui ptt-gpui-v04 }
 cd ptt-gpui-v04
 git fetch -q origin
-foreach ($branch in 'main', 'integration/issues-15-20', 'issue-15') {
-  git checkout -q --detach "origin/$branch"
-  if (Test-Path crates\bbs-app\src\bin\ptt-performance) { break }
-}
+git checkout -q --detach origin/main
 cargo build --locked -p bbs-app --features performance --bin ptt-performance
 cargo build --locked --release -p bbs-app --features performance --bin ptt-performance
 $result = Join-Path $env:TEMP 'ptt-gpui-v04.txt'
@@ -457,6 +456,7 @@ notepad $result
 
 碰到的問題：
 
+- gpui-kit 的對話框會蓋住整個視窗，蓋住的地方都當成標題，所以對話框打開時三個按鈕按了沒有用（code review 找到的，在虛擬機重現過）。現在標題列用 `deferred` 畫在所有對話框上面，也不會跟著變暗。
 - `TitleBar` 照預設用，最左邊 12（它的內距）和最下面 1（它的框線）不算標題列，拖不動。測試先抓到，再把內距移到文字上、拿掉框線。
 - 背景截圖原本只畫**格子畫面**，跟桌面比對時每個字的位置差一個標題列，100%、125%、150% 各差 6、22、86 個像素，最多差 2，超過 V-01 的上限。只留空位、不畫標題列，100% 和 125% 變成 0，150% 還差 81 個。現在 `ptt-screenshot --title-bar` 畫出整個視窗，全部是 0，上限沒有放寬。推測是標題列的字也佔 GPUI 放字的貼圖，其他字的位置跟著變，沒有追進 GPUI 確認。
 
@@ -484,25 +484,25 @@ CI 的 `screenshots` 工作另外把正式版 `bbs-app.exe` 開在桌面上，�
 
 知道但沒有處理的：
 
-- gpui-kit 的對話框打開時，標題列還可以拖，但三個按鈕被蓋住，按了沒有用。這是讀原始碼看到的，沒有測。Alt+F4 不經過按鈕。
+- 對話框裡的下拉選單打開時，有沒有蓋住標題列的按鈕，沒有測。按 Esc 或點別的地方關掉選單就好。
 - 按鈕寬 34，比 Windows 內建的 46 窄一點。
 
 ### 要真人試的
 
 多螢幕和縮放不同的部分，虛擬機和 CI 都只有一個螢幕，沒有辦法代替。**還沒有真人試過。**
 
-在有 Windows 11、接兩個螢幕的實體電腦上做（不是 Mac 裡的 Parallels）。先到「設定 > 系統 > 顯示器」，把一個螢幕設成 100%，另一個設成 150%。要先裝好 `gh` 並用 `gh auth login` 登入。打開開始功能表的「Windows PowerShell」，整段貼上。它會下載 `issue-18` 分支最新一次全綠的 CI 編的正式版，打開假**頁面**，不連線：
+在有 Windows 11、接兩個螢幕的實體電腦上做（不是 Mac 裡的 Parallels）。先到「設定 > 系統 > 顯示器」，把一個螢幕設成 100%，另一個設成 150%。要先裝好 `gh` 並用 `gh auth login` 登入。打開開始功能表的「Windows PowerShell」，整段貼上。等這些改動合進 `main`、CI 全綠之後再做。它會下載 `main` 最新一次全綠的 CI 編的正式版，打開假**頁面**，不連線：
 
 ```powershell
 cd $env:TEMP
-$run = gh run list -R crytropy/ptt-gpui --branch issue-18 --workflow ci.yml --status success -L 1 --json databaseId -q '.[0].databaseId'
+$run = gh run list -R crytropy/ptt-gpui --branch main --event push --workflow ci.yml --status success -L 1 --json databaseId -q '.[0].databaseId'
 $folder = "ptt-gpui-v06-$run"
 if (-not (Test-Path "$folder\bbs-app.exe")) { gh run download $run -R crytropy/ptt-gpui -n bbs-app-windows -D $folder }
 gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 & ".\$folder\bbs-app.exe" --fake-page
 ```
 
-成功的樣子：PowerShell 印出一串 40 個字的 commit（記下來，寫進這份報告），然後跳出視窗，左上角寫 `ptt-gpui`，標題列是深色的，右邊有三個按鈕。CI 的檔案只留 14 天；下載失敗就請 agent 在這個分支重跑一次 CI。這個分支合併以後，把 `--branch issue-18` 改成 `--branch main --event push`。
+成功的樣子：PowerShell 印出一串 40 個字的 commit（記下來，寫進這份報告），然後跳出視窗，左上角寫 `ptt-gpui`，標題列是深色的，右邊有三個按鈕。CI 的檔案只留 14 天；下載失敗就請 agent 重跑一次 `main` 的 CI。
 
 1. 抓住標題列，從 100% 的螢幕慢慢拖到 150% 的螢幕，放開。成功：視窗的大小看起來差不多，標題列和**格子畫面**一起變大，表格的框線沒有縫，字沒有糊、沒有被切掉。**截圖**（Win+Shift+S）。
 2. 拖回 100% 的螢幕。成功：跟剛打開時一樣。再來回拖三次，視窗沒有越來越大或越來越小。**截圖**。
@@ -599,7 +599,7 @@ Windows 的判定（Windows 11 的 Parallels 虛擬機，dev profile，commit 79
 
 要繞的路：
 
-- **對話框的 Enter**：焦點在「取消」上按 Enter 也會當成確定，跟貼上（#17）遇到的一樣。兩個新的對話框都用同一個做法：`on_ok` 回 `false`，再用 `NoAction` 把按鈕那一區的 Enter 還給有焦點的按鈕。
+- **對話框的 Enter**：焦點在「取消」上按 Enter 也會當成確定，跟貼上（#17）遇到的一樣。兩個新的對話框都用同一個做法：`on_ok` 回 `false`，再用 `NoAction`（`dialog_buttons.rs`）把按鈕那一區的 Enter 還給有焦點的按鈕。
 - **清單的每一列自己排**：沒有試 gpui-kit 的 `List`。這裡只有幾列，每列有三個按鈕，用 `div` 加 `Button` 就夠了。
 - **表單的錯誤**：`Field::error` 只能掛在一個欄位上，存密碼失敗這種整張表單的錯誤自己用 `Alert` 放在捲動區外面，視窗矮的時候才看得到。
 
@@ -621,7 +621,7 @@ Windows 的判定（Windows 11 的 Parallels 虛擬機）：
 
 ### 要真人試的
 
-等這些改動合進 `main` 而且 CI 全綠之後，在 Windows 11 電腦上打開開始功能表的「Windows PowerShell」，整段貼上。要先裝好 `gh` 並用 `gh auth login` 登入。第 1 到 8 步不會連線：
+等這些改動合進 `main` 而且 CI 全綠之後，在 Windows 11 電腦上打開開始功能表的「Windows PowerShell」，整段貼上。要先裝好 `gh` 並用 `gh auth login` 登入。第 1 到 8 步不會連線，但是會改到你真的設定檔（`%APPDATA%\ptt-gpui\settings.toml`）和認證管理員：第 7 步會刪掉第 4 步存的假密碼，顏色和字型要自己改回來：
 
 ```powershell
 cd $env:TEMP
@@ -647,14 +647,16 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 
 6. 編輯那一筆，位址改成 `wss://example2.invalid/bbs`，按「儲存」。成功：出現紅框，說原本的密碼不會送到新的位址。按「取消」。
 7. 刪除 `example.invalid` 那一筆，再跑一次第 5 步的第一行。成功：什麼都沒印。
-8. 關掉程式，再貼一次第一段的最後一行打開。成功：顏色和字型還是剛剛的樣子，清單剩 PTT 一筆。
-9. 這一步會連上 PTT，要用自己的帳號。關掉程式，貼上下面這行：
+8. 關掉程式，再把第一段整段貼一次。成功：顏色和字型還是剛剛的樣子，清單剩 PTT 一筆。
+9. 這一步會連上 PTT，要用自己的帳號。關掉程式，貼上下面這段：
 
    ```powershell
+   cd $env:TEMP
+   $folder = (Get-ChildItem -Directory 'ptt-gpui-v08-*' | Sort-Object LastWriteTime | Select-Object -Last 1).Name
    & ".\$folder\bbs-app.exe"
    ```
 
-   按「站台」，編輯 PTT，存自己的密碼。打好帳號按 Enter，看到要密碼時按「送出密碼」，再按 Enter。成功：按之前什麼都沒送，按了以後登入成功。不想留著密碼，就編輯 PTT、取消勾「存密碼」、按「儲存」。
+   按「站台」，編輯 PTT，存自己的密碼，按 Esc 關掉設定頁。打好帳號按 Enter，看到要密碼時按狀態列左邊的「送出密碼」，再按 Enter。成功：按之前什麼都沒送；按了以後「送出密碼」消失，登入成功；按「重新連線」它又出現。不想留著密碼，就編輯 PTT、取消勾「存密碼」、按「儲存」。
 
 ## V-09 單一執行個體做得到嗎？
 
