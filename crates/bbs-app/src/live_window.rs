@@ -130,9 +130,8 @@ impl LiveWindow {
             }
             _ => SavedPassword::Missing,
         };
-        if self.saved_password == SavedPassword::Unreadable {
-            self.password_notice = Some("讀不到存的密碼");
-        }
+        self.password_notice =
+            (self.saved_password == SavedPassword::Unreadable).then_some("讀不到存的密碼");
         cx.notify();
     }
 
