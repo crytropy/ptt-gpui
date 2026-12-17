@@ -4,7 +4,7 @@ use bbs_app::titled_window::{self, TITLE_BAR_HEIGHT};
 use gpui::{AsyncApp, TitlebarOptions, WindowOptions};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VIRTUAL_KEY, VK_A, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RIGHT, VK_UP,
+    VIRTUAL_KEY, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RIGHT, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     HTCAPTION, HTCLOSE, HTMAXBUTTON, HTMINBUTTON, IsIconic, IsWindow, IsZoomed, SW_RESTORE,
@@ -51,9 +51,9 @@ pub async fn dragging_the_title_bar_moves_the_window(cx: &mut AsyncApp) {
     assert_eq!(after.right - after.left, before.right - before.left);
     assert_eq!(after.bottom - after.top, before.bottom - before.top);
 
-    press(VK_A);
-    wait_until("a typed after the drag", cx, || {
-        *window.typed.borrow() == b"a"
+    press(VK_ESCAPE);
+    wait_until("Esc pressed after the drag", cx, || {
+        *window.typed.borrow() == b"\x1b"
     })
     .await;
     window.close(cx);
