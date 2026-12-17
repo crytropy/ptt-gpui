@@ -2,7 +2,7 @@ use bbs_app::composition::Composition;
 use bbs_app::paint_plan::{
     CellMetrics, PaintPlan, PixelRect, RoundedCorner, Shape, Visible, has_blinking_text,
 };
-use bbs_app::palette::pcman_rgb;
+use bbs_app::palette::Palette;
 use bbs_screen::{Color, Position, ScreenModel, Style};
 
 const METRICS: CellMetrics = CellMetrics {
@@ -528,24 +528,35 @@ fn the_cursor_underlines_a_whole_full_width_character_from_either_half() {
     }
 }
 
-fn luminance(color: Color) -> f32 {
-    let [_, red, green, blue] = pcman_rgb(color).to_be_bytes();
+fn luminance(palette: Palette, color: Color) -> f32 {
+    let [_, red, green, blue] = palette.rgb(color).to_be_bytes();
     let linear = |channel: u8| (f32::from(channel) / 255.0).powf(2.2);
     0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
 }
 
 #[test]
 fn the_cursor_stands_out_from_every_background() {
-    const READABLE_CONTRAST: f32 = 4.5;
-    for color in Color::ALL {
-        let mut model = ScreenModel::new();
-        model.put_narrow(at(0, 0), ' ', background(color));
+    for (palette, readable_contrast) in [
+        (Palette::Pcman, 4.5),
+        (Palette::Vga, 4.5),
+        (Palette::Campbell, 4.0),
+    ] {
+        for color in Color::ALL {
+            let mut model = ScreenModel::new();
+            model.put_narrow(at(0, 0), ' ', background(color));
 
-        let plan = PaintPlan::new(&model, METRICS, Visible::EVERYTHING);
+            let plan = PaintPlan::in_colors(palette, &model, METRICS, Visible::EVERYTHING);
 
-        let (one, other) = (luminance(plan.cursor[0].1), luminance(color));
-        let contrast = (one.max(other) + 0.05) / (one.min(other) + 0.05);
-        assert!(contrast >= READABLE_CONTRAST, "{contrast} on {color:?}");
+            let (one, other) = (
+                luminance(palette, plan.cursor[0].1),
+                luminance(palette, color),
+            );
+            let contrast = (one.max(other) + 0.05) / (one.min(other) + 0.05);
+            assert!(
+                contrast >= readable_contrast,
+                "{contrast} on {color:?} of {palette:?}"
+            );
+        }
     }
 }
 

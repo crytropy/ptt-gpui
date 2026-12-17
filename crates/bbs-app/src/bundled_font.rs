@@ -4,6 +4,8 @@ use gpui::App;
 
 pub const FAMILY: &str = "Sarasa Mono TC";
 
+pub const ALL_FAMILY_NAMES: [&str; 2] = [FAMILY, "等距更紗黑體 TC"];
+
 pub const ASCENT_PER_EM: f32 = 0.965;
 pub const DESCENT_PER_EM: f32 = 0.285;
 
