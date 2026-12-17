@@ -371,7 +371,50 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 - `Dialog` 把 Enter 當成確認，在位址欄按 Enter 會把設定頁關掉。`on_ok` 回 `false` 就好。
 - 元件自己的字預設是英文，`set_locale("zh-TW")` 之後是繁體中文。
 
-時間（agent 做的，用時鐘量的，不是真人的時間）：從讀票到第一次 commit 共 768 秒。其中從開始寫設定頁到 commit 是 409 秒，包含設定頁、套用設定、測試、截圖工具和跑一次 `scripts/check.sh`。上面兩個缺口沒有分開量，只知道在這 409 秒以內。
+時間（agent 做的，用時鐘量的，不是真人的時間）：從讀票到第一次 commit 共 768 秒。其中從開始寫設定頁到 commit 是 409 秒，包含設定頁、套用設定、測試、截圖工具和跑一次 `scripts/check.sh`。上面兩個缺口沒有分開量，只知道在這 409 秒以內。後來在 Windows 上找到問題再修的時間沒有算進去，也沒有量。
+
+Windows 的判定（Windows 11 的 Parallels 虛擬機，dev profile，commit 7931333，`scripts/windows-vm.sh` 全部通過，沒有跳過的測試）。前兩次跑是紅的，找到這些只有 Windows 才有的問題：
+
+- **打開設定頁會讓程式當掉**：主執行緒印出 `has overflowed its stack`。Windows 的主執行緒預設只有 1 MB 堆疊，設定頁的元件疊太多層。現在 `crates/bbs-app/build.rs` 把堆疊設成 8 MB，截圖測試會打開設定頁，再發生就會紅。只在 dev 版看到，沒有試過正式版在 1 MB 下會不會當。
+- **字型名稱是中文的**：`all_font_names` 回「細明體」「等距更紗黑體 TC」，不是 `MingLiU`、`Sarasa Mono TC`。原本內附的字型會列兩次，設定檔寫 `MingLiU` 會被當成沒安裝。現在兩種名稱都認得。
+- GPUI 的 headless 平台在 Windows 上沒有字型，列出來是空的。只影響測試的寫法。
+
+虛擬機裝了 91 個字型，對得上格子的有 12 個（細明體、標楷體、MS Gothic、SimSun 等），第一次列要 0.26 秒。
+
+| 設定頁 | 細明體、Campbell、字級 20 |
+| --- | --- |
+| ![設定頁](validation/v08-settings-page-windows-100.png) | ![細明體](validation/v08-mingliu-campbell-windows-100.png) |
+
+兩張都是背景截圖，100%。細明體的字和框線都在自己的格子裡，沒有看到裁切。Mac 上也看過三種色盤、「連線」那一頁和 640 × 400 的小視窗。
+
+有測試的：`crates/bbs-app/tests/settings_page.rs` 在藏起來的視窗用滑鼠和鍵盤操作設定頁，檢查**格子畫面**有跟著變、重開後還在、打的字不會跑到**站台**、關掉後焦點回來、新的位址要重新連線才用；`crates/bbs-app/tests/settings_file.rs` 檢查設定檔壞掉、不存在、有密碼時怎麼辦；`crates/bbs-app/tests/font_choices.rs` 檢查字型。測試都用暫存資料夾，只有 `main.rs` 會去找 `%APPDATA%`，所以真的寫進 `%APPDATA%` 這一段沒有自動測試。
+
+### 要真人試的
+
+等這些改動合進 `main` 而且 CI 全綠之後，在 Windows 11 電腦上打開開始功能表的「Windows PowerShell」，整段貼上。要先裝好 `gh` 並用 `gh auth login` 登入。不會連線：
+
+```powershell
+cd $env:TEMP
+$run = gh run list -R crytropy/ptt-gpui --branch main --event push --workflow ci.yml --status success -L 1 --json databaseId -q '.[0].databaseId'
+$folder = "ptt-gpui-v08-$run"
+if (-not (Test-Path "$folder\bbs-app.exe")) { gh run download $run -R crytropy/ptt-gpui -n bbs-app-windows -D $folder }
+gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
+& ".\$folder\bbs-app.exe" --fake-page --try-typing
+```
+
+成功的樣子：印出 40 個字的 commit，跳出視窗，右下角有「設定」。
+
+1. 按「設定」。成功：跳出設定頁，程式沒有關掉。
+2. 色盤選 VGA、字型選細明體、字級選 18、關掉游標閃爍。成功：後面的**格子畫面**馬上跟著變，游標不閃。
+3. 到「連線」，把位址改成 `ws://example.invalid/bbs` 按 Enter。成功：出現紅框「位址要用 wss:// 開頭」，設定頁沒有關掉。按還原的按鈕，成功：變回 `wss://ws.ptt.cc/bbs`。
+4. 按 Esc，直接打 `a`。成功：最下面的位元組是 `61`。
+5. 關掉程式，貼上下面這行。成功：看得到 `palette = "vga"`、`size = 18`，沒有密碼。
+
+   ```powershell
+   Get-Content -Encoding UTF8 "$env:APPDATA\ptt-gpui\settings.toml"
+   ```
+
+6. 再貼一次第一段的最後一行打開程式。成功：還是剛剛的樣子。
 
 
 ## V-09 單一執行個體做得到嗎？
