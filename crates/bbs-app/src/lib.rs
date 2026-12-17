@@ -12,8 +12,11 @@ pub mod log_file;
 pub mod mouse_selection;
 pub mod paint_plan;
 pub mod palette;
+pub mod paste_prompt;
+pub mod pasted_text;
 #[cfg(feature = "screenshot")]
 pub mod screenshot;
 pub mod session;
 mod status_bar;
 pub mod typing_trial;
+pub mod upstream;

@@ -60,6 +60,10 @@ name = "keyboard_on_windows"
 harness = false
 
 [[test]]
+name = "pasting_on_the_real_event_loop"
+harness = false
+
+[[test]]
 name = "reconnecting_on_the_real_event_loop"
 harness = false
 
