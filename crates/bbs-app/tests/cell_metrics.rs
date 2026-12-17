@@ -55,3 +55,26 @@ fn a_window_too_small_for_any_grid_still_has_cells() {
         assert_eq!((metrics.cell_width, metrics.line_height), (1, 3));
     }
 }
+
+#[test]
+fn a_chosen_font_size_is_used_until_the_window_is_too_small_for_it() {
+    let cases = [
+        ((960, 720), 16.0, 8),
+        ((960, 720), 22.0, 11),
+        ((960, 720), 48.0, 11),
+        ((3840, 2160), 27.5, 13),
+        ((3840, 2160), 0.0, 1),
+        ((0, 0), 22.0, 1),
+    ];
+    for ((width, height), font_size, cell_width) in cases {
+        let metrics = CellMetrics::fitting_up_to(Some(font_size), width, height);
+        assert_eq!(
+            metrics.cell_width, cell_width,
+            "{font_size} in {width}x{height}"
+        );
+    }
+    assert_eq!(
+        CellMetrics::fitting_up_to(None, 960, 720),
+        CellMetrics::fitting(960, 720)
+    );
+}

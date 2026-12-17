@@ -38,6 +38,18 @@ fn the_family_name_is_the_one_the_app_asks_for() {
 }
 
 #[test]
+fn every_name_of_the_bundled_family_is_known() {
+    let names: BTreeSet<_> = face()
+        .names()
+        .into_iter()
+        .filter(|name| name.name_id == name_id::FAMILY)
+        .filter_map(|name| name.to_string())
+        .collect();
+    let known = bundled_font::ALL_FAMILY_NAMES.map(str::to_owned);
+    assert_eq!(names, BTreeSet::from(known));
+}
+
+#[test]
 fn the_line_height_constants_are_the_ones_in_the_font() {
     let face = face();
     assert_eq!((face.ascender(), face.descender()), (965, -285));

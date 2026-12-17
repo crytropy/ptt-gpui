@@ -1,25 +1,22 @@
 use std::{cell::RefCell, rc::Rc};
 
-use anyhow::{Context, Result, anyhow, ensure};
+use anyhow::{Context, Result, ensure};
 use gpui::{
-    AnyWindowHandle, AppContext, AsyncApp, Bounds, QuitMode, TitlebarOptions, Window, WindowBounds,
-    WindowOptions, point, px, size,
+    AppContext, AsyncApp, Bounds, QuitMode, TitlebarOptions, WindowBounds, WindowOptions, point,
+    px, size,
 };
 use image::RgbaImage;
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::{
     Foundation::{HWND, LPARAM, RECT, WPARAM},
     UI::WindowsAndMessaging::{
-        GetClientRect, GetWindowRect, SWP_NOACTIVATE, SWP_NOSENDCHANGING, SWP_NOZORDER,
-        SendMessageW, SetWindowPos, USER_DEFAULT_SCREEN_DPI, WM_DPICHANGED,
+        GetWindowRect, SendMessageW, USER_DEFAULT_SCREEN_DPI, WM_DPICHANGED,
     },
 };
 
-use super::{Shot, install_what_the_title_bar_needs, still_grid};
+use super::{Shot, TIME_TO_LIST_FONTS, prepare, window_content};
 use crate::{
-    bundled_font,
     grid_view::{INITIAL_HEIGHT, INITIAL_WIDTH},
-    titled_window,
+    win32_window::{set_client_size, win32_handle},
 };
 
 pub fn capture(shot: Shot) -> Result<RgbaImage> {
@@ -40,23 +37,15 @@ pub fn capture(shot: Shot) -> Result<RgbaImage> {
 }
 
 async fn capture_hidden_window(shot: Shot, cx: &mut AsyncApp) -> Result<RgbaImage> {
-    let Shot {
-        model,
-        visible,
-        scale_factor,
-        size: (width, height),
-        title_bar,
-    } = shot;
-    let model = cx.new(|_| model);
-    cx.update(|cx| bundled_font::install(cx))?;
-    if title_bar {
-        cx.update(install_what_the_title_bar_needs);
-    }
+    let scale_factor = shot.scale_factor;
+    let (width, height) = shot.size;
+    let with_settings_page = shot.with_settings_page;
+    cx.update(prepare)?;
     let options = WindowOptions {
         show: false,
         focus: false,
         titlebar: Some(TitlebarOptions {
-            appears_transparent: title_bar,
+            appears_transparent: shot.title_bar,
             ..Default::default()
         }),
         window_bounds: Some(WindowBounds::Windowed(Bounds {
@@ -65,21 +54,17 @@ async fn capture_hidden_window(shot: Shot, cx: &mut AsyncApp) -> Result<RgbaImag
         })),
         ..Default::default()
     };
-    let window: AnyWindowHandle = if title_bar {
-        cx.update(|cx| {
-            titled_window::open(options, cx, move |_, cx| still_grid(model, visible, cx))
-        })
-        .await?
-    } else {
-        cx.update(|cx| cx.open_window(options, move |_, cx| still_grid(model, visible, cx)))
-            .await?
-            .into()
-    };
-    let handle = cx.update_window(window, |_, window, _| win32_handle(window))??;
+    let window = cx
+        .update(|cx| cx.open_window(options, move |window, cx| window_content(shot, window, cx)))
+        .await?;
+    let handle = window.update(cx, |_, window, _| win32_handle(window))??;
     let wanted = (width as i32, height as i32);
     set_scale_factor(handle, scale_factor)?;
     set_client_size(handle, wanted)?;
-    let image = cx.update_window(window, |_, window, cx| {
+    if with_settings_page {
+        cx.background_executor().timer(TIME_TO_LIST_FONTS).await;
+    }
+    let image = cx.update_window(window.into(), |_, window, cx| {
         window.draw(cx).clear(cx);
         window.render_to_image()
     })??;
@@ -89,15 +74,6 @@ async fn capture_hidden_window(shot: Shot, cx: &mut AsyncApp) -> Result<RgbaImag
         "the window is {captured:?} pixels, not {wanted:?}"
     );
     Ok(image)
-}
-
-fn win32_handle(window: &Window) -> Result<HWND> {
-    let handle = HasWindowHandle::window_handle(window)
-        .map_err(|error| anyhow!("no window handle: {error}"))?;
-    match handle.as_raw() {
-        RawWindowHandle::Win32(handle) => Ok(HWND(handle.hwnd.get() as *mut _)),
-        other => Err(anyhow!("not a Win32 window: {other:?}")),
-    }
 }
 
 fn set_scale_factor(handle: HWND, scale_factor: f32) -> Result<()> {
@@ -111,24 +87,6 @@ fn set_scale_factor(handle: HWND, scale_factor: f32) -> Result<()> {
             Some(WPARAM(dpi << 16 | dpi)),
             Some(LPARAM(&raw const bounds as isize)),
         );
-    }
-    Ok(())
-}
-
-fn set_client_size(handle: HWND, (width, height): (i32, i32)) -> Result<()> {
-    let (mut outer, mut client) = (RECT::default(), RECT::default());
-    unsafe {
-        GetWindowRect(handle, &mut outer)?;
-        GetClientRect(handle, &mut client)?;
-        SetWindowPos(
-            handle,
-            None,
-            outer.left,
-            outer.top,
-            width + (outer.right - outer.left) - client.right,
-            height + (outer.bottom - outer.top) - client.bottom,
-            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSENDCHANGING,
-        )?;
     }
     Ok(())
 }

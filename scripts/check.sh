@@ -106,6 +106,7 @@ clippy_everything() {
   cargo clippy --locked -p bbs-net --all-targets --features cli "$@" -- -D warnings
   cargo clippy --locked -p bbs-net --lib --bins --features replay "$@" -- -D warnings
   cargo clippy --locked -p bbs-app --all-targets --features screenshot "$@" -- -D warnings
+  cargo clippy --locked -p bbs-app --lib --bins --features performance "$@" -- -D warnings
 }
 
 step 'Clippy'

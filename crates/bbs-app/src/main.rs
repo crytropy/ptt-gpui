@@ -1,19 +1,21 @@
-use std::process::ExitCode;
+use std::{path::PathBuf, process::ExitCode};
 
 use bbs_app::{
     bundled_font,
     fake_page::fake_page,
+    following_settings::{grid_follows, next_connection_follows},
     grid_view::GridView,
     launch::{self, Launch, LaunchMode},
     live_window::LiveWindow,
     log_file,
     session::Session,
+    settings_store::SettingsStore,
     titled_window,
     typing_trial::TypingTrial,
 };
-use bbs_net::{ConnectOptions, Endpoint};
+use bbs_net::ConnectOptions;
 use gpui::{App, AppContext, Entity, Render, Window};
-use gpui_kit::component::{Theme, ThemeMode};
+use gpui_kit::component::{Theme, ThemeMode, set_locale};
 
 fn quit_when_last_window_closes(cx: &mut App) {
     cx.on_window_closed(|cx, _window_id| {
@@ -50,38 +52,49 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn settings_path() -> Option<PathBuf> {
+    let app_data = std::env::var_os("APPDATA").filter(|folder| !folder.is_empty())?;
+    Some(
+        PathBuf::from(app_data)
+            .join("ptt-gpui")
+            .join("settings.toml"),
+    )
+}
+
 fn run(launch: Launch) {
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            set_locale("zh-TW");
             Theme::change(ThemeMode::Dark, None, cx);
             bundled_font::install(cx).expect("the bundled font loads");
             quit_when_last_window_closes(cx);
-            let follow_the_cursor_setting = move |grid: &Entity<GridView>, cx: &mut App| {
-                grid.update(cx, |grid, cx| {
-                    grid.set_cursor_blinks(launch.cursor_blinks, cx);
-                });
-            };
+            let settings = cx.new(|_| SettingsStore::open(settings_path()));
             match launch.mode {
                 LaunchMode::FakePage => open_window(cx, move |_, cx| {
                     let model = cx.new(|_| fake_page());
                     let grid = cx.new(|cx| GridView::new(model, cx));
-                    follow_the_cursor_setting(&grid, cx);
+                    grid_follows(&grid, &settings, launch.cursor_blinks, cx);
                     grid
                 }),
                 LaunchMode::TypingTrial => open_window(cx, move |window, cx| {
-                    let trial = cx.new(|cx| TypingTrial::new(window, cx));
+                    let trial =
+                        cx.new(|cx| TypingTrial::new(window, cx).with_settings(settings.clone()));
                     let grid = trial.read(cx).grid().clone();
-                    follow_the_cursor_setting(&grid, cx);
+                    grid_follows(&grid, &settings, launch.cursor_blinks, cx);
                     trial
                 }),
                 LaunchMode::Connected => open_window(cx, move |window, cx| {
-                    let options = ConnectOptions::new(Endpoint::ptt());
+                    let options =
+                        ConnectOptions::new(settings.read(cx).settings().site().endpoint());
                     let session = cx.new(|cx| Session::start(options, cx));
-                    let live = cx.new(|cx| LiveWindow::new(session, window, cx));
+                    next_connection_follows(&session, &settings, cx);
+                    let live = cx.new(|cx| {
+                        LiveWindow::new(session, window, cx).with_settings(settings.clone())
+                    });
                     let grid = live.read(cx).grid().clone();
-                    follow_the_cursor_setting(&grid, cx);
+                    grid_follows(&grid, &settings, launch.cursor_blinks, cx);
                     live
                 }),
             }

@@ -148,7 +148,7 @@ Windows 的判定（2026-12-16，CI run 49739551428）：五個**頁面**在四�
 - **縮放**：格寬取「80 格放得進寬、24 列放得進高」的最大整數裝置像素，字級還是格寬的兩倍，行高還是從字型檔的數字算。所以字級是一級一級跳的，格子四周會留黑邊，**格子畫面**放在正中間。視窗小於 80 × 72 個裝置像素時放不下，格寬停在 1，超出的部分看不到。
 - **游標**：格子底部一條線，高度是行高的八分之一。顏色只用白或黑，看底色哪個比較清楚；`█` 這種填滿格子底部的色塊看色塊的顏色。`◢◣` 還是看底色，所以游標停在亮白的 `◢◣` 上時看不清楚。游標停在全形字上時，不管停在左半還是右半，整個字都畫底線；PTT 的選單就是停在 `●` 的右半格。組字時（#13）游標畫在組字的插入點；組字頂到最右邊、插入點沒有空格可放時，畫在最後一個字底下。
 - **閃爍**：亮 0.5 秒、暗 0.5 秒，游標和字一起閃，字暗掉時底色留著。游標一移動就先亮著重新計時。用 GPUI 的計時器，沒有東西要閃時計時器就停掉，不會重畫。開著游標閃爍時，每 0.5 秒會重畫一次。
-- **關掉游標閃爍**：`bbs-app --steady-cursor`。設定頁（#19）之後叫 `GridView::set_cursor_blinks`。
+- **關掉游標閃爍**：`bbs-app --steady-cursor`。平常在設定頁關（#19）。
 - 截圖用停住的閃爍，不看時間，拍幾次都一樣。
 
 碰到的問題：格寬只有 1 個像素時，雙線框的第二條線會畫到隔壁格，現在裁在自己的格子裡。
@@ -242,7 +242,7 @@ Windows 的判定（CI run 49832434041，Windows Server 10.0.26100，軟體算�
 - 組字時輸入法放過來的鍵會被丟掉。如果有輸入法取消組字卻沒有通知程式，藍底的字會留著，鍵也都送不出去；點「重新連線」或再組一次字才會好。測微軟注音時沒有碰到，別的輸入法沒有試過取消。
 - 已經轉成國字的組字，游標移到最前面時，**格子畫面**會把游標線畫在最後面：「你好」按一次「左」在兩字中間，再按一次，微軟注音回報的位置是 0，游標線卻跳到最右邊（實測）。GPUI 只在游標旁邊有還沒轉換的字時才用輸入法給的位置，其他時候一律當成在最後（`should_use_ime_cursor_position`）。
 - GPUI 告訴輸入法的位置是游標那一格的正中間，不是底部。微軟注音和 0c輸入法會自己閃開，別的輸入法可能會蓋住字。
-- 組字到一半用滑鼠點到同一個視窗的別的輸入框，輸入法不會取消，剩下的字會跑到新的那一個。這是讀 GPUI 0.3.0 的原始碼推出來的，沒有測。正式的視窗現在只有**格子畫面**能打字，碰不到。
+- 組字到一半用滑鼠點到同一個視窗的別的輸入框，輸入法不會取消，剩下的字會跑到新的那一個。這是讀 GPUI 0.3.0 的原始碼推出來的，沒有測。正式的視窗從 #19 起多了設定頁的位址欄，所以組字到一半打開設定頁可能碰得到，也沒有測。
 
 ### 要真人試的
 
@@ -282,7 +282,126 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 
 ## V-04 自訂 Element 的效能和彈性夠嗎？
 
-結論：未驗
+結論：**未驗**，要在有實體顯示卡的 Windows 11 上量過才能下。目前只在虛擬機量過，虛擬機的顯示卡是假的，不能回答效能問題。**雙色字做得出來**，這一半已經有依據（見下面）。
+
+### 第一輪（2026-12-17，#15）
+
+一個指令量完，印出下面表格的所有數字，不連**站台**：
+
+```
+cargo measure-performance
+```
+
+加 `--release` 量正式版。dev profile 用的是 `opt-level = 3` 那組設定（見 V-10）。程式在 `crates/bbs-app/src/bin/ptt-performance/`。
+
+做法：
+
+- 開一個真的視窗，照螢幕更新的節奏，每次更新換一頁。預設用 DWM 把視窗隱形（cloak）：Windows 照樣叫它畫，但看不到。加 `--show` 才看得到。兩種都用不搶焦點的方式打開。普通的藏起來（`show: false`）不行，Windows 不會叫它畫。
+- 「一幀的時間」是視窗處理 `WM_PAINT` 花的時間：解碼、更新**畫面模型**、排版、產生畫圖指令、交給顯示卡。縮放時再加上處理 `WM_SIZE` 和它引起的重畫。
+- 沒有量到的：顯示卡自己畫完要多久、DWM 合成、螢幕真的亮起來的時間。顯示卡如果跟不上，預期會反映在掉幀上，但沒有試過。
+- 「掉幀」是兩次開始畫的間隔裡，少了幾個 1/60 秒。
+- 讀 GPUI 0.3.0 的原始碼，它預設把沒有焦點的視窗限制在約 30 FPS。量的時候關掉這個限制，所以數字是有焦點時的能力；`bbs-app` 沒有改這個限制。
+
+| 情境 | 每一幀畫什麼 |
+| --- | --- |
+| 連續翻頁 | 錄製檔裡的 28 個新**頁面**，照順序重播 |
+| ANSI 圖（錄製檔） | 八卦板和 C_Chat 的進場圖輪流 |
+| ANSI 圖（最密） | 23 列全是雙色字，每一格每一幀都換顏色 |
+| 閃爍 | 23 列全是閃爍的字，每一幀都換字，同時每 0.5 秒消失、出現 |
+| 縮放 | 看板列表不變，每一幀視窗寬度變 8 點（640～1280 點來回） |
+| 全是新字 | 每一幀 920 個沒畫過的字，13 頁共 11,960 個。這是極端情況，規格沒有要求 |
+
+機器：Parallels 虛擬機（Windows 11，ARM，4 個執行緒），開在 Apple M5 Pro 的 Mac 上。顯示卡是 Parallels Display Adapter，60 Hz，視窗 1920 × 1440、縮放 200%、隱形。commit bc4fbf3。「負載」是虛擬機裡面的處理器用量，前面是這支程式，後面是其他程式。
+
+dev profile（`opt-level = 3`，三次裡的最後一次；Mac 的 load average 是 1.4～1.6）：
+
+| 情境 | FPS | 掉幀 | 第一次畫的最慢一幀 | 第一次超過 16.7 毫秒 | 之後：中位數 | 之後：99% | 之後：最慢 | 之後超過 16.7 毫秒 | 負載 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 連續翻頁 | 60.0 | 1 | 29.3 毫秒 | 28 幀裡 2 幀 | 5.2 毫秒 | 11.9 毫秒 | 12.8 毫秒 | 588 幀裡 0 幀 | 9% / 4% |
+| ANSI 圖（錄製檔） | 60.0 | 0 | 12.4 毫秒 | 2 幀裡 0 幀 | 6.3 毫秒 | 8.4 毫秒 | 9.9 毫秒 | 598 幀裡 0 幀 | 10% / 4% |
+| ANSI 圖（最密） | 60.0 | 0 | 16.4 毫秒 | 8 幀裡 0 幀 | 7.6 毫秒 | 8.5 毫秒 | 8.7 毫秒 | 592 幀裡 0 幀 | 11% / 2% |
+| 閃爍 | 60.0 | 0 | 5.9 毫秒 | 13 幀裡 0 幀 | 4.5 毫秒 | 10.1 毫秒 | 11.4 毫秒 | 598 幀裡 0 幀 | 8% / 3% |
+| 縮放 | 59.4 | 6 | 56.3 毫秒 | 160 幀裡 20 幀 | 4.3 毫秒 | 10.1 毫秒 | 12.3 毫秒 | 480 幀裡 0 幀 | 7% / 22% |
+| 全是新字 | 8.8 | 68 | 157.9 毫秒 | 13 幀裡 13 幀 | 沒有 | 沒有 | 沒有 | 沒有 | 17% / 18% |
+
+release（另外一次，那時 Mac 上有別的編譯；load average 排隊時 4.08，連後面的測試都跑完時 2.74，中間沒有記）：
+
+| 情境 | FPS | 掉幀 | 第一次畫的最慢一幀 | 第一次超過 16.7 毫秒 | 之後：中位數 | 之後：99% | 之後：最慢 | 之後超過 16.7 毫秒 | 負載 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 連續翻頁 | 59.9 | 2 | 26.8 毫秒 | 28 幀裡 3 幀 | 4.1 毫秒 | 11.3 毫秒 | 12.0 毫秒 | 588 幀裡 0 幀 | 8% / 4% |
+| ANSI 圖（錄製檔） | 60.0 | 0 | 9.3 毫秒 | 2 幀裡 0 幀 | 4.6 毫秒 | 6.1 毫秒 | 11.5 毫秒 | 598 幀裡 0 幀 | 7% / 4% |
+| ANSI 圖（最密） | 60.0 | 0 | 6.3 毫秒 | 8 幀裡 0 幀 | 6.2 毫秒 | 7.8 毫秒 | 8.5 毫秒 | 592 幀裡 0 幀 | 9% / 2% |
+| 閃爍 | 60.0 | 0 | 4.1 毫秒 | 13 幀裡 0 幀 | 1.2 毫秒 | 4.8 毫秒 | 6.8 毫秒 | 598 幀裡 0 幀 | 3% / 3% |
+| 縮放 | 56.0 | 46 | 141.1 毫秒 | 160 幀裡 48 幀 | 3.0 毫秒 | 9.2 毫秒 | 17.1 毫秒 | 480 幀裡 1 幀 | 5% / 29% |
+| 全是新字 | 9.3 | 67 | 162.3 毫秒 | 13 幀裡 13 幀 | 沒有 | 沒有 | 沒有 | 沒有 | 18% / 18% |
+
+FPS 和掉幀是整段的。「第一次」是字還沒畫過的那一輪，錄製檔的 ANSI 圖只有 2 幀。完整輸出和每一次的負載在 [v04-round1-windows-vm.txt](validation/v04-round1-windows-vm.txt)。
+
+在虛擬機看到的：
+
+- 字都畫過以後，整頁重畫在一幀（16.7 毫秒）以內：dev 版那三次每個情境的中位數都是 4～8 毫秒，最慢 14.8 毫秒。
+- 每次都慢的是第一次出現的字。全是新字時，一頁 920 個字約 106 毫秒，平均一個字約 0.12 毫秒。連續翻頁第一輪都有 2 幀超過。縮放時格子每變大一級，用到的字都要重新算圖，所以也會掉幀。
+- 數字會被別的工作影響。Mac 上同時有別的編譯時，dev 版最密的 ANSI 圖掉過 39、44 幀，有一幀 416 毫秒；安靜時六次都沒有掉幀。
+
+沒達到 60 FPS 時試過的做法：
+
+- 把 `gpui_renderer_d3d11`、`gpui_platform_windows` 也設成 `opt-level = 3`，跟原本的輪流各量三次：「全是新字」的中位數從 159、160、166 毫秒變成 112、107、106 毫秒，縮放的掉幀從 26、26、25 變成 9、7、6。字都畫過以後沒有差別。已經加進 dev profile。
+- 用 release，整個程式都最佳化：畫新字還是約 98 毫秒。時間花在哪裡沒有再拆。
+
+**決定：不先把常用字算好。** 理由：
+
+- 一個字約 0.12 毫秒，Big5 的 5,401 個常用字要在主執行緒算約 0.6 秒。
+- 算好的圖只能用在一種字級。字級跟著視窗大小走，所以視窗一變大小就要重算，最慢的縮放幫不到。
+- 記憶體：200% 縮放時一個字約 46 × 46 像素，每個像素 4 bytes 的話，5,401 個約 46 MB。閒置記憶體的門檻是 150 MB。這是估的，沒有量。
+- 不做的代價：每個視窗、每種字級，一個字慢一次。在虛擬機裡，連續翻頁的第一輪最慢一頁 27～31 毫秒，整段掉 1 幀。
+
+實體電腦量出來，如果「連續翻頁」的 first time 有超過 16.7 毫秒的幀，而且真人翻頁時感覺得到，再重新考慮。
+
+### 雙色字
+
+**做得出來。** 用內容遮罩把同一個字左右各裁一次、畫兩次。依據：
+
+- `crates/bbs-app/tests/screenshot.rs` 的 `the_replayed_pages_with_two_colored_characters_have_the_colors_in_their_snapshots` 和 `both_halves_of_a_replayed_two_colored_chinese_character_have_ink`：在 Windows 上重播錄製檔，七種視窗大小，逐格檢查左右半格的顏色，也檢查兩半都有筆畫。
+- V-02 看過的截圖。
+- 上面「ANSI 圖（最密）」那一列：整頁 920 個都是雙色字，虛擬機裡的中位數是 6～8 毫秒，安靜時沒有掉幀。
+
+### 要真人試的
+
+在有 Windows 11 的實體電腦上做（不是 Mac 裡的 Parallels），要有 Git 和 Rust（能編這個專案就行）。筆電要插電。先關掉其他程式，尤其是正在編譯的。打開開始功能表的「Windows PowerShell」，整段貼上。第一次要編譯，可能要十幾分鐘；量兩次，每次約 1 分鐘：
+
+```powershell
+cd $env:TEMP
+if (-not (Test-Path ptt-gpui-v04)) { git clone https://github.com/crytropy/ptt-gpui ptt-gpui-v04 }
+cd ptt-gpui-v04
+git fetch -q origin
+foreach ($branch in 'main', 'integration/issues-15-20', 'issue-15') {
+  git checkout -q --detach "origin/$branch"
+  if (Test-Path crates\bbs-app\src\bin\ptt-performance) { break }
+}
+cargo build --locked -p bbs-app --features performance --bin ptt-performance
+cargo build --locked --release -p bbs-app --features performance --bin ptt-performance
+$result = Join-Path $env:TEMP 'ptt-gpui-v04.txt'
+& {
+  git rev-parse HEAD
+  (Get-CimInstance Win32_Processor).Name
+  .\target\debug\ptt-performance.exe --show
+  .\target\release\ptt-performance.exe --show
+} | Tee-Object $result
+notepad $result
+```
+
+跑的時候會依序跳出 6 個視窗，跑兩輪。不要點、不要蓋住、不要最小化，也不要動滑鼠。
+
+成功的樣子：記事本打開，裡面有兩段，一段開頭是 `build: dev profile`，一段是 `build: release`，每段都有 6 個情境，最後一個是 `new characters only`。`graphics:` 那一行是你的顯示卡，沒有寫 `emulated`。少了任何一段就是失敗，把 PowerShell 印的字留下來。
+
+怎麼看結果：
+
+- `paging`、`recorded ANSI art`、`dense ANSI art`、`blinking`、`zooming` 五段都是 59.5 FPS 以上（螢幕超過 60 Hz 時會更高）、`0 dropped`，而且 `after that` 都是 `0 over 16.7 ms`：效能過關，V-04 可以寫「可以」。
+- 其他結果：先不下結論，把數字交給 agent。只有 `first time` 慢，就重新考慮要不要先算好常用字；`after that` 也慢，就要找別的原因。
+- `new characters only` 一定比較慢，只供參考，不算失敗。
+- 前四段的 `other programs` 超過 10% 就不算，關掉別的程式再跑一次。`zooming` 和 `new characters only` 在安靜的虛擬機裡也有 15～20%，不用管。
+
+把記事本的內容交給 agent，由它寫進這一題。
 
 ## V-05 tokio 和 GPUI 能共存嗎？
 
@@ -343,7 +462,79 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 
 ## V-08 gpui-kit 夠做本專案的周邊介面嗎？
 
-結論：未驗
+結論：未驗（設定頁做完了，**站台**清單和密碼對話框還沒做，等 #20）
+
+### 第一輪，設定頁（2026-12-17，#19）
+
+設定頁是一個對話框，從狀態列的「設定」按鈕打開。怎麼用、設定檔長什麼樣子在 `README.md`「設定」。
+
+用到的 gpui-kit 1.0.0 元件：
+
+| 元件 | 用在哪裡 |
+| --- | --- |
+| `Dialog`（`window.open_dialog`） | 設定頁的外框、Esc 和 ✕ 關閉、關掉後焦點回到**格子畫面** |
+| `Settings`、`SettingPage`、`SettingGroup`、`SettingItem` | 左邊的分頁、右邊的分組和說明、還原預設值的按鈕 |
+| `SettingField::scrollable_dropdown` | 字型、字級、色盤 |
+| `SettingField::switch` | 游標閃爍 |
+| `SettingField::render` 加 `Input` | 位址 |
+| `Alert` | 位址不對、設定檔讀不懂 |
+| `Button`、`StatusBar` | 打開設定頁 |
+
+缺的，自己補的：
+
+- **會檢查內容的文字欄**：`SettingField::input` 每打一個字就寫進設定，沒有「打完才算」，也沒有地方顯示錯誤。如果拒絕打到一半的位址，它還會把字改回去。所以位址用 `SettingField::render` 自己放 `Input`，按 Enter 或關掉設定頁才檢查和存。
+- **選字型的元件**：沒有。用 `TextSystem::all_font_names` 自己列，再挑出對得上格子的（`font_choices.rs`）。量字寬要把每個字型載進來，所以放在背景做。
+
+不是缺，但要知道的：
+
+- `Dialog` 把 Enter 當成確認，在位址欄按 Enter 會把設定頁關掉。`on_ok` 回 `false` 就好。
+- 元件自己的字預設是英文，`set_locale("zh-TW")` 之後是繁體中文。
+
+時間（agent 做的，用時鐘量的，不是真人的時間）：從讀票到第一次 commit 共 768 秒。其中從開始寫設定頁到 commit 是 409 秒，包含設定頁、套用設定、測試、截圖工具和跑一次 `scripts/check.sh`。上面兩個缺口沒有分開量，只知道在這 409 秒以內。後來在 Windows 上找到問題再修的時間沒有算進去，也沒有量。
+
+Windows 的判定（Windows 11 的 Parallels 虛擬機，dev profile，commit 7931333，`scripts/windows-vm.sh` 全部通過，沒有跳過的測試）。前兩次跑是紅的，找到這些只有 Windows 才有的問題：
+
+- **打開設定頁會讓程式當掉**：主執行緒印出 `has overflowed its stack`。Windows 的主執行緒預設只有 1 MB 堆疊，設定頁的元件疊太多層。現在 `crates/bbs-app/build.rs` 把堆疊設成 8 MB，截圖測試會打開設定頁，再發生就會紅。只在 dev 版看到，沒有試過正式版在 1 MB 下會不會當。
+- **字型名稱是中文的**：`all_font_names` 回「細明體」「等距更紗黑體 TC」，不是 `MingLiU`、`Sarasa Mono TC`。原本內附的字型會列兩次，設定檔寫 `MingLiU` 會被當成沒安裝。現在兩種名稱都認得。
+- GPUI 的 headless 平台在 Windows 上沒有字型，列出來是空的。只影響測試的寫法。
+
+虛擬機裝了 91 個字型，對得上格子的有 12 個（細明體、標楷體、MS Gothic、SimSun 等），第一次列要 0.26 秒。
+
+| 設定頁 | 細明體、Campbell、字級 20 |
+| --- | --- |
+| ![設定頁](validation/v08-settings-page-windows-100.png) | ![細明體](validation/v08-mingliu-campbell-windows-100.png) |
+
+兩張都是背景截圖，100%。細明體的字和框線都在自己的格子裡，沒有看到裁切。Mac 上也看過三種色盤、「連線」那一頁和 640 × 400 的小視窗。
+
+有測試的：`crates/bbs-app/tests/settings_page.rs` 在藏起來的視窗用滑鼠和鍵盤操作設定頁，檢查**格子畫面**有跟著變、重開後還在、打的字不會跑到**站台**、關掉後焦點回來、新的位址要重新連線才用；`crates/bbs-app/tests/settings_file.rs` 檢查設定檔壞掉、不存在、有密碼時怎麼辦；`crates/bbs-app/tests/font_choices.rs` 檢查字型。測試都用暫存資料夾，只有 `main.rs` 會去找 `%APPDATA%`，所以真的寫進 `%APPDATA%` 這一段沒有自動測試。
+
+### 要真人試的
+
+等這些改動合進 `main` 而且 CI 全綠之後，在 Windows 11 電腦上打開開始功能表的「Windows PowerShell」，整段貼上。要先裝好 `gh` 並用 `gh auth login` 登入。不會連線：
+
+```powershell
+cd $env:TEMP
+$run = gh run list -R crytropy/ptt-gpui --branch main --event push --workflow ci.yml --status success -L 1 --json databaseId -q '.[0].databaseId'
+$folder = "ptt-gpui-v08-$run"
+if (-not (Test-Path "$folder\bbs-app.exe")) { gh run download $run -R crytropy/ptt-gpui -n bbs-app-windows -D $folder }
+gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
+& ".\$folder\bbs-app.exe" --fake-page --try-typing
+```
+
+成功的樣子：印出 40 個字的 commit，跳出視窗，右下角有「設定」。
+
+1. 按「設定」。成功：跳出設定頁，程式沒有關掉。
+2. 色盤選 VGA、字型選細明體、字級選 18、關掉游標閃爍。成功：後面的**格子畫面**馬上跟著變，游標不閃。
+3. 到「連線」，把位址改成 `ws://example.invalid/bbs` 按 Enter。成功：出現紅框「位址要用 wss:// 開頭」，設定頁沒有關掉。按還原的按鈕，成功：變回 `wss://ws.ptt.cc/bbs`。
+4. 按 Esc，直接打 `a`。成功：最下面的位元組是 `61`。
+5. 關掉程式，貼上下面這行。成功：看得到 `palette = "vga"`、`size = 18`，沒有密碼。
+
+   ```powershell
+   Get-Content -Encoding UTF8 "$env:APPDATA\ptt-gpui\settings.toml"
+   ```
+
+6. 再貼一次第一段的最後一行打開程式。成功：還是剛剛的樣子。
+
 
 ## V-09 單一執行個體做得到嗎？
 
@@ -364,7 +555,7 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 
 `target/debug/bbs-app.exe` 大小：59,226,112 bytes（約 56 MB，dev 版）。
 
-dev profile 把 `gpui`、`gpui_platform`、`gpui_renderer_wgpu`、`ttf-parser` 設成 `opt-level = 3`。Windows 上 `gpui_platform_windows` 用的是 `gpui_renderer_d3d11`，`gpui_renderer_wgpu` 不在 Windows 的相依樹裡，所以那一條目前沒有作用。量 V-04 前要決定要不要把 `gpui_renderer_d3d11`、`gpui_platform_windows` 也加進去。
+dev profile 把 `gpui`、`gpui_platform`、`gpui_renderer_wgpu`、`ttf-parser` 設成 `opt-level = 3`。`gpui_renderer_wgpu` 不在 Windows 的相依樹裡，在 Windows 上沒有作用；Windows 用的是 `gpui_renderer_d3d11` 和 `gpui_platform_windows`。#15 決定把這兩個也加進去：在虛擬機裡，第一次畫新字的時間少了約三分之一，接近 release（數字在 V-04）。上面的編譯時間是加進去之前量的。
 
 ## V-11 資源用量多少？
 
@@ -434,7 +625,7 @@ GPUI 收到按鍵時，如果有新的**頁面**還沒畫，會先畫完再處�
 | 同一批字倒過來排成的新**頁面**，字都畫過了 | 5 毫秒 | 2 毫秒 |
 | 看板列表，再畫一次 | 5 毫秒 | 3 毫秒 |
 
-先畫倒過來排的那頁，慢的就換成它，所以慢的是字，不是換頁或排版。43 毫秒裡其餘的時間沒有再拆。release 的那個鍵是 17 毫秒，也超過門檻。每個視窗、每個字只慢第一次；要避開得先把常用字算好，改動不小，這裡沒有修，留給 #15 決定。
+先畫倒過來排的那頁，慢的就換成它，所以慢的是字，不是換頁或排版。43 毫秒裡其餘的時間沒有再拆。release 的那個鍵是 17 毫秒，也超過門檻。每個視窗、每個字只慢第一次；要避開得先把常用字算好，改動不小，這裡沒有修。#15 決定不做，理由在 V-04。
 
 只有 99% 超過 16 毫秒，測試才會紅。中位數和最慢的那個鍵只印出來，所以上面這種第一次的慢不會讓測試紅。
 

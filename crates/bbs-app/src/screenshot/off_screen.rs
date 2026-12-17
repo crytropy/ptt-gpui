@@ -1,11 +1,10 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use gpui::{AnyWindowHandle, AppContext, HeadlessAppContext, px, size};
+use gpui::{HeadlessAppContext, px, size};
 use image::RgbaImage;
 
-use super::{Shot, install_what_the_title_bar_needs, still_grid};
-use crate::{bundled_font, titled_window};
+use super::{Shot, TIME_TO_LIST_FONTS, prepare, window_content};
 
 pub fn capture(shot: Shot) -> Result<RgbaImage> {
     let text_system = gpui_platform::current_platform(true).text_system();
@@ -14,29 +13,20 @@ pub fn capture(shot: Shot) -> Result<RgbaImage> {
         Arc::new(gpui_kit::assets::Assets),
         gpui_platform::current_headless_renderer,
     );
-    cx.update(|cx| bundled_font::install(cx))?;
-    let Shot {
-        model,
-        visible,
-        scale_factor,
-        size: (width, height),
-        title_bar,
-    } = shot;
+    cx.update(prepare)?;
+    let scale_factor = shot.scale_factor;
+    let (width, height) = shot.size;
+    let with_settings_page = shot.with_settings_page;
     let logical = |device: u32| px(device as f32 / scale_factor);
-    let model = cx.new(|_| model);
-    let size = size(logical(width), logical(height));
-    let window: AnyWindowHandle = if title_bar {
-        cx.update(install_what_the_title_bar_needs);
-        cx.open_window(size, |window, cx| {
-            let grid = still_grid(model, visible, cx);
-            titled_window::root(grid, window, cx)
-        })?
-        .into()
-    } else {
-        cx.open_window(size, |_, cx| still_grid(model, visible, cx))?
-            .into()
-    };
-    cx.simulate_window_scale_factor_change(window, scale_factor);
+    let window = cx.open_window(size(logical(width), logical(height)), |window, cx| {
+        window_content(shot, window, cx)
+    })?;
+    cx.simulate_window_scale_factor_change(window.into(), scale_factor);
     cx.run_until_parked();
-    cx.capture_screenshot(window)
+    if with_settings_page {
+        std::thread::sleep(TIME_TO_LIST_FONTS);
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))?;
+    }
+    cx.capture_screenshot(window.into())
 }

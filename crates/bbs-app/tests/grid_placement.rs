@@ -74,3 +74,17 @@ fn the_painted_grid_has_the_same_cells_as_the_space_around_it() {
         }
     }
 }
+
+#[test]
+fn a_chosen_font_size_grows_with_the_display_scale_and_stays_centered() {
+    let available = bounds(0.0, 0.0, 1200.0, 900.0);
+    for (scale_factor, expected) in [
+        (1.0, bounds(280.0, 198.0, 640.0, 504.0)),
+        (2.0, bounds(280.0, 204.0, 640.0, 492.0)),
+    ] {
+        let placement = GridPlacement::with_font_up_to(Some(16), available, scale_factor);
+        assert_eq!(placement.grid_bounds(), expected, "at {scale_factor}");
+        let painted = GridPlacement::within(placement.grid_bounds(), scale_factor);
+        assert_eq!(painted.metrics, placement.metrics);
+    }
+}

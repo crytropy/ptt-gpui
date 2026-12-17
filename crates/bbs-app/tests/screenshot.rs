@@ -541,3 +541,35 @@ fn a_bad_request_prints_the_usage_and_fails() {
         assert!(String::from_utf8_lossy(&output.stderr).contains("usage:"));
     }
 }
+
+#[test]
+fn the_grid_is_drawn_with_the_chosen_palette_and_font_size() {
+    const CAMPBELL_BLACK: [u8; 4] = [0x0c, 0x0c, 0x0c, 255];
+    const CAMPBELL_BLUE: [u8; 4] = [0, 0x37, 0xda, 255];
+    let settings = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("chosen-look.toml");
+    std::fs::write(&settings, "palette = \"campbell\"\n[font]\nsize = 16\n").unwrap();
+    let window = resized("960x720", "1", 8, 21);
+    let page = take_screenshot(
+        "chosen-look",
+        &window,
+        &["--settings", settings.to_str().unwrap()],
+    );
+    let (left, top) = (page.columns(0..1).start, page.lines(0..1).start);
+    assert_eq!((left, top), (160, 108));
+    assert_eq!(page.image.get_pixel(left - 1, top).0, CAMPBELL_BLACK);
+    assert_eq!(page.image.get_pixel(left, top - 1).0, CAMPBELL_BLACK);
+    assert_eq!(page.image.get_pixel(left, top).0, CAMPBELL_BLUE);
+}
+
+#[test]
+fn the_settings_page_covers_the_middle_of_the_grid() {
+    let window = resized("960x720", "1", 11, 29);
+    let closed = take_screenshot("settings-page-closed", &window, &[]);
+    let open = take_screenshot("settings-page-open", &window, &["--settings-page"]);
+    let differs = |x, y| closed.image.get_pixel(x, y) != open.image.get_pixel(x, y);
+    let changed = (200..760)
+        .flat_map(|x| (150..550).map(move |y| (x, y)))
+        .filter(|(x, y)| differs(*x, *y))
+        .count();
+    assert!(changed > 20_000, "only {changed} pixels changed");
+}

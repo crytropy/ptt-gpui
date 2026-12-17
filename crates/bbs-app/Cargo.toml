@@ -16,6 +16,8 @@ gpui.workspace = true
 gpui-kit.workspace = true
 gpui_platform = { version = "=0.3.0", default-features = false, optional = true }
 image = { version = "0.25.1", default-features = false, features = ["png"], optional = true }
+serde = { version = "1", features = ["derive"] }
+toml = "1.2"
 tracing = "0.1"
 tracing-subscriber = "0.3"
 
@@ -23,10 +25,19 @@ tracing-subscriber = "0.3"
 raw-window-handle = { version = "0.6", optional = true }
 windows = { version = "0.62", optional = true, features = [
     "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 
 [features]
+performance = [
+    "bbs-net/replay",
+    "dep:anyhow",
+    "dep:raw-window-handle",
+    "dep:windows",
+]
 screenshot = [
     "bbs-net/replay",
     "dep:anyhow",
@@ -35,6 +46,7 @@ screenshot = [
     "dep:raw-window-handle",
     "dep:windows",
     "gpui/test-support",
+    "gpui-kit/test-support",
     "gpui_platform/test-support",
 ]
 
@@ -43,8 +55,17 @@ name = "ptt-screenshot"
 path = "src/bin/ptt-screenshot.rs"
 required-features = ["screenshot"]
 
+[[bin]]
+name = "ptt-performance"
+path = "src/bin/ptt-performance/main.rs"
+required-features = ["performance"]
+
 [[test]]
 name = "blinking"
+required-features = ["screenshot"]
+
+[[test]]
+name = "performance"
 required-features = ["screenshot"]
 
 [[test]]
@@ -54,6 +75,10 @@ required-features = ["screenshot"]
 [[test]]
 name = "log_file"
 required-features = ["screenshot"]
+
+[[test]]
+name = "font_choices"
+harness = false
 
 [[test]]
 name = "keyboard_on_windows"
@@ -68,6 +93,10 @@ name = "reconnecting_on_the_real_event_loop"
 harness = false
 
 [[test]]
+name = "settings_page"
+required-features = ["screenshot"]
+
+[[test]]
 name = "session"
 required-features = ["screenshot"]
 
@@ -78,6 +107,7 @@ required-features = ["screenshot"]
 
 [dev-dependencies]
 bbs-net = { path = "../bbs-net", features = ["replay", "test-support"] }
+tempfile = "3"
 ttf-parser = "0.25.1"
 
 [target.'cfg(windows)'.dev-dependencies]
