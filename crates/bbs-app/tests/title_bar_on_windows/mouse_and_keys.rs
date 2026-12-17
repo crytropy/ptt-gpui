@@ -129,6 +129,7 @@ async fn placements_after(
     cx: &mut AsyncApp,
 ) -> Vec<String> {
     let window = TestWindow::open_in_front(options, cx).await;
+    window.place_at((100, 60), (800, 560));
     let mut placements = vec![window.placement()];
     for arrow in arrows {
         press_with_the_windows_key(*arrow);
@@ -161,8 +162,7 @@ pub async fn windows_key_and_arrows_work_as_with_a_system_title_bar(cx: &mut Asy
         let with_own_title_bar = placements_after(arrows, own, cx).await;
         let with_system_title_bar = placements_after(arrows, system, cx).await;
         assert_eq!(
-            with_own_title_bar[1..],
-            with_system_title_bar[1..],
+            with_own_title_bar, with_system_title_bar,
             "Win with {arrows:?}"
         );
         moved += with_own_title_bar

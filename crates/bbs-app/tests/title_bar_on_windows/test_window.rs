@@ -16,8 +16,9 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, GetForegroundWindow, GetWindowRect, HTCAPTION, IsIconic, IsZoomed, SendMessageW,
-    SetForegroundWindow, USER_DEFAULT_SCREEN_DPI, WM_NCHITTEST, WM_NCMOUSEMOVE,
+    GetClientRect, GetForegroundWindow, GetWindowRect, HTCAPTION, IsIconic, IsZoomed,
+    SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetWindowPos,
+    USER_DEFAULT_SCREEN_DPI, WM_NCHITTEST, WM_NCMOUSEMOVE,
 };
 
 use crate::real_input::count_as_the_program_with_the_last_input;
@@ -155,6 +156,11 @@ impl TestWindow {
         })
         .expect("the window is still open")
         .expect("GPUI draws a picture")
+    }
+
+    pub fn place_at(&self, (x, y): (i32, i32), (width, height): (i32, i32)) {
+        let keep_order = SWP_NOZORDER | SWP_NOACTIVATE;
+        unsafe { SetWindowPos(self.win32, None, x, y, width, height, keep_order) }.unwrap();
     }
 
     pub fn on_screen(&self, x: i32, y: i32) -> POINT {
