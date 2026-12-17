@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use bbs_screen::ScreenModel;
+use bbs_screen::{ScreenModel, Selection};
 use gpui::{App, AppContext, Entity, Window};
 use gpui_kit::{
     base::{ReduceMotionPreference, Root, set_reduce_motion_preference},
@@ -33,6 +33,7 @@ pub use off_screen::capture;
 pub struct Shot {
     pub model: ScreenModel,
     pub visible: Visible,
+    pub selection: Option<Selection>,
     pub scale_factor: f32,
     pub size: (u32, u32),
     pub settings: Settings,
@@ -51,6 +52,9 @@ fn prepare(cx: &mut App) -> gpui::Result<()> {
 fn window_content(shot: Shot, window: &mut Window, cx: &mut App) -> Entity<Root> {
     let model = cx.new(|_| shot.model);
     let grid = cx.new(|cx| GridView::new(model, cx).still(shot.visible));
+    if let Some(selection) = shot.selection {
+        grid.update(cx, |grid, cx| grid.select(selection, cx));
+    }
     let store = cx.new(|_| SettingsStore::unsaved(shot.settings));
     grid_follows(&grid, &store, true, cx);
     if shot.with_settings_page {

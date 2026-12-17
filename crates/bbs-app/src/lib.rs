@@ -12,6 +12,7 @@ pub mod launch;
 pub mod live_window;
 pub mod log_file;
 pub mod look;
+pub mod mouse_selection;
 pub mod paint_plan;
 pub mod palette;
 pub mod paste_prompt;

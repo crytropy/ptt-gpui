@@ -7,7 +7,7 @@ use bbs_app::{
     grid_view::GridView,
     launch::{self, Launch, LaunchMode},
     live_window::LiveWindow,
-    log_file,
+    log_file, mouse_selection,
     session::Session,
     settings_store::SettingsStore,
     titled_window,
@@ -68,6 +68,7 @@ fn run(launch: Launch) {
             gpui_kit::init(cx);
             set_locale("zh-TW");
             Theme::change(ThemeMode::Dark, None, cx);
+            mouse_selection::bind_keys(cx);
             bundled_font::install(cx).expect("the bundled font loads");
             quit_when_last_window_closes(cx);
             let settings = cx.new(|_| SettingsStore::open(settings_path()));
