@@ -15,7 +15,7 @@ use crate::{
     palette::Palette,
     settings::{FontSettings, Settings},
     settings_store::{Problem, SettingsStore},
-    site::{AddressError, Site},
+    site::{SiteError, Site},
 };
 
 pub const SETTINGS_BUTTON: &str = "settings";
@@ -59,7 +59,7 @@ pub struct SettingsPage {
     store: Entity<SettingsStore>,
     font_families: Vec<String>,
     address: Entity<InputState>,
-    address_error: Option<AddressError>,
+    address_error: Option<SiteError>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -102,7 +102,7 @@ impl SettingsPage {
         self.address_error = typed.as_ref().err().copied();
         if let Ok(site) = typed {
             self.store.update(cx, |store, cx| {
-                store.change(|settings| settings.set_site(site), cx);
+                store.change(|settings| { let old = settings.site(); settings.put_site(Some(&old), site) }, cx);
             });
         }
         cx.notify();
