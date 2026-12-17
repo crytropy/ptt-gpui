@@ -76,6 +76,10 @@ impl Session {
         }
     }
 
+    pub fn connect_next_with(&mut self, options: ConnectOptions) {
+        self.options = options;
+    }
+
     pub fn paste(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
         if self.status == ConnectionStatus::Connected {
             self.line.upstream.paste(bytes, cx);

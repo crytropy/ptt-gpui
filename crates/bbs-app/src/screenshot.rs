@@ -1,11 +1,23 @@
-use bbs_screen::{ScreenModel, Selection};
+use std::time::Duration;
 
-use gpui::{App, AppContext, Entity};
+use bbs_screen::{ScreenModel, Selection};
+use gpui::{App, AppContext, Entity, Window};
+use gpui_kit::{
+    base::{ReduceMotionPreference, Root, set_reduce_motion_preference},
+    component::{Theme, ThemeMode, set_locale},
+};
 
 use crate::{
+    bundled_font,
+    following_settings::grid_follows,
     grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
     paint_plan::Visible,
+    settings::Settings,
+    settings_page,
+    settings_store::SettingsStore,
 };
+
+const TIME_TO_LIST_FONTS: Duration = Duration::from_secs(2);
 
 #[cfg(windows)]
 mod hidden_window;
@@ -23,22 +35,32 @@ pub struct Shot {
     pub selection: Option<Selection>,
     pub scale_factor: f32,
     pub size: (u32, u32),
+    pub settings: Settings,
+    pub with_settings_page: bool,
 }
 
-fn still_grid(
-    model: ScreenModel,
-    visible: Visible,
-    selection: Option<Selection>,
-    cx: &mut App,
-) -> Entity<GridView> {
-    let model = cx.new(|_| model);
-    cx.new(|cx| {
-        let mut grid = GridView::new(model, cx).still(visible);
-        if let Some(selection) = selection {
-            grid.select(selection, cx);
-        }
-        grid
-    })
+fn prepare(cx: &mut App) -> gpui::Result<()> {
+    gpui_kit::init(cx);
+    set_reduce_motion_preference(ReduceMotionPreference::Reduce, cx);
+    set_locale("zh-TW");
+    Theme::change(ThemeMode::Dark, None, cx);
+    bundled_font::install(cx)
+}
+
+fn window_content(shot: Shot, window: &mut Window, cx: &mut App) -> Entity<Root> {
+    let model = cx.new(|_| shot.model);
+    let grid = cx.new(|cx| GridView::new(model, cx).still(shot.visible));
+    if let Some(selection) = shot.selection {
+        grid.update(cx, |grid, cx| grid.select(selection, cx));
+    }
+    let store = cx.new(|_| SettingsStore::unsaved(shot.settings));
+    grid_follows(&grid, &store, true, cx);
+    if shot.with_settings_page {
+        window.defer(cx, move |window, cx| {
+            settings_page::open(&store, window, cx);
+        });
+    }
+    cx.new(|cx| Root::new(grid, window, cx))
 }
 
 pub fn first_window_size(scale_factor: f32) -> (u32, u32) {

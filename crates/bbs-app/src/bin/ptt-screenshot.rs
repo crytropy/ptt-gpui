@@ -2,11 +2,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use bbs_app::{
     fake_page::fake_page,
     paint_plan::Visible,
     screenshot::{self, Shot},
+    settings::Settings,
+    settings_store::SettingsFile,
 };
 use bbs_net::{recording::Recording, replay::replay_until};
 use bbs_screen::{COLUMNS, Position, ROWS, ScreenModel, Selection};
@@ -15,6 +17,7 @@ const USAGE: &str = "\
 usage:
   ptt-screenshot [--scale FACTOR] [--size WIDTHxHEIGHT] [--blinked-out]
                  [--select ROW,COLUMN-ROW,COLUMN]
+                 [--settings SETTINGS.toml] [--settings-page]
                  [--replay RECORDING [--at MILLIS]] OUT.png
       Draws a page in the background and saves it as a PNG.
       Without --replay, it is the fake page.
@@ -25,7 +28,9 @@ usage:
       window of bbs-app measures at that scale.
       The cursor and blinking text are shown. With --blinked-out, they are hidden.
       With --select, the cells from the first to the last are selected. Rows and columns count
-      from 0.";
+      from 0.
+      With --settings, the font, font size and palette are the ones in SETTINGS.toml.
+      With --settings-page, the settings page is open.";
 
 const LARGEST_SIDE: u32 = 8192;
 
@@ -34,6 +39,8 @@ struct Request {
     size: Option<(u32, u32)>,
     visible: Visible,
     selection: Option<Selection>,
+    settings: Option<PathBuf>,
+    with_settings_page: bool,
     recording: Option<PathBuf>,
     until: Option<Duration>,
     path: PathBuf,
@@ -44,6 +51,8 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
     let mut size = None;
     let mut visible = Visible::EVERYTHING;
     let mut selection = None;
+    let mut settings = None;
+    let mut with_settings_page = false;
     let mut recording = None;
     let mut until = None;
     let mut path = None;
@@ -58,6 +67,8 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
                 };
             }
             "--select" => selection = Some(parse_selection(&arguments.next()?)?),
+            "--settings" => settings = Some(PathBuf::from(arguments.next()?)),
+            "--settings-page" => with_settings_page = true,
             "--replay" => recording = Some(PathBuf::from(arguments.next()?)),
             "--at" => until = Some(Duration::from_millis(arguments.next()?.parse().ok()?)),
             flag if flag.starts_with("--") => return None,
@@ -74,6 +85,8 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
         size,
         visible,
         selection,
+        settings,
+        with_settings_page,
         recording,
         until,
         path: path?,
@@ -106,6 +119,14 @@ fn replayed_page(path: &Path, until: Duration) -> Result<ScreenModel> {
     Ok(replay_until(&recording, until).model)
 }
 
+fn settings_in(path: &Path) -> Result<Settings> {
+    let (settings, problem) = SettingsFile::at(path.to_owned()).load();
+    match problem {
+        None => Ok(settings),
+        Some(problem) => bail!("{}: {problem:?}", path.display()),
+    }
+}
+
 fn run(request: &Request) -> Result<()> {
     let page = match &request.recording {
         Some(path) => replayed_page(path, request.until.unwrap_or(Duration::MAX))?,
@@ -115,6 +136,11 @@ fn run(request: &Request) -> Result<()> {
         model: page,
         visible: request.visible,
         selection: request.selection,
+        settings: match &request.settings {
+            Some(path) => settings_in(path)?,
+            None => Settings::default(),
+        },
+        with_settings_page: request.with_settings_page,
         scale_factor: request.scale_factor,
         size: request
             .size

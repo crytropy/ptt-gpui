@@ -1,21 +1,20 @@
 use std::collections::HashMap;
 
-use bbs_screen::{Color, DEFAULT_BACKGROUND};
+use bbs_screen::DEFAULT_BACKGROUND;
 use gpui::{
-    App, Bounds, ContentMask, Element, ElementId, ElementInputHandler, Entity, Focusable, Font,
-    FontFeatures, FontId, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
-    LayoutId, PathBuilder, Pixels, ShapedGlyph, Style, TextRun as GpuiTextRun, Window, fill, font,
-    point, px, relative, rgb, rgba, size,
+    App, Bounds, ContentMask, Element, ElementId, ElementInputHandler, Entity, Focusable, FontId,
+    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, PathBuilder,
+    Pixels, ShapedGlyph, Style, TextRun as GpuiTextRun, Window, fill, point, px, relative, rgba,
+    size,
 };
 
-use crate::bundled_font;
 use crate::grid_placement::GridPlacement;
 use crate::grid_view::GridView;
+use crate::look::Look;
 use crate::mouse_selection::{HIGHLIGHT_RGBA, follow_the_mouse};
 use crate::paint_plan::{
     PaintPlan, PaintedShape, PixelRect, PlacedCharacter, RoundedCorner, Shape, TextRun, Visible,
 };
-use crate::palette::pcman_rgb;
 
 const CIRCLE_BEZIER_RATIO: f32 = 0.552_284_8;
 const MASK_INSET_THAT_SURVIVES_OUTWARD_ROUNDING: f32 = 0.25;
@@ -76,13 +75,15 @@ impl Element for GridElement {
         window: &mut Window,
         cx: &mut App,
     ) -> PreparedGrid {
-        let placement = GridPlacement::within(bounds, window.scale_factor());
-        let grid = self.typed_into.read(cx);
-        let page = grid.shown_page(cx);
+        let view = self.typed_into.read(cx);
+        let look = view.look();
+        let placement =
+            GridPlacement::with_font_up_to(look.font_size, bounds, window.scale_factor());
+        let page = view.shown_page(cx);
         PreparedGrid {
             placement,
-            plan: PaintPlan::new(&page, placement.metrics, self.visible),
-            highlight: grid.mouse_selection.highlight(&page, placement.metrics),
+            plan: PaintPlan::in_colors(look.palette, &page, placement.metrics, self.visible),
+            highlight: view.mouse_selection.highlight(&page, placement.metrics),
             hitbox: window.insert_hitbox(bounds, HitboxBehavior::Normal),
         }
     }
@@ -108,7 +109,10 @@ impl Element for GridElement {
             cx,
         );
         follow_the_mouse(&self.typed_into, *placement, hitbox.clone(), window);
+        let look = self.typed_into.read(cx).look().clone();
+        let hsla = |color| look.hsla(color);
         let painter = GridPainter {
+            look: &look,
             placement: *placement,
             font_size: placement.length(placement.metrics.font_size()),
         };
@@ -131,12 +135,13 @@ impl Element for GridElement {
     }
 }
 
-struct GridPainter {
+struct GridPainter<'a> {
+    look: &'a Look,
     placement: GridPlacement,
     font_size: Pixels,
 }
 
-impl GridPainter {
+impl GridPainter<'_> {
     fn mask(&self, clip: Option<PixelRect>) -> Option<ContentMask<Pixels>> {
         let inset = px(MASK_INSET_THAT_SURVIVES_OUTWARD_ROUNDING / self.placement.scale_factor());
         clip.map(|rect| ContentMask {
@@ -145,7 +150,7 @@ impl GridPainter {
     }
 
     fn paint_shape(&self, painted: &PaintedShape, window: &mut Window) {
-        let color = hsla(painted.color);
+        let color = self.look.hsla(painted.color);
         window.with_content_mask(self.mask(painted.clip), |window| match &painted.shape {
             Shape::Rect(rect) => window.paint_quad(fill(self.placement.bounds(*rect), color)),
             Shape::Shade { rect, quarters } => window.paint_quad(fill(
@@ -228,10 +233,10 @@ impl GridPainter {
             .iter()
             .map(|placed| placed.character)
             .collect();
-        let color = hsla(run.color);
+        let color = self.look.hsla(run.color);
         let style = GpuiTextRun {
             len: text.len(),
-            font: grid_font(),
+            font: self.look.font(),
             color,
             background_color: None,
             underline: None,
@@ -281,15 +286,4 @@ fn paint_filled_path(builder: PathBuilder, color: Hsla, window: &mut Window) {
         Ok(path) => window.paint_path(path, color),
         Err(error) => tracing::error!("could not build a glyph path: {error:#}"),
     }
-}
-
-fn grid_font() -> Font {
-    Font {
-        features: FontFeatures::disable_ligatures(),
-        ..font(bundled_font::FAMILY)
-    }
-}
-
-fn hsla(color: Color) -> Hsla {
-    rgb(pcman_rgb(color)).into()
 }

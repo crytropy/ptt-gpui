@@ -4,7 +4,7 @@ use bbs_screen::{DEFAULT_BACKGROUND, ScreenModel, Selection};
 use gpui::{
     App, Bounds, ClipboardItem, Context, Entity, EntityInputHandler, FocusHandle, Focusable,
     InteractiveElement, IntoElement, KeyDownEvent, KeystrokeEvent, ParentElement, Pixels, Point,
-    Render, Styled, Subscription, UTF16Selection, Window, div, rgb,
+    Render, Styled, Subscription, UTF16Selection, Window, div,
 };
 
 use crate::{
@@ -13,9 +13,9 @@ use crate::{
     grid_element::GridElement,
     grid_placement::GridPlacement,
     keys::{self, CharacterKey, TextToSend},
+    look::Look,
     mouse_selection::{CopySelection, KEY_CONTEXT, MouseSelection},
     paint_plan::{Visible, has_blinking_text},
-    palette::pcman_rgb,
 };
 
 pub const INITIAL_WIDTH: f32 = 960.0;
@@ -34,6 +34,7 @@ pub struct GridView {
     characters_not_sent: Vec<char>,
     blinking: Blinking,
     pub(crate) mouse_selection: MouseSelection,
+    look: Look,
     _sees_keys_before_shortcuts: Subscription,
     _follows_the_page: Subscription,
 }
@@ -45,6 +46,7 @@ impl GridView {
             blinking: Blinking::new(model.read(cx).cursor()),
             _follows_the_page: cx.observe(&model, |this, _, cx| this.follow_page(cx)),
             model,
+            look: Look::default(),
             focus: cx.focus_handle(),
             on_typed: None,
             text_input_is_busy: false,
@@ -68,6 +70,17 @@ impl GridView {
     pub fn set_cursor_blinks(&mut self, blinks: bool, cx: &mut Context<Self>) {
         self.blinking.set_cursor_blinks(blinks);
         self.follow_page(cx);
+    }
+
+    pub fn look(&self) -> &Look {
+        &self.look
+    }
+
+    pub fn set_look(&mut self, look: Look, cx: &mut Context<Self>) {
+        if self.look != look {
+            self.look = look;
+            cx.notify();
+        }
     }
 
     pub fn visible(&self) -> Visible {
@@ -220,7 +233,7 @@ impl Render for GridView {
             .on_action(cx.listener(Self::copy_selection))
             .on_key_down(cx.listener(Self::take_character))
             .size_full()
-            .bg(rgb(pcman_rgb(DEFAULT_BACKGROUND)))
+            .bg(self.look.hsla(DEFAULT_BACKGROUND))
             .child(GridElement::new(cx.entity(), self.visible()))
     }
 }
