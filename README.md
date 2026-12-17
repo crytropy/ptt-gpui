@@ -1,18 +1,67 @@
 # ptt-gpui
 
-打開 `bbs-app.exe` 就會連上 PTT。斷線時狀態列會顯示，要自己按「重新連線」。網路悄悄斷掉時狀態列可能還寫「已連線」，這時也可以按。加上 `--fake-page` 只顯示內建的假**頁面**，不連線。`--fake-page --try-typing` 可以試打字：打的字會回顯在假**頁面**上，下面有一個 gpui-kit 的輸入框，狀態列顯示會送給**站台**的位元組，也不連線。它的「設定」和「站台」用的是真的：改的是 `%APPDATA%\ptt-gpui\settings.toml`，存和刪的是 Windows 認證管理員裡真的密碼。
+Windows 11 上的 PTT BBS 客戶端，使用 Rust 與 [GPUI](https://www.gpui.rs/) 開發，同時用來驗證 GPUI 在 Windows 桌面工具上的可行性與穩定度。
+
+- 專案規格與目標見 [`docs/spec.md`](docs/spec.md)
+- GPUI 各項驗證結論、截圖與數據見 [`docs/validation-report.md`](docs/validation-report.md)
+- 專案用語規範見 [`GLOSSARY.md`](GLOSSARY.md)
+
+## 截圖預覽
+
+| ANSI 進板頁面 | 看板列表 |
+| :---: | :---: |
+| ![進板頁面](docs/validation/v02-replay-windows-150-gossiping-entry-art.png) | ![看板列表](docs/validation/v02-replay-windows-150-board-list.png) |
+
+| 設定頁 | 站台清單 |
+| :---: | :---: |
+| ![設定頁](docs/validation/v08-bbs-app-settings-windows-200.png) | ![站台清單](docs/validation/v08-bbs-app-site-list-windows-200.png) |
+
+## 功能特色
+
+- **完整 80×24 格子畫面**：支援 16 色前景／背景、粗體轉亮色、反白、閃爍、雙色字左右半格獨立著色，以及無縫接合的框線字元。
+- **字型與色盤**：內附更紗等寬黑體 TC，可切換系統中全形剛好為半形兩倍寬的字型；字級支援隨視窗自動縮放或固定大小，內建 PCMan、VGA、Campbell 三套色盤。
+- **加密連線與節制設計**：透過 WebSocket（`wss://`）與 Big5-UAO 連線；不自動重連、不自動登入、不防閒置。
+- **原生輸入與剪貼簿**：支援 Windows 中文輸入法（IME）游標處組字、滑鼠拖曳選取複製，以及分段節流貼上。
+- **多站台與密碼管理**：可管理多個**站台**設定，密碼選擇性存於 Windows 認證管理員，不寫入設定檔或紀錄檔。
+- **自繪標題列**：使用 `gpui-kit` 的 `TitleBar` 繪製，拖曳、雙擊、視窗按鈕、`Win + 方向鍵` 與貼齊版面配置皆交由 Windows 處理（驗證進度見 [`docs/validation-report.md`](docs/validation-report.md) 的 V-06）。
+
+## 快速開始
+
+### 取得執行檔
+
+- **從 CI 下載**：到 GitHub Actions 的 CI 執行結果下載 `bbs-app-windows` artifact，解壓後即可直接執行 `bbs-app.exe`。
+- **從原始碼編譯**（需 Rust `1.100.1`，由 [`rust-toolchain.toml`](rust-toolchain.toml) 鎖定）：
+
+```powershell
+cargo build --locked --release -p bbs-app
+```
+
+編譯完成後的執行檔位於 `target\release\bbs-app.exe`。
+
+### 啟動方式與命令列參數
+
+直接執行 `bbs-app.exe` 就會連上**站台**清單的第一筆（預設為 PTT）。斷線時狀態列會顯示提示，需手動按「重新連線」；若網路悄悄中斷、狀態列仍顯示「已連線」，也可以直接按「重新連線」。
+
+| 指令 | 說明 |
+| --- | --- |
+| `bbs-app.exe` | 正常啟動並連線至預設**站台** |
+| `bbs-app.exe --fake-page` | 顯示內建假**頁面**，不建立連線（無狀態列，仍會套用設定檔） |
+| `bbs-app.exe --fake-page --try-typing` | 不連線試打字模式：輸入會回顯於假**頁面**，下方附有 `gpui-kit` 輸入框，狀態列會顯示送往**站台**的位元組；此模式可開啟「設定」與「站台」，操作的是**真實**設定檔與 Windows 認證管理員 |
+| `--steady-cursor` | 可搭配上述任一模式使用，僅本次啟動關閉游標閃爍，不修改設定檔（啟用時設定頁的閃爍開關無效） |
 
 ## 設定
 
-按狀態列右邊的「設定」打開設定頁，可以改字型、字級、色盤、游標閃爍和**站台**清單。`--fake-page` 沒有狀態列，所以沒有這個按鈕，但一樣照設定檔畫；想不連線試設定頁就用 `--fake-page --try-typing`。
+點擊狀態列右側的「設定」即可開啟設定頁（想在不連線的情況下試用設定頁，請用 `--fake-page --try-typing`）：
 
-- **字型**：只列出全形剛好是半形兩倍寬的字型。換字型不會改變格子的大小，原因在 `docs/adr/0004-chosen-fonts-are-drawn-in-the-bundled-grid.md`。
-- **字級**：預設跟著視窗大小自動縮放。也可以選固定的字級，視窗放不下時還是會縮小，因為**格子畫面**一直是完整的 80×24。
-- **色盤**：PCMan（預設）、VGA、Campbell（Windows 終端機的）。
-- **游標閃爍**：平常在這裡關。`--steady-cursor` 只讓這一次不閃，不改設定檔，開著時設定頁的開關沒有作用；三種開法都可以加。
-- **站台**：在「連線」那一頁，見下面。
+- **字型**：僅列出全形寬度剛好為半形兩倍的字型。切換字型不會改變格子大小（原因見 [ADR-0004](docs/adr/0004-chosen-fonts-are-drawn-in-the-bundled-grid.md)）。若設定檔指定的字型未安裝，會回退使用內附字型，並在設定頁與錯誤紀錄中提示。
+- **字級**：預設隨視窗大小自動縮放；亦可指定固定字級，但視窗空間不足時仍會縮小，以維持完整的 80×24 **格子畫面**。
+- **色盤**：`pcman`（預設）、`vga`、`campbell`（Windows 終端機色盤）。
+- **游標閃爍**：預設開啟，可於設定頁關閉。
+- **站台**：位於「連線」分頁，詳見下方〈站台與密碼〉。
 
-改了馬上存進 `%APPDATA%\ptt-gpui\settings.toml`，裡面沒有密碼：
+### 設定檔格式與容錯
+
+變更會立即寫入 `%APPDATA%\ptt-gpui\settings.toml`（不含任何密碼）：
 
 ```toml
 cursor_blinks = true
@@ -28,53 +77,109 @@ address = "wss://ws.ptt.cc/bbs"
 encoding = "big5-uao"
 ```
 
-沒寫的項目用預設值；沒寫 `size` 就是跟著視窗大小。`palette` 可以是 `pcman`、`vga`、`campbell`。`[[sites]]` 可以有好幾筆，打開程式時連第一筆。檔案不存在就全部用預設值。檔案讀不懂也全部用預設值，設定頁會寫是哪一行；下次改設定時，原本的檔案會改名成 `settings.broken.toml` 留著。如果只是某一筆 `[[sites]]` 不能用（例如寫了 `ssh`、`utf-8` 或 `ws://`），其他設定照用，那一筆不會出現在清單裡，設定頁會寫是第幾行；改設定時它的內容會留在檔案裡，排到最後面。設定檔選的字型沒有安裝時用內附的，設定頁和錯誤紀錄都會寫。
+- 未填寫的欄位使用預設值；未寫 `size` 即表示隨視窗自動縮放。
+- `[[sites]]` 可設定多筆，啟動時連線至第一筆。
+- **檔案不存在**：全部採用預設值。
+- **整份檔案無法解析**：全部採用預設值，設定頁會標示出錯行號；下次變更設定時，原檔會更名為 `settings.broken.toml` 保留。
+- **單筆 `[[sites]]` 無效**（例如填了 `ssh`、`utf-8` 或 `ws://`）：其餘設定照常套用，該筆不會出現在清單中，設定頁會標示行號；下次存檔時該筆內容仍會保留在檔案末尾。
 
-## 站台和密碼
+## 站台與密碼
 
-按狀態列右邊的「站台」打開清單，可以新增、編輯、刪除，或按「連線」換到那個**站台**。按「連線」會馬上離開現在的連線，還沒貼完的也會丟掉。連過的**站台**會排到清單最前面，下次打開程式就連它。
+點擊狀態列右側的「站台」可開啟站台清單，進行新增、編輯、刪除，或按「連線」切換過去：
 
-- 位址只接受 `wss://`，不能放帳號密碼，也不能跟清單裡別的**站台**一樣。
-- 連線方式只有 WebSocket、編碼只有 Big5-UAO 能用。SSH 和 UTF-8 看得到但不能選。
-- 改了或刪了正在連的**站台**，現在的連線不會斷。之後按「重新連線」會連清單的第一個。狀態列寫著現在連到哪裡。
-- 刪掉最後一個**站台**，清單會放回預設的 PTT。
+- 按「連線」會立即離開目前的連線，尚未貼完的文字也會丟棄；連過的**站台**會自動移到清單最前面，下次啟動即連向該**站台**。
+- 位址僅接受 `wss://`，不可包含帳號密碼，且不可與清單內其他**站台**重複。
+- 目前連線方式僅支援 WebSocket、編碼僅支援 Big5-UAO（介面看得到 SSH 與 UTF-8 但尚不可選）。
+- 編輯或刪除目前正在連線的**站台**時，現有連線不會中斷，狀態列會顯示目前實際連線位置；之後按「重新連線」才會連向清單第一筆。
+- 刪除最後一個**站台**時，清單會自動補回預設的 PTT。
 
-密碼可以存，也可以不存。勾「存密碼」就存進 Windows 認證管理員，名稱是位址加 `.ptt-gpui`；不會寫進設定檔、錯誤紀錄和錄製檔。程式不會自動登入：打好帳號、看到要密碼的時候，自己按狀態列左邊的「送出密碼」，再按 Enter。按鈕每次連線只能用一次，送出後就消失，重新連線才會再出現；密碼打錯或要再送一次，就自己打或重新連線。**自己打密碼登入的話，按鈕會一直留著**，寫文章時按到，密碼就會出現在文章裡（不會自己按 Enter）。讀不到存的密碼時，狀態列、清單和表單都會寫，可以再按一次、重新輸入，或取消「存密碼」刪掉它。改了位址要重新輸入密碼，刪掉**站台**時密碼也會刪掉。原因在 `docs/adr/0005-a-saved-password-belongs-to-an-address.md`。
+### 密碼管理
 
-標題列是自己畫的（gpui-kit 的 `TitleBar`），拖曳、雙擊、按鈕、Win+方向鍵、貼齊版面配置都交給 Windows 處理。驗到哪裡見 `docs/validation-report.md` 的 V-06。
+密碼可自由選擇是否儲存：
 
-## 鍵盤
+- 勾選「存密碼」後，密碼會存於 **Windows 認證管理員**（名稱為 `<位址>.ptt-gpui`），絕不會寫入設定檔、錯誤紀錄或錄製檔。
+- **不會自動登入**：輸入帳號並看到密碼提示後，請手動點擊狀態列左側的「送出密碼」，再按 `Enter`。
+- 「送出密碼」按鈕每次連線僅可使用一次，送出後即消失，重新連線才會再出現；若密碼輸入錯誤或需重送，請手動輸入或重新連線。
+- > **注意**：如果是自己手動打密碼登入，「送出密碼」按鈕會一直保留在狀態列上；寫文章時若不小心按到，密碼會直接送進文章內（不會自動按 `Enter`）。
+- 無法讀取已存密碼時，狀態列、清單與表單都會提示，可重試、重新輸入，或取消勾選「存密碼」將其刪除。
+- 修改**站台**位址後須重新輸入密碼；刪除**站台**時，對應的密碼也會一併刪除（原因見 [ADR-0005](docs/adr/0005-a-saved-password-belongs-to-an-address.md)）。
 
-**格子畫面**一打開就有焦點，按重新連線之後也還在，不用先點一下。沒連上的時候打的字會直接丟掉，不會等連上再送。
+## 鍵盤、輸入法與剪貼簿
 
-送給**站台**的鍵：可以印出來的英數字和符號、方向鍵、Enter、Esc、Backspace、Tab、Shift+Tab、PgUp、PgDn、Home、End、Ctrl+A～Z。除了一般的字，這些鍵都排在所有快捷鍵前面，程式和 gpui-kit 的快捷鍵都搶不到。Ctrl+C、Ctrl+V、Ctrl+Q 也是給**站台**的，所以關程式用 Alt+F4 或視窗的 ✕。原因在 `docs/adr/0002-site-keys-first-characters-at-key-down.md`。
+### 鍵盤與焦點
 
-中文用 Windows 的輸入法打。組字中的字用藍底白字顯示在游標的位置，確認後才轉成 Big5-UAO 送出。Big5-UAO 沒有的字（例如 emoji）不會送，同一段的其他字照送，狀態列會寫出是哪些字，按下一個鍵就消失。沒有連線時確認的字不會送，跟一般的鍵一樣。按「重新連線」、打開對話框或點到別的輸入框，都會丟掉組到一半的字，不會跑到別的地方。真人用微軟注音試過，還沒試的見 `docs/validation-report.md` 的 V-03。
+- **格子畫面**在開啟與按「重新連線」後都會自動取得焦點，無需先點擊畫面。未連線時輸入的字元會直接丟棄，不會暫存到連上後補送。
+- 以下按鍵會直接送給**站台**：可列印英數字與符號、方向鍵、`Enter`、`Esc`、`Backspace`、`Tab`、`Shift+Tab`、`PgUp`、`PgDn`、`Home`、`End`、`Ctrl+A`～`Z`。
+- 除了一般字元外，送往**站台**的按鍵優先權高於程式與 `gpui-kit` 的快捷鍵（原因見 [ADR-0002](docs/adr/0002-site-keys-first-characters-at-key-down.md)）。`Ctrl+C`、`Ctrl+V`、`Ctrl+Q` 皆會送往**站台**，因此關閉程式請使用 `Alt+F4` 或視窗右上角的 `✕`。
 
-**格子畫面**有焦點時輸入法是開著的，所以打帳號、密碼和單鍵指令前，微軟注音要先按 Shift 切到英文。輸入法在組字時，方向鍵、Enter、Esc 這些鍵由輸入法先用；沒有在組字就照樣送給**站台**。
+### 中文輸入法
 
-用滑鼠在**格子畫面**上拖曳可以選取文字，選到全形字的任一半就是整個字。按 Ctrl+Shift+C 或 Ctrl+Insert 複製，多行之間有換行，每行結尾的空白去掉。點一下，或選到的字被新的**頁面**改掉，選取就消失。滑鼠不會送任何東西給**站台**。
+- 使用 Windows 系統輸入法輸入中文。組字中的文字會以藍底白字顯示於游標處，確認後才轉成 Big5-UAO 送出。
+- Big5-UAO 無法表示的字元（如 emoji）不會送出，同段其他字元照常送出，狀態列會列出被略過的字，按下一個鍵後提示即消失。
+- 未連線時確認的字不會送出；按「重新連線」、開啟對話框或點到其他輸入框時，組到一半的字會直接捨棄。
+- **格子畫面**取得焦點時輸入法預設為開啟狀態，使用微軟注音輸入帳號、密碼或單鍵指令前，請先按 `Shift` 切回英文。組字期間方向鍵、`Enter`、`Esc` 由輸入法處理，非組字期間則送往**站台**（已由真人以微軟注音驗證，未驗證項目見 [`docs/validation-report.md`](docs/validation-report.md) 的 V-03）。
 
-按 Ctrl+Shift+V 或 Shift+Insert 貼上。換行會變成 Enter，Tab 變成 4 個空格，ESC 這類控制字元會拿掉。長的內容分段慢慢送（一秒五、六百個中文字），狀態列會寫「貼上中」，這時打的字等貼完才送；按「停止貼上」、重新連線或斷線時，還沒送的都丟掉，不會接著送進新的連線。裡面有 Big5-UAO 沒有的字時，會先列出是哪些字，問要不要去掉它們再貼，回答之前什麼都不送。在編輯器以外的**頁面**貼多行文字，等於真的按了好幾次 Enter。原因在 `docs/adr/0003-a-paste-belongs-to-its-connection.md`。
+### 選取、複製與貼上
 
-**保留鍵清單**（不送給**站台**）：
+- **選取與複製**：以滑鼠在**格子畫面**拖曳即可選取文字（選到全形字任一半即選取整字），按 `Ctrl+Shift+C` 或 `Ctrl+Insert` 複製；多行之間保留換行並去除行尾空白。點擊畫面或選取區內容被新**頁面**覆寫時選取即取消。滑鼠操作不會送出任何資料給**站台**。
+- **貼上**：按 `Ctrl+Shift+V` 或 `Shift+Insert` 貼上。換行會轉為 `Enter`，`Tab` 轉為 4 個空白，並移除 `ESC` 等控制字元。
+  - 長文會分段節流送出（每秒約五、六百個中文字），狀態列顯示「貼上中」，期間打字會排隊等待貼完再送；按「停止貼上」、重新連線或斷線時，剩餘內容會立即丟棄，不會流入新連線（原因見 [ADR-0003](docs/adr/0003-a-paste-belongs-to-its-connection.md)）。
+  - 若內容含 Big5-UAO 缺少的字元，會先彈窗列出缺字並詢問是否移除後再貼，確認前不會送出任何內容。
+  - 在文章編輯器以外的**頁面**貼上多行文字，效果等同連續按下多次 `Enter`，請留意操作位置。
+
+### 保留鍵清單
+
+以下按鍵**不會**送給**站台**：
 
 | 鍵 | 給誰用 |
 | --- | --- |
-| Alt+F4、Alt+空白鍵、Alt+Tab、Win 鍵的組合、Ctrl+Esc、Ctrl+Shift+Esc | Windows |
-| Shift+F10 | gpui-kit 的右鍵選單 |
-| Ctrl+Shift+V、Shift+Insert | 貼上 |
-| 其他 Alt 組合（包括 Ctrl+Alt，但打得出字的 AltGr 會送）、其他 F1～F12（單獨按，或加 Shift、Ctrl）、Insert、Delete、Shift+Delete | 還沒有人用 |
-| Ctrl+Shift+C、Ctrl+Insert | 複製選取的文字 |
-| Ctrl+Shift 加其他鍵 | 還沒有人用（除錯版的 Ctrl+Shift+I 是 gpui-kit 的檢查器） |
-| Ctrl+數字、Ctrl+符號 | 還沒有人用（縮放跟著視窗大小走，不需要快捷鍵） |
-| Ctrl+空白鍵、Enter、Backspace、Tab、Delete、方向鍵、Home、End、PgUp、PgDn | 還沒有人用（Ctrl+空白鍵不要拿來用，有些輸入法用它開關） |
-| Shift+方向鍵、Home、End、PgUp、PgDn | 還沒有人用 |
+| `Alt+F4`、`Alt+空白鍵`、`Alt+Tab`、`Win` 鍵組合、`Ctrl+Esc`、`Ctrl+Shift+Esc` | Windows |
+| `Shift+F10` | `gpui-kit` 的右鍵選單 |
+| `Ctrl+Shift+V`、`Shift+Insert` | 貼上 |
+| `Ctrl+Shift+C`、`Ctrl+Insert` | 複製選取的文字 |
+| 其他 `Alt` 組合（包括 `Ctrl+Alt`，但打得出字的 `AltGr` 會送）、其他 `F1`～`F12`（單獨按，或加 `Shift`、`Ctrl`）、`Insert`、`Delete`、`Shift+Delete` | 還沒有人用 |
+| `Ctrl+Shift` 加其他鍵 | 還沒有人用（除錯版的 `Ctrl+Shift+I` 是 `gpui-kit` 的檢查器） |
+| `Ctrl+數字`、`Ctrl+符號` | 還沒有人用（縮放跟著視窗大小走，不需要快捷鍵） |
+| `Ctrl+空白鍵`、`Ctrl+Enter`、`Ctrl+Backspace`、`Ctrl+Tab`、`Ctrl+Delete`、`Ctrl+方向鍵`、`Ctrl+Home`、`Ctrl+End`、`Ctrl+PgUp`、`Ctrl+PgDn` | 還沒有人用（`Ctrl+空白鍵` 不要拿來用，有些輸入法用它開關） |
+| `Shift+方向鍵`、`Shift+Home`、`Shift+End`、`Shift+PgUp`、`Shift+PgDn` | 還沒有人用 |
 
-要加快捷鍵，就從還沒有人用的挑，用 `cx.bind_keys` 綁，並更新這張表。哪些鍵送什麼位元組在 `crates/bbs-app/src/keys.rs`。`crates/bbs-app/tests/session/keyboard.rs` 和 `crates/bbs-app/tests/keyboard_on_windows/` 按過這張清單，檢查假**站台**什麼都沒收到；Alt+F4、Alt+空白鍵和真的 Alt+Tab 要真人按。
+> 新增快捷鍵時，請從「還沒有人用」的鍵位中挑選，使用 `cx.bind_keys` 綁定，並同步更新上表。按鍵位元組對應定義於 [`crates/bbs-app/src/keys.rs`](crates/bbs-app/src/keys.rs)，測試位於 [`crates/bbs-app/tests/session/keyboard.rs`](crates/bbs-app/tests/session/keyboard.rs) 與 [`crates/bbs-app/tests/keyboard_on_windows/`](crates/bbs-app/tests/keyboard_on_windows/)（`Alt+F4`、`Alt+空白鍵` 與真實 `Alt+Tab` 需人工驗證）。
 
-## 其他
+## 專案架構與開發
 
-錯誤紀錄在 `%LOCALAPPDATA%\ptt-gpui\bbs-app.log`，不含密碼、打的字和**頁面**內容。程式 panic 時只記在哪裡發生，不記訊息。
+Workspace 由四個 crate 組成，核心層（`bbs-screen`、`bbs-codec`、`bbs-net`）皆不依賴 GPUI：
 
-預設字型是[更紗等寬黑體 TC](https://github.com/be5invis/Sarasa-Gothic) v1.0.44（SIL OFL 1.1），放在 `crates/bbs-app/assets/fonts/sarasa-mono-tc/`，編譯時包進執行檔。
+| Crate | 職責 |
+| --- | --- |
+| [`crates/bbs-screen`](crates/bbs-screen) | 80×24 **畫面模型**與格線資料結構 |
+| [`crates/bbs-codec`](crates/bbs-codec) | 手寫 Big5-UAO 與 ANSI 控制碼解碼／編碼器（見 [ADR-0001](docs/adr/0001-single-hand-written-parser-big5-first.md)） |
+| [`crates/bbs-net`](crates/bbs-net) | WebSocket / Telnet 連線管理、錄製與重播工具（`ptt-record`、`ptt-replay`） |
+| [`crates/bbs-app`](crates/bbs-app) | GPUI 視窗、自訂格子繪製元件、輸入法、設定頁、站台管理與背景截圖／效能工具 |
+
+### 開發檢查與測試
+
+推送前請執行完整檢查腳本（與 CI `check` job 相同，包含格式、clippy、依賴邊界與測試）：
+
+```bash
+scripts/check.sh
+```
+
+單獨執行測試：
+
+```bash
+cargo test --locked --workspace
+```
+
+### 架構決策紀錄（ADR）
+
+- [0001 - 只寫一套自己的解析器，Big5-UAO 優先，不用 vte](docs/adr/0001-single-hand-written-parser-big5-first.md)
+- [0002 - 站台的鍵排在快捷鍵前面，字在按下時就送](docs/adr/0002-site-keys-first-characters-at-key-down.md)
+- [0003 - 貼上屬於一條連線，一段一段送，其他要送的排在後面](docs/adr/0003-a-paste-belongs-to-its-connection.md)
+- [0004 - 換字型不換格子：格子一直照內附字型量](docs/adr/0004-chosen-fonts-are-drawn-in-the-bundled-grid.md)
+- [0005 - 存的密碼跟著位址，按了才送，每次連線只送一次，而且不帶 Enter](docs/adr/0005-a-saved-password-belongs-to-an-address.md)
+
+## 紀錄檔、字型與授權
+
+- **錯誤紀錄**：位於 `%LOCALAPPDATA%\ptt-gpui\bbs-app.log`，不含密碼、輸入文字與**頁面**內容；程式 panic 時僅記錄發生位置，不記錄訊息內容。
+- **內附字型**：[更紗等寬黑體 TC](https://github.com/be5invis/Sarasa-Gothic) v1.0.44（SIL OFL 1.1），置於 [`crates/bbs-app/assets/fonts/sarasa-mono-tc/`](crates/bbs-app/assets/fonts/sarasa-mono-tc/)，編譯時打包進執行檔。
+- **專案授權**：本專案採 [MIT](LICENSE-MIT) 或 [Apache-2.0](LICENSE-APACHE) 雙授權。
