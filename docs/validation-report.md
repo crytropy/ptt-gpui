@@ -455,3 +455,64 @@ GPUI 收到按鍵時，如果有新的**頁面**還沒畫，會先畫完再處�
 - 實體鍵盤按住方向鍵不放、Ctrl+字母、Esc。
 - Alt+F4 關視窗；切到別的視窗再切回來，不用點就能繼續打字。
 - 有 AltGr 或 dead key 的鍵盤配置（有空再試）。
+
+## 附錄：貼上（#17）
+
+2026-12-17。怎麼決定的在 `docs/adr/0003-a-paste-belongs-to-its-connection.md`。
+
+### 限速的數值
+
+| 項目 | 數值 | 在哪裡 |
+| --- | --- | --- |
+| 一段最多 | 64 個位元組（32 個全形字） | `BYTES_PER_PIECE`，`crates/bbs-app/src/pasted_text.rs` |
+| 兩段之間 | 50 毫秒 | `PAUSE_BETWEEN_PIECES`，`crates/bbs-app/src/upstream.rs` |
+| 算起來最快 | 每秒 1280 個位元組，640 個全形字 | |
+
+**這兩個數字是估的，還沒有對正式站台試過。**PTT 公開的原始碼（`ptt/pttbbs` 的 `mbbsd/nios.c`）輸入緩衝區是 128 個位元組，所以一段取它的一半。只讀了這個檔，沒有找到貼太快會丟字的地方，所以不知道真正的上限。
+
+用真的計時器貼 300 行中英混排（2590 個位元組）到本機假**站台**，位元組沒有少、順序沒有亂（`cargo test -p bbs-app --test pasting_on_the_real_event_loop`，每次都會印數字）：
+
+| 平台 | 段數 | 花的時間 | 每秒 |
+| --- | --- | --- | --- |
+| macOS | 41 | 2.06 秒 | 1258 個位元組 |
+| Windows 11（Parallels 虛擬機） | 41 | 2.31 秒 | 1121 個位元組 |
+
+假**站台**不會吃字，所以這只證明客戶端送對了。
+
+### 自動測過的
+
+- `crates/bbs-app/tests/session/pasting.rs`：2000 行沒有少也沒有亂；貼的途中打字、再貼、停止、斷線、重連；有轉不成的字時回答之前什麼都沒送。剪貼簿是 GPUI 測試用的假剪貼簿。
+- `crates/bbs-app/tests/keyboard_on_windows/`：在 Windows 上用真的按鍵訊息按 Ctrl+Shift+V 和 Shift+Insert，確認會觸發貼上、不會漏出字。**沒有讀 Windows 真的剪貼簿**，因為 Parallels 的剪貼簿跟 Mac 共用，測試會動到使用者的東西。
+- 對話框和狀態列在 macOS 離屏畫出來看過（150%），字沒有被裁掉，轉不成的字很多時清單可以捲。Windows 上還沒有看過。
+
+### 給 V-08 的發現
+
+gpui-kit 的對話框夠用，但有兩個地方要注意（#19、#20 也會碰到）：
+
+- Enter 綁在整個對話框上當「確定」，**焦點在「取消」時按 Enter 也是確定**。要讓 Enter 按有焦點的按鈕，得在按鈕外面包一層 `key_context`，把 Enter 綁成 `NoAction`。
+- `DialogClose`、`DialogAction` 會撐滿空間，放在靠右的按鈕列裡寬度會不對。這裡改用一般的 `Button` 加 `window.close_dialog`。
+
+### 要真人試的
+
+要連正式**站台**，所以要自己來，agent 不能連。等這個改動進 `main`、CI 全綠之後，在有 Windows 11 的電腦上做，要先裝好 `gh` 並用 `gh auth login` 登入。打開開始功能表的「Windows PowerShell」，整段貼上。它會把 200 行測試文字放進剪貼簿（蓋掉原本的內容），再打開程式連上 PTT：
+
+```powershell
+cd $env:TEMP
+$run = gh run list -R crytropy/ptt-gpui --branch main --event push --workflow ci.yml --status success -L 1 --json databaseId -q '.[0].databaseId'
+$folder = "ptt-gpui-paste-$run"
+if (-not (Test-Path "$folder\bbs-app.exe")) { gh run download $run -R crytropy/ptt-gpui -n bbs-app-windows -D $folder }
+gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
+Set-Clipboard -Value ((1..200 | ForEach-Object { '{0:000} 貼上測試，功能許蓋 abc' -f $_ }) -join "`r`n")
+& ".\$folder\bbs-app.exe"
+```
+
+成功的樣子：PowerShell 印出一串 40 個字的 commit（記下來，寫進這份報告），然後跳出 `ptt-gpui` 的視窗，顯示登入頁。
+
+1. 登入，進 Test 板，按 Ctrl+P 發文，標題隨便打，走到編輯器。按 Ctrl+Shift+V。成功：狀態列出現「貼上中」和「停止貼上」，大約 5 秒後消失，最後一行是 `200 貼上測試，功能許蓋 abc`。
+2. 用 PgUp 從頭看到尾。成功：001 到 200 每一行都在、順序對、每行的字都一樣，沒有亂碼。
+3. 再貼一次，馬上打 `xyz`。成功：`xyz` 出現在第二份的最後面，不在中間。
+4. 再貼一次，馬上按「停止貼上」。成功：後面的行沒有再出現，之後打字照常。
+5. 複製一段有 emoji 的字（按 Win+. 在記事本打一個），回到編輯器按 Shift+Insert。成功：跳出「有些字貼不上去」，列出那個 emoji，編輯器沒有變。按 Enter，成功：對話框關掉，什麼都沒貼。再貼一次，按「去掉這些字再貼上」，成功：只貼了其他的字。**截圖**（Win+Shift+S）。
+6. 按 Ctrl+X，選放棄文章，不要真的發出去。
+
+第 2 步有少字就是 64 和 50 太快。把少的是哪幾行、commit 告訴 agent，由它改數字並記在這裡。
