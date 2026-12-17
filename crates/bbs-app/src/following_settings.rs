@@ -15,7 +15,11 @@ pub fn grid_follows(
     let apply =
         move |grid: &mut GridView, settings: &Settings, cx: &mut gpui::Context<GridView>| {
             let look = Look {
-                font_family: font_choices::installed_or_bundled(&settings.font.family, cx).into(),
+                font_family: font_choices::installed_or_bundled(
+                    &settings.font.family,
+                    cx.text_system(),
+                )
+                .into(),
                 font_size: settings.font.size,
                 palette: settings.palette,
             };

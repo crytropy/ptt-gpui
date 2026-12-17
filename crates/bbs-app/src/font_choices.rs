@@ -1,13 +1,17 @@
-use gpui::{App, TextSystem, font, px};
+use gpui::{TextSystem, font, px};
 
 use crate::bundled_font;
 
+const NOT_INSTALLED: &str = "ptt-gpui-font-that-is-not-installed";
 const ONE_EM: f32 = 1000.0;
 const LARGEST_DIFFERENCE: f32 = 1.0;
 
-pub fn aligned_with_the_grid(text_system: &TextSystem) -> Vec<String> {
+pub fn aligned_besides_the_bundled_one(text_system: &TextSystem) -> Vec<String> {
     let mut families = text_system.all_font_names();
-    families.retain(|family| is_aligned(family, text_system));
+    families.retain(|family| {
+        !bundled_font::ALL_FAMILY_NAMES.contains(&family.as_str())
+            && is_aligned(family, text_system)
+    });
     families
 }
 
@@ -24,13 +28,9 @@ fn is_aligned(family: &str, text_system: &TextSystem) -> bool {
         })
 }
 
-pub fn installed_or_bundled(family: &str, cx: &App) -> String {
-    let is_installed = family == bundled_font::FAMILY
-        || cx
-            .text_system()
-            .all_font_names()
-            .iter()
-            .any(|installed| installed == family);
+pub fn installed_or_bundled(family: &str, text_system: &TextSystem) -> String {
+    let id_of = |family: &str| text_system.resolve_font(&font(family.to_owned()));
+    let is_installed = id_of(family) != id_of(NOT_INSTALLED);
     if is_installed {
         family.to_owned()
     } else {

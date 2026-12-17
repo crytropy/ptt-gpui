@@ -78,7 +78,9 @@ impl SettingsPage {
         let text_system = cx.text_system().clone();
         cx.spawn(async move |this, cx| {
             let families = cx
-                .background_spawn(async move { font_choices::aligned_with_the_grid(&text_system) })
+                .background_spawn(async move {
+                    font_choices::aligned_besides_the_bundled_one(&text_system)
+                })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.font_families = families;
