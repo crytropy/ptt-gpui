@@ -511,6 +511,36 @@ fn only_the_cursor_and_blinking_text_go_away() {
 }
 
 #[test]
+fn every_selected_cell_and_no_other_looks_different() {
+    let plain = fake_page_in_every_window("not-selected");
+    let selected = in_every_window("selected", &["--select", "11,66-14,5"]);
+    for (plain, selected) in plain.into_iter().zip(selected) {
+        for (row, column) in (0..24).flat_map(|row| (0..80).map(move |column| (row, column))) {
+            let is_selected = match row {
+                11 => column >= 65,
+                12 | 13 => true,
+                14 => column <= 6,
+                _ => false,
+            };
+            let mut pixels = plain
+                .pixels(row, column)
+                .zip(selected.pixels(row, column))
+                .map(|(before, after)| before != after);
+            let as_expected = if is_selected {
+                pixels.all(|differs| differs)
+            } else {
+                !pixels.any(|differs| differs)
+            };
+            assert!(
+                as_expected,
+                "row {row}, column {column} in {}",
+                selected.window
+            );
+        }
+    }
+}
+
+#[test]
 fn a_recording_that_cannot_be_read_is_named_in_the_error() {
     let output = screenshot_command(&["--replay", "no-such.rec", "out.png"]);
     assert!(!output.status.success());
@@ -528,6 +558,9 @@ fn a_bad_request_prints_the_usage_and_fails() {
         &["--size", "0x400", "out.png"],
         &["--size", "640x9999", "out.png"],
         &["--at", "5316", "out.png"],
+        &["--select", "1,2", "out.png"],
+        &["--select", "1,2-24,0", "out.png"],
+        &["--select", "1,80-2,0", "out.png"],
         &[
             "--replay",
             recording.to_str().unwrap(),

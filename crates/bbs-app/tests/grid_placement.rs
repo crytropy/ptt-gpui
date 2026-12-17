@@ -74,3 +74,22 @@ fn the_painted_grid_has_the_same_cells_as_the_space_around_it() {
         }
     }
 }
+
+#[test]
+fn every_point_belongs_to_the_nearest_cell() {
+    let placement = GridPlacement::within(bounds(10.0, 20.0, 960.0, 720.0), 1.25);
+    for position in (0..24).flat_map(|row| (0..80).map(move |column| Position { row, column })) {
+        let cell = placement.cell_bounds(position);
+        let inside = point(px(0.1), px(0.1));
+        assert_eq!(placement.cell_at(cell.center()), position);
+        assert_eq!(placement.cell_at(cell.origin + inside), position);
+        assert_eq!(placement.cell_at(cell.bottom_right() - inside), position);
+    }
+    let outside = |x, y| placement.cell_at(point(px(x), px(y)));
+    assert_eq!(outside(-500.0, -500.0), Position { row: 0, column: 0 });
+    let last = Position {
+        row: 23,
+        column: 79,
+    };
+    assert_eq!(outside(5000.0, 5000.0), last);
+}

@@ -15,10 +15,10 @@ use windows::Win32::{
     },
 };
 
-use super::Shot;
+use super::{Shot, still_grid};
 use crate::{
     bundled_font,
-    grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
+    grid_view::{INITIAL_HEIGHT, INITIAL_WIDTH},
 };
 
 pub fn capture(shot: Shot) -> Result<RgbaImage> {
@@ -41,6 +41,7 @@ async fn capture_hidden_window(shot: Shot, cx: &mut AsyncApp) -> Result<RgbaImag
     let Shot {
         model,
         visible,
+        selection,
         scale_factor,
         size: (width, height),
     } = shot;
@@ -58,8 +59,7 @@ async fn capture_hidden_window(shot: Shot, cx: &mut AsyncApp) -> Result<RgbaImag
     let window = cx
         .update(|cx| {
             cx.open_window(options, move |_, cx| {
-                let model = cx.new(|_| model);
-                cx.new(|cx| GridView::new(model, cx).still(visible))
+                still_grid(model, visible, selection, cx)
             })
         })
         .await?;

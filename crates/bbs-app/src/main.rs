@@ -6,7 +6,7 @@ use bbs_app::{
     grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
     launch::{self, Launch, LaunchMode},
     live_window::LiveWindow,
-    log_file,
+    log_file, mouse_selection,
     session::Session,
     typing_trial::TypingTrial,
 };
@@ -75,6 +75,7 @@ fn run(launch: Launch) {
         .run(move |cx| {
             gpui_kit::init(cx);
             Theme::change(ThemeMode::Dark, None, cx);
+            mouse_selection::bind_keys(cx);
             bundled_font::install(cx).expect("the bundled font loads");
             quit_when_last_window_closes(cx);
             let follow_the_cursor_setting = move |grid: &Entity<GridView>, cx: &mut App| {

@@ -14,6 +14,8 @@
 
 **格子畫面**有焦點時輸入法是開著的，所以打帳號、密碼和單鍵指令前，微軟注音要先按 Shift 切到英文。輸入法在組字時，方向鍵、Enter、Esc 這些鍵由輸入法先用；沒有在組字就照樣送給**站台**。
 
+用滑鼠在**格子畫面**上拖曳可以選取文字，選到全形字的任一半就是整個字。按 Ctrl+Shift+C 或 Ctrl+Insert 複製，多行之間有換行，每行結尾的空白去掉。點一下，或選到的字被新的**頁面**改掉，選取就消失。滑鼠不會送任何東西給**站台**。
+
 **保留鍵清單**（不送給**站台**）：
 
 | 鍵 | 給誰用 |
@@ -21,7 +23,8 @@
 | Alt+F4、Alt+空白鍵、Alt+Tab、Win 鍵的組合、Ctrl+Esc、Ctrl+Shift+Esc | Windows |
 | Shift+F10 | gpui-kit 的右鍵選單 |
 | 其他 Alt 組合（包括 Ctrl+Alt，但打得出字的 AltGr 會送）、其他 F1～F12（單獨按，或加 Shift、Ctrl）、Insert、Delete、Shift+Delete | 還沒有人用 |
-| Ctrl+Shift 加任何鍵、Ctrl+Insert、Shift+Insert | 還沒有人用（除錯版的 Ctrl+Shift+I 是 gpui-kit 的檢查器）；複製（#16）和貼上（#17）從這裡挑，不要拿 Ctrl+C、Ctrl+V |
+| Ctrl+Shift+C、Ctrl+Insert | 複製選取的文字 |
+| 其他 Ctrl+Shift 加任何鍵、Shift+Insert | 還沒有人用（除錯版的 Ctrl+Shift+I 是 gpui-kit 的檢查器）；貼上（#17）從這裡挑，不要拿 Ctrl+V |
 | Ctrl+數字、Ctrl+符號 | 還沒有人用（縮放跟著視窗大小走，不需要快捷鍵） |
 | Ctrl+空白鍵、Enter、Backspace、Tab、Delete、方向鍵、Home、End、PgUp、PgDn | 還沒有人用（Ctrl+空白鍵不要拿來用，有些輸入法用它開關） |
 | Shift+方向鍵、Home、End、PgUp、PgDn | 還沒有人用 |

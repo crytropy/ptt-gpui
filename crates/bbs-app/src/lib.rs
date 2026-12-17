@@ -9,6 +9,7 @@ pub mod keys;
 pub mod launch;
 pub mod live_window;
 pub mod log_file;
+pub mod mouse_selection;
 pub mod paint_plan;
 pub mod palette;
 #[cfg(feature = "screenshot")]

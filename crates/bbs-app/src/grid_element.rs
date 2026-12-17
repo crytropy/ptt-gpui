@@ -3,13 +3,15 @@ use std::collections::HashMap;
 use bbs_screen::{Color, DEFAULT_BACKGROUND};
 use gpui::{
     App, Bounds, ContentMask, Element, ElementId, ElementInputHandler, Entity, Focusable, Font,
-    FontFeatures, FontId, GlobalElementId, Hsla, InspectorElementId, LayoutId, PathBuilder, Pixels,
-    ShapedGlyph, Style, TextRun as GpuiTextRun, Window, fill, font, point, px, relative, rgb, size,
+    FontFeatures, FontId, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
+    LayoutId, PathBuilder, Pixels, ShapedGlyph, Style, TextRun as GpuiTextRun, Window, fill, font,
+    point, px, relative, rgb, rgba, size,
 };
 
 use crate::bundled_font;
 use crate::grid_placement::GridPlacement;
 use crate::grid_view::GridView;
+use crate::mouse_selection::{HIGHLIGHT_RGBA, follow_the_mouse};
 use crate::paint_plan::{
     PaintPlan, PaintedShape, PixelRect, PlacedCharacter, RoundedCorner, Shape, TextRun, Visible,
 };
@@ -32,9 +34,16 @@ impl GridElement {
     }
 }
 
+pub struct PreparedGrid {
+    placement: GridPlacement,
+    plan: PaintPlan,
+    highlight: Vec<PixelRect>,
+    hitbox: Hitbox,
+}
+
 impl Element for GridElement {
     type RequestLayoutState = ();
-    type PrepaintState = (GridPlacement, PaintPlan);
+    type PrepaintState = PreparedGrid;
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -66,11 +75,16 @@ impl Element for GridElement {
         _request_layout: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) -> (GridPlacement, PaintPlan) {
+    ) -> PreparedGrid {
         let placement = GridPlacement::within(bounds, window.scale_factor());
-        let page = self.typed_into.read(cx).shown_page(cx);
-        let plan = PaintPlan::new(&page, placement.metrics, self.visible);
-        (placement, plan)
+        let grid = self.typed_into.read(cx);
+        let page = grid.shown_page(cx);
+        PreparedGrid {
+            placement,
+            plan: PaintPlan::new(&page, placement.metrics, self.visible),
+            highlight: grid.mouse_selection.highlight(&page, placement.metrics),
+            hitbox: window.insert_hitbox(bounds, HitboxBehavior::Normal),
+        }
     }
 
     fn paint(
@@ -79,7 +93,12 @@ impl Element for GridElement {
         _inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _request_layout: &mut (),
-        (placement, plan): &mut (GridPlacement, PaintPlan),
+        PreparedGrid {
+            placement,
+            plan,
+            highlight,
+            hitbox,
+        }: &mut PreparedGrid,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -88,6 +107,7 @@ impl Element for GridElement {
             ElementInputHandler::new(placement.grid_bounds(), self.typed_into.clone()),
             cx,
         );
+        follow_the_mouse(&self.typed_into, *placement, hitbox.clone(), window);
         let painter = GridPainter {
             placement: *placement,
             font_size: placement.length(placement.metrics.font_size()),
@@ -101,6 +121,9 @@ impl Element for GridElement {
         }
         for run in &plan.text_runs {
             painter.paint_text_run(run, window);
+        }
+        for rect in highlight {
+            window.paint_quad(fill(placement.bounds(*rect), rgba(HIGHLIGHT_RGBA)));
         }
         for (line, color) in &plan.cursor {
             window.paint_quad(fill(placement.bounds(*line), hsla(*color)));
