@@ -5,10 +5,17 @@ use std::time::{Duration, Instant};
 use bbs_app::fake_page::fake_page;
 use bbs_app::grid_view::GridView;
 use bbs_app::paint_plan::Visible;
-use bbs_app::titled_window;
-use gpui::{AnyWindowHandle, AppContext, AsyncApp, Focusable, Window, WindowOptions};
+use bbs_app::passwords::Passwords;
+use bbs_app::paste_prompt::ask_to_leave_out;
+use bbs_app::settings::Settings;
+use bbs_app::settings_page::{FirstShown, SettingsAccess};
+use bbs_app::settings_store::SettingsStore;
+use bbs_app::site::Site;
+use bbs_app::win32_window::win32_handle;
+use bbs_app::{site_form, site_removal, titled_window};
+use gpui::{AnyWindowHandle, App, AppContext, AsyncApp, Focusable, Window, WindowOptions};
+use gpui_kit::component::WindowExt;
 use image::RgbaImage;
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
@@ -24,7 +31,47 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::real_input::count_as_the_program_with_the_last_input;
 
 const TICK: Duration = Duration::from_millis(5);
+const LONG_ENOUGH_FOR_A_DIALOG_TO_OPEN: Duration = Duration::from_millis(500);
 const STEP_TIMEOUT: Duration = Duration::from_secs(10);
+
+#[derive(Clone, Copy, Debug)]
+pub enum Dialog {
+    Settings,
+    SiteForm,
+    SiteRemoval,
+    PastePrompt,
+}
+
+impl Dialog {
+    pub const ALL: [Self; 4] = [
+        Self::Settings,
+        Self::SiteForm,
+        Self::SiteRemoval,
+        Self::PastePrompt,
+    ];
+
+    fn open(self, window: &mut Window, cx: &mut App) {
+        let access = SettingsAccess {
+            store: cx.new(|_| SettingsStore::unsaved(Settings::default())),
+            passwords: cx.new(|_| Passwords::default()),
+            connect_to: None,
+        };
+        if let Self::PastePrompt = self {
+            let focus = window.focused(cx).expect("the grid has the keyboard");
+            ask_to_leave_out(&['한'], focus, |_| {}, window, cx);
+            return;
+        }
+        access.open(FirstShown::Sites, window, cx);
+        let SettingsAccess {
+            store, passwords, ..
+        } = &access;
+        match self {
+            Self::SiteForm => site_form::open(Some(Site::ptt()), store, passwords, window, cx),
+            Self::SiteRemoval => site_removal::ask(Site::ptt(), store, passwords, window, cx),
+            Self::Settings | Self::PastePrompt => {}
+        }
+    }
+}
 
 pub struct TestWindow {
     pub win32: HWND,
@@ -89,10 +136,23 @@ impl TestWindow {
         let win32 = cx
             .update_window(gpui, |_, window, cx| {
                 window.draw(cx).clear(cx);
-                win32_handle(window)
+                win32_handle(window).expect("a Win32 window")
             })
             .expect("the window is still open");
         Self { win32, gpui, typed }
+    }
+
+    pub async fn open_dialog(&self, dialog: Dialog, cx: &mut AsyncApp) {
+        cx.update_window(self.gpui, |_, window, cx| dialog.open(window, cx))
+            .expect("the window is still open");
+        cx.background_executor()
+            .timer(LONG_ENOUGH_FOR_A_DIALOG_TO_OPEN)
+            .await;
+        cx.update_window(self.gpui, |_, window, cx| {
+            window.draw(cx).clear(cx);
+            assert!(window.has_active_dialog(cx), "no {dialog:?}");
+        })
+        .expect("the window is still open");
     }
 
     pub fn scaled(&self, length: f32) -> i32 {
@@ -180,13 +240,6 @@ impl TestWindow {
             );
             SendMessageW(self.win32, WM_NCHITTEST, None, Some(position)).0 as u32
         }
-    }
-}
-
-fn win32_handle(window: &Window) -> HWND {
-    match HasWindowHandle::window_handle(window).unwrap().as_raw() {
-        RawWindowHandle::Win32(handle) => HWND(handle.hwnd.get() as *mut _),
-        other => panic!("not a Win32 window: {other:?}"),
     }
 }
 

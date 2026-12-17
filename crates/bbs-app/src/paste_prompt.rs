@@ -18,7 +18,7 @@ pub const CANCEL_BUTTON: &str = "cancel-paste";
 const KEY_CONTEXT: &str = "PastePrompt";
 const TALLEST_LIST: f32 = 200.0;
 
-pub(crate) fn ask_to_leave_out(
+pub fn ask_to_leave_out(
     without_code: &[char],
     focus_afterwards: FocusHandle,
     paste_the_rest: impl Fn(&mut App) + 'static,

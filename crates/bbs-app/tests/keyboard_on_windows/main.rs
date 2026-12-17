@@ -39,6 +39,7 @@ fn main() {
                 input_method::reconnecting_drops_what_bopomofo_is_composing(cx).await;
                 input_method::bopomofo_keeps_the_order_of_fast_typing(cx).await;
                 input_method::bopomofo_writes_chinese_in_a_component_library_field(cx).await;
+                input_method::leaving_the_grid_takes_no_composition_along(cx).await;
             }
             exit(if is_fast_enough { 0 } else { 1 });
         })

@@ -14,6 +14,8 @@ fn main() {
     use std::process::exit;
     use std::time::Duration;
 
+    use test_window::Dialog;
+
     const WHOLE_TEST_TIMEOUT: Duration = Duration::from_secs(180);
 
     std::thread::spawn(|| {
@@ -26,11 +28,14 @@ fn main() {
         bbs_app::bundled_font::install(cx).expect("the bundled font loads");
         cx.spawn(async move |cx| {
             hit_test::windows_knows_every_part_of_the_title_bar(cx).await;
+            hit_test::the_buttons_stay_above_every_dialog(cx).await;
             hit_test::the_window_resizes_at_every_edge(cx).await;
             changing_scale::the_grid_is_the_same_after_moving_between_screens(cx).await;
             mouse_and_keys::dragging_the_title_bar_moves_the_window(cx).await;
             mouse_and_keys::double_clicking_the_title_bar_maximizes_and_restores(cx).await;
-            mouse_and_keys::the_buttons_minimize_maximize_restore_and_close(cx).await;
+            for dialog in [None, Some(Dialog::Settings), Some(Dialog::SiteRemoval)] {
+                mouse_and_keys::the_buttons_minimize_maximize_restore_and_close(dialog, cx).await;
+            }
             mouse_and_keys::windows_key_and_arrows_work_as_with_a_system_title_bar(cx).await;
             exit(0);
         })
