@@ -17,7 +17,7 @@ use crate::{
     settings::Settings,
     settings_page::{FirstShown, SettingsAccess},
     settings_store::SettingsStore,
-    site_form, site_removal,
+    site_form, site_removal, titled_window,
 };
 
 const TIME_TO_LIST_FONTS: Duration = Duration::from_secs(2);
@@ -40,6 +40,7 @@ pub struct Shot {
     pub settings: Settings,
     pub with_settings_page: bool,
     pub site_dialog: Option<SiteDialog>,
+    pub title_bar: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,7 +68,11 @@ fn window_content(shot: Shot, window: &mut Window, cx: &mut App) -> Entity<Root>
             open_dialogs(&store, shot.site_dialog, window, cx);
         });
     }
-    cx.new(|cx| Root::new(grid, window, cx))
+    if shot.title_bar {
+        titled_window::root(grid, window, cx)
+    } else {
+        cx.new(|cx| Root::new(grid, window, cx))
+    }
 }
 
 fn open_dialogs(

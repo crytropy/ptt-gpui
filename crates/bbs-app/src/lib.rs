@@ -36,6 +36,7 @@ pub mod site_form;
 pub mod site_list;
 pub mod site_removal;
 mod status_bar;
+pub mod titled_window;
 pub mod typing_trial;
 pub mod upstream;
 #[cfg(all(windows, any(feature = "performance", feature = "screenshot")))]

@@ -16,7 +16,7 @@ use bbs_screen::ScreenModel;
 const USAGE: &str = "\
 usage:
   ptt-screenshot [--scale FACTOR] [--size WIDTHxHEIGHT] [--blinked-out]
-                 [--settings SETTINGS.toml] [--settings-page]
+                 [--settings SETTINGS.toml] [--settings-page] [--title-bar]
                  [--site-list | --site-form | --site-removal]
                  [--replay RECORDING [--at MILLIS]] OUT.png
       Draws a page in the background and saves it as a PNG.
@@ -30,7 +30,8 @@ usage:
       With --settings, the font, font size and palette are the ones in SETTINGS.toml.
       With --settings-page, the settings page is open.
       With --site-list, it is open at the sites. With --site-form or --site-removal, the
-      dialog that changes or removes the first site is open over it.";
+      dialog that changes or removes the first site is open over it.
+      With --title-bar, the picture is the whole window with its title bar.";
 
 const LARGEST_SIDE: u32 = 8192;
 
@@ -41,6 +42,7 @@ struct Request {
     settings: Option<PathBuf>,
     with_settings_page: bool,
     site_dialog: Option<SiteDialog>,
+    title_bar: bool,
     recording: Option<PathBuf>,
     until: Option<Duration>,
     path: PathBuf,
@@ -53,6 +55,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
     let mut settings = None;
     let mut with_settings_page = false;
     let mut site_dialog = None;
+    let mut title_bar = false;
     let mut recording = None;
     let mut until = None;
     let mut path = None;
@@ -71,6 +74,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
             "--site-list" => site_dialog = Some(SiteDialog::List),
             "--site-form" => site_dialog = Some(SiteDialog::Form),
             "--site-removal" => site_dialog = Some(SiteDialog::Removal),
+            "--title-bar" => title_bar = true,
             "--replay" => recording = Some(PathBuf::from(arguments.next()?)),
             "--at" => until = Some(Duration::from_millis(arguments.next()?.parse().ok()?)),
             flag if flag.starts_with("--") => return None,
@@ -89,6 +93,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
         settings,
         with_settings_page: with_settings_page || site_dialog.is_some(),
         site_dialog,
+        title_bar,
         recording,
         until,
         path: path?,
@@ -133,6 +138,7 @@ fn run(request: &Request) -> Result<()> {
         },
         with_settings_page: request.with_settings_page,
         site_dialog: request.site_dialog,
+        title_bar: request.title_bar,
         scale_factor: request.scale_factor,
         size: request
             .size

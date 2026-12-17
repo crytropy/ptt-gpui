@@ -4,37 +4,18 @@ use bbs_app::{
     bundled_font,
     fake_page::fake_page,
     following_settings::{grid_follows, next_connection_follows},
-    grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
+    grid_view::GridView,
     launch::{self, Launch, LaunchMode},
     live_window::LiveWindow,
     log_file,
     passwords::Passwords,
     session::Session,
     settings_store::SettingsStore,
+    titled_window,
     typing_trial::TypingTrial,
 };
-use gpui::{
-    App, AppContext, Bounds, Entity, Render, TitlebarOptions, Window, WindowBounds, WindowOptions,
-    px, size,
-};
+use gpui::{App, AppContext, Entity, Render, Window};
 use gpui_kit::component::{Theme, ThemeMode, set_locale};
-
-const APP_TITLE: &str = "ptt-gpui";
-
-fn main_window_options(cx: &App) -> WindowOptions {
-    WindowOptions {
-        titlebar: Some(TitlebarOptions {
-            title: Some(APP_TITLE.into()),
-            ..Default::default()
-        }),
-        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-            None,
-            size(px(INITIAL_WIDTH), px(INITIAL_HEIGHT)),
-            cx,
-        ))),
-        ..Default::default()
-    }
-}
 
 fn quit_when_last_window_closes(cx: &mut App) {
     cx.on_window_closed(|cx, _window_id| {
@@ -49,7 +30,7 @@ fn open_window<V: Render>(
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
 ) {
-    let opening = gpui_kit::open_window(main_window_options(cx), cx, build);
+    let opening = titled_window::open(titled_window::options(cx), cx, build);
     cx.spawn(async move |_| {
         if let Err(error) = opening.await {
             tracing::error!("could not open the window: {error:#}");
