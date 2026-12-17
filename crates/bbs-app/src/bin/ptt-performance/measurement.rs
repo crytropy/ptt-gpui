@@ -211,17 +211,20 @@ impl MeasuredWindow {
         }
         let load = ProcessorTimes::now()?.load_since(&before);
         let frames = frame_clock::stop();
-        ensure!(!frames.is_empty(), "{name}: Windows drew no frame");
+        let times =
+            FrameTimes::of(&frames).with_context(|| format!("{name}: Windows drew no frames"))?;
         println!(
-            "\n{name}: {} pages played, {} frames shown; processor: {:.0}% this program, {:.0}% other programs",
+            "\n{name}: {:.1} FPS, {} dropped; {} pages played, {} frames shown; processor: {:.0}% this program, {:.0}% other programs",
+            times.frames_per_second,
+            times.dropped,
             player.borrow().pages_to_play(),
             frames.len(),
             load.this_program,
             load.other_programs,
         );
         let (first, rest) = frames.split_at(first_pass.min(frames.len()));
-        report("first time", first);
-        report("after that", rest);
+        print_work("first time", first);
+        print_work("after that", rest);
         Ok(())
     }
 }
@@ -245,16 +248,14 @@ fn cloak(window: HWND) -> Result<()> {
     Ok(())
 }
 
-fn report(which: &str, frames: &[Frame]) {
+fn print_work(which: &str, frames: &[Frame]) {
     let Some(times) = FrameTimes::of(frames) else {
         return;
     };
     let millis = |time: Duration| time.as_secs_f64() * 1000.0;
     println!(
-        "  {which}, {} frames: {:.1} FPS, {} dropped; one frame takes median {:.1} ms, 99% {:.1} ms, slowest {:.1} ms; {} over {:.1} ms",
+        "  {which}, {} frames: one takes median {:.1} ms, 99% {:.1} ms, slowest {:.1} ms; {} over {:.1} ms",
         frames.len(),
-        times.frames_per_second,
-        times.dropped,
         millis(times.median),
         millis(times.percentile_99),
         millis(times.slowest),

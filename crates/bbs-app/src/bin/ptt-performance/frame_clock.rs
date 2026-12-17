@@ -18,7 +18,7 @@ const SUBCLASS: usize = 1;
 thread_local! {
     static A_PAGE_WAS_PLAYED: Cell<bool> = const { Cell::new(false) };
     static RESIZING: Cell<Duration> = const { Cell::new(Duration::ZERO) };
-    static STARTED: Cell<Option<Instant>> = const { Cell::new(None) };
+    static CLOCK_STARTED: Cell<Option<Instant>> = const { Cell::new(None) };
     static FRAMES: RefCell<Vec<Frame>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -29,7 +29,7 @@ pub fn watch(window: HWND) -> Result<()> {
 }
 
 pub fn start() {
-    STARTED.set(Some(Instant::now()));
+    CLOCK_STARTED.set(Some(Instant::now()));
     RESIZING.set(Duration::ZERO);
     A_PAGE_WAS_PLAYED.set(false);
     FRAMES.take();
@@ -40,7 +40,7 @@ pub fn page_played() {
 }
 
 pub fn stop() -> Vec<Frame> {
-    STARTED.set(None);
+    CLOCK_STARTED.set(None);
     FRAMES.take()
 }
 
@@ -58,10 +58,12 @@ unsafe extern "system" fn time_message(
     match message {
         WM_SIZE => RESIZING.set(RESIZING.get() + took),
         WM_PAINT if A_PAGE_WAS_PLAYED.take() => {
-            if let Some(started) = STARTED.get() {
-                let work = RESIZING.take() + took;
-                let submitted = started.elapsed();
-                FRAMES.with_borrow_mut(|frames| frames.push(Frame { work, submitted }));
+            if let Some(clock_started) = CLOCK_STARTED.get() {
+                let frame = Frame {
+                    work: RESIZING.take() + took,
+                    started: began - clock_started,
+                };
+                FRAMES.with_borrow_mut(|frames| frames.push(frame));
             }
         }
         _ => {}

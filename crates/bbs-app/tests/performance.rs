@@ -8,13 +8,13 @@ use bbs_net::replay::{replay, replay_until};
 use bbs_net::test_support::{RecordedPage, login_recording};
 use bbs_screen::{COLUMNS, Cell, Glyph, Position, ROWS, ScreenModel};
 
-fn frames(work_and_submitted: &[(f64, f64)]) -> Vec<Frame> {
+fn frames(work_and_start: &[(f64, f64)]) -> Vec<Frame> {
     let millis = |value: f64| Duration::from_secs_f64(value / 1000.0);
-    work_and_submitted
+    work_and_start
         .iter()
-        .map(|(work, submitted)| Frame {
+        .map(|(work, started)| Frame {
             work: millis(*work),
-            submitted: millis(*submitted),
+            started: millis(*started),
         })
         .collect()
 }
@@ -56,6 +56,12 @@ fn work_is_summed_up_by_its_median_99th_percentile_and_slowest() {
     assert_eq!(millis(times.percentile_99), 100);
     assert_eq!(millis(times.slowest), 101);
     assert_eq!(times.over_one_frame, 85);
+}
+
+#[test]
+fn the_99th_percentile_of_a_few_frames_is_the_slowest() {
+    let times = FrameTimes::of(&frames(&[(6.0, 0.0), (19.0, 16.7)])).unwrap();
+    assert_eq!(times.percentile_99, times.slowest);
 }
 
 #[test]

@@ -95,7 +95,7 @@ impl Scenario {
     }
 
     pub fn dense_art() -> Self {
-        let characters = ["中", "◢", "█", "◣", "文", "▄", "╬", "字"].map(big5);
+        let characters = ['中', '◢', '█', '◣', '文', '▄', '╬', '字'].map(big5);
         let frames = (0..8)
             .map(|frame| {
                 full_page(|index| {
@@ -114,12 +114,7 @@ impl Scenario {
     }
 
     pub fn blinking() -> Self {
-        let characters: Vec<_> = "閃爍的文字每一幀都在換位置".split("").collect();
-        let characters: Vec<_> = characters
-            .into_iter()
-            .filter(|character| !character.is_empty())
-            .map(big5)
-            .collect();
+        let characters: Vec<_> = "閃爍的文字每一幀都在換位置".chars().map(big5).collect();
         let frames = (0..characters.len())
             .map(|frame| {
                 full_page(|index| {
@@ -193,8 +188,8 @@ fn received(times: RangeInclusive<u64>) -> Vec<u8> {
         .collect()
 }
 
-fn big5(character: &str) -> [u8; 2] {
-    bbs_codec::encode(character)
+fn big5(character: char) -> [u8; 2] {
+    bbs_codec::encode(&character.to_string())
         .ok()
         .and_then(|bytes| bytes.try_into().ok())
         .expect("a two-byte character")
