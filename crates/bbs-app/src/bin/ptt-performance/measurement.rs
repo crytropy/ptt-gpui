@@ -87,6 +87,7 @@ struct Player {
     model: Entity<ScreenModel>,
     win32: HWND,
     pages_played: usize,
+    last_played: Option<Instant>,
 }
 
 impl Player {
@@ -103,15 +104,26 @@ fn play_from_the_next_frame(player: Rc<RefCell<Player>>, window: &Window) {
     window.on_next_frame(move |window, cx| {
         let mut playing = player.borrow_mut();
         let playing = &mut *playing;
+        let refresh = window.refresh_interval(cx).unwrap_or(ONE_FRAME_AT_60_FPS);
+        let is_between_refreshes = playing
+            .last_played
+            .is_some_and(|last_played| last_played.elapsed() < refresh / 2);
+        if is_between_refreshes {
+            play_from_the_next_frame(player.clone(), window);
+            return;
+        }
+        playing.last_played = Some(Instant::now());
         frame_clock::page_played();
         let steps = &playing.scenario.steps;
         let step = &steps[playing.pages_played % steps.len()];
         playing.pages_played += 1;
         playing.stage.play(step);
-        playing.model.update(cx, |model, cx| {
-            model.clone_from(&playing.stage.page);
-            cx.notify();
-        });
+        if !step.bytes.is_empty() {
+            playing.model.update(cx, |model, cx| {
+                model.clone_from(&playing.stage.page);
+                cx.notify();
+            });
+        }
         if let Some((width, height)) = step.window_size {
             let device = |length: f32| (length * window.scale_factor()).round() as i32;
             let (win32, size) = (playing.win32, (device(width), device(height)));
@@ -194,6 +206,7 @@ impl MeasuredWindow {
             model: self.model.clone(),
             win32: self.win32,
             pages_played: 0,
+            last_played: None,
         }));
         let before = ProcessorTimes::now()?;
         let started = Instant::now();

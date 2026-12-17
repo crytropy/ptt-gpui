@@ -17,7 +17,7 @@ const SUBCLASS: usize = 1;
 
 thread_local! {
     static A_PAGE_WAS_PLAYED: Cell<bool> = const { Cell::new(false) };
-    static RESIZING: Cell<Duration> = const { Cell::new(Duration::ZERO) };
+    static IS_BUSY: Cell<bool> = const { Cell::new(false) };
     static CLOCK_STARTED: Cell<Option<Instant>> = const { Cell::new(None) };
     static FRAMES: RefCell<Vec<Frame>> = const { RefCell::new(Vec::new()) };
 }
@@ -30,7 +30,6 @@ pub fn watch(window: HWND) -> Result<()> {
 
 pub fn start() {
     CLOCK_STARTED.set(Some(Instant::now()));
-    RESIZING.set(Duration::ZERO);
     A_PAGE_WAS_PLAYED.set(false);
     FRAMES.take();
 }
@@ -52,21 +51,28 @@ unsafe extern "system" fn time_message(
     _subclass: usize,
     _data: usize,
 ) -> LRESULT {
+    let is_timed = matches!(message, WM_SIZE | WM_PAINT) && !IS_BUSY.replace(true);
     let began = Instant::now();
     let result = unsafe { DefSubclassProc(window, message, wparam, lparam) };
-    let took = began.elapsed();
-    match message {
-        WM_SIZE => RESIZING.set(RESIZING.get() + took),
-        WM_PAINT if A_PAGE_WAS_PLAYED.take() => {
-            if let Some(clock_started) = CLOCK_STARTED.get() {
-                let frame = Frame {
-                    work: RESIZING.take() + took,
-                    started: began - clock_started,
-                };
-                FRAMES.with_borrow_mut(|frames| frames.push(frame));
-            }
-        }
-        _ => {}
+    if is_timed {
+        add_work(began, began.elapsed());
+        IS_BUSY.set(false);
     }
     result
+}
+
+fn add_work(began: Instant, took: Duration) {
+    let Some(clock_started) = CLOCK_STARTED.get() else {
+        return;
+    };
+    FRAMES.with_borrow_mut(|frames| {
+        if A_PAGE_WAS_PLAYED.take() {
+            frames.push(Frame {
+                work: took,
+                started: began - clock_started,
+            });
+        } else if let Some(frame) = frames.last_mut() {
+            frame.work += took;
+        }
+    });
 }
