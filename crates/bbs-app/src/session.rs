@@ -3,7 +3,7 @@ use bbs_net::{Connection, NetError, connect};
 use bbs_screen::ScreenModel;
 use gpui::{AppContext, AsyncApp, Context, Entity, Task, WeakEntity};
 
-use crate::{destination::Destination, site::Site, upstream::Upstream};
+use crate::{destination::Destination, passwords::Password, site::Site, upstream::Upstream};
 
 const BYTES_PER_TURN: usize = 4096;
 
@@ -33,8 +33,9 @@ pub struct Session {
 }
 
 struct LineThatHangsUpOnDrop {
-    site: Option<Site>,
+    site: Site,
     upstream: Upstream,
+    password_was_sent: bool,
     _incoming: Task<()>,
 }
 
@@ -48,6 +49,7 @@ impl LineThatHangsUpOnDrop {
         Self {
             site: destination.site.clone(),
             upstream: Upstream::new(connection.outgoing.clone()),
+            password_was_sent: false,
             _incoming: follow(connection, model.clone(), cx),
         }
     }
@@ -79,8 +81,25 @@ impl Session {
         }
     }
 
-    pub fn site(&self) -> Option<&Site> {
-        self.line.site.as_ref()
+    pub fn send_password(&mut self, password: &Password, cx: &mut Context<Self>) {
+        if self.status == ConnectionStatus::Connected
+            && !self.is_pasting()
+            && !self.line.password_was_sent
+        {
+            self.line.password_was_sent = true;
+            self.line
+                .upstream
+                .send_typed(password.reveal().as_bytes().to_vec());
+            cx.notify();
+        }
+    }
+
+    pub fn password_was_sent(&self) -> bool {
+        self.line.password_was_sent
+    }
+
+    pub fn site(&self) -> &Site {
+        &self.line.site
     }
 
     pub fn connect_next_with(&mut self, destination: impl Into<Destination>) {

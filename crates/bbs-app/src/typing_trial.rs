@@ -114,8 +114,7 @@ impl Render for TypingTrial {
                 status_bar(format!("會送給站台：{}", self.sent_in_hex()))
                     .when_some(notice, |bar, notice| bar.right(notice))
                     .when_some(self.settings.as_ref(), |bar, settings| {
-                        bar.right(settings.sites_button())
-                            .right(settings.settings_button())
+                        settings.add_buttons_to(bar)
                     }),
             )
     }

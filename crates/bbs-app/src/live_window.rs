@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext, ClickEvent, Context, Entity, Focusable, InteractiveElement, IntoElement,
-    KeyBinding, ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px,
+    App, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, KeyBinding,
+    ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_kit::component::{
     Disableable, Sizable, WindowExt,
@@ -13,7 +13,7 @@ use gpui_kit::component::{
 use crate::{
     grid_view::GridView,
     keys::TextToSend,
-    passwords::Passwords,
+    passwords::{Passwords, SavedPassword, StoreFailed},
     paste_prompt::ask_to_leave_out,
     pasted_text::text_to_paste,
     session::{ConnectionStatus, Session},
@@ -38,6 +38,8 @@ pub struct LiveWindow {
     session: Entity<Session>,
     grid: Entity<GridView>,
     settings: Option<SettingsAccess>,
+    last_status: ConnectionStatus,
+    saved_password: SavedPassword,
     password_notice: Option<&'static str>,
     paste_prompt: Option<DialogId>,
 }
@@ -46,8 +48,7 @@ impl LiveWindow {
     pub fn new(session: Entity<Session>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.bind_keys(["ctrl-shift-v", "shift-insert"].map(|key| KeyBinding::new(key, Paste, None)));
         cx.observe_in(&session, window, |this, _, window, cx| {
-            this.close_the_paste_prompt_without_a_connection(window, cx);
-            cx.notify();
+            this.follow_the_connection(window, cx);
         })
         .detach();
         let model = session.read(cx).model().clone();
@@ -59,9 +60,11 @@ impl LiveWindow {
         cx.observe(&grid, |_, _, cx| cx.notify()).detach();
         window.focus(&grid.focus_handle(cx), cx);
         Self {
+            last_status: session.read(cx).status(),
             session,
             grid,
             settings: None,
+            saved_password: SavedPassword::Missing,
             password_notice: None,
             paste_prompt: None,
         }
@@ -73,7 +76,8 @@ impl LiveWindow {
         passwords: Entity<Passwords>,
         cx: &mut Context<Self>,
     ) {
-        cx.observe(&passwords, |_, _, cx| cx.notify()).detach();
+        cx.observe(&passwords, |this, _, cx| this.look_for_the_password(cx))
+            .detach();
         let this = cx.weak_entity();
         self.settings = Some(SettingsAccess {
             store,
@@ -82,6 +86,7 @@ impl LiveWindow {
                 let _ = this.update(cx, |this, cx| this.connect_to(&site, window, cx));
             })),
         });
+        self.look_for_the_password(cx);
     }
 
     pub fn grid(&self) -> &Entity<GridView> {
@@ -102,35 +107,57 @@ impl LiveWindow {
         window.focus(&self.grid.focus_handle(cx), cx);
     }
 
-    fn offers_the_password(&self, cx: &App) -> bool {
+    fn can_send(&self, cx: &App) -> bool {
+        self.session.read(cx).status() == ConnectionStatus::Connected
+            && !self.grid.read(cx).is_composing()
+    }
+
+    fn follow_the_connection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_the_paste_prompt_without_a_connection(window, cx);
+        let status = self.session.read(cx).status();
+        if self.last_status != status {
+            self.last_status = status;
+            self.look_for_the_password(cx);
+        }
+        cx.notify();
+    }
+
+    fn look_for_the_password(&mut self, cx: &mut Context<Self>) {
         let session = self.session.read(cx);
-        session.status() == ConnectionStatus::Connected
-            && session
-                .site()
-                .zip(self.settings.as_ref())
-                .is_some_and(|(site, settings)| settings.passwords.read(cx).is_saved(site))
+        self.saved_password = match &self.settings {
+            Some(settings) if session.status() == ConnectionStatus::Connected => {
+                settings.passwords.read(cx).look_for(session.site())
+            }
+            _ => SavedPassword::Missing,
+        };
+        self.password_notice =
+            (self.saved_password == SavedPassword::Unreadable).then_some("讀不到存的密碼");
+        cx.notify();
+    }
+
+    fn offers_the_password(&self, cx: &App) -> bool {
+        self.saved_password != SavedPassword::Missing && !self.session.read(cx).password_was_sent()
     }
 
     fn send_password(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let session = self.session.read(cx);
-        if session.status() != ConnectionStatus::Connected
-            || session.is_pasting()
-            || self.grid.read(cx).is_composing()
-        {
-            return;
-        }
-        let Some((site, settings)) = session.site().zip(self.settings.as_ref()) else {
+        let Some(settings) = self.settings.as_ref().filter(|_| self.can_send(cx)) else {
             return;
         };
-        self.password_notice = match settings.passwords.read(cx).read(site) {
+        let password = settings
+            .passwords
+            .read(cx)
+            .read(self.session.read(cx).site());
+        self.password_notice = match password {
             Ok(Some(password)) => {
-                self.session.update(cx, |session, _| {
-                    session.send(password.reveal().as_bytes().to_vec());
-                });
+                self.session
+                    .update(cx, |session, cx| session.send_password(&password, cx));
                 None
             }
-            Ok(None) => Some("認證管理員裡已經沒有這個站台的密碼"),
-            Err(_) => Some("讀不到存的密碼，沒有送出"),
+            Ok(None) => {
+                self.saved_password = SavedPassword::Missing;
+                Some("認證管理員裡已經沒有這個站台的密碼")
+            }
+            Err(StoreFailed) => Some("讀不到存的密碼，沒有送出"),
         };
         window.focus(&self.grid.focus_handle(cx), cx);
         cx.notify();
@@ -143,9 +170,7 @@ impl LiveWindow {
     }
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
-        if self.session.read(cx).status() != ConnectionStatus::Connected
-            || self.grid.read(cx).is_composing()
-        {
+        if !self.can_send(cx) {
             return;
         }
         let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
@@ -184,30 +209,26 @@ impl LiveWindow {
         let (status, is_pasting) = (session.status(), session.is_pasting());
         let grid = self.grid.read(cx);
         let (notice, is_composing) = (grid.not_sent_notice(), grid.is_composing());
-        let host = session.site().map(|site| site.host().to_owned());
+        let host = session.site().host().to_owned();
         status_bar(status_text(status))
-            .when_some(host, |bar, host| {
-                bar.left(div().max_w(px(LONGEST_HOST)).truncate().child(host))
+            .left(div().max_w(px(LONGEST_HOST)).truncate().child(host))
+            .when(self.offers_the_password(cx), |bar| {
+                bar.left(
+                    Button::new(SEND_PASSWORD_BUTTON)
+                        .small()
+                        .label("送出密碼")
+                        .disabled(is_pasting || is_composing)
+                        .debug_selector(|| SEND_PASSWORD_BUTTON.to_owned())
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.send_password(window, cx)),
+                        ),
+                )
             })
             .when_some(self.password_notice, |bar, notice| {
                 bar.left(
                     div()
                         .debug_selector(|| PASSWORD_NOTICE.to_owned())
                         .child(notice),
-                )
-            })
-            .when(self.offers_the_password(cx), |bar| {
-                bar.right(
-                    Button::new(SEND_PASSWORD_BUTTON)
-                        .small()
-                        .label("送出密碼")
-                        .disabled(is_pasting || is_composing)
-                        .debug_selector(|| SEND_PASSWORD_BUTTON.to_owned())
-                        .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
-                            if event.click_count() < 2 {
-                                this.send_password(window, cx);
-                            }
-                        })),
                 )
             })
             .when_some(notice, |bar, notice| {
@@ -245,8 +266,7 @@ impl LiveWindow {
                 )
             })
             .when_some(self.settings.as_ref(), |bar, settings| {
-                bar.right(settings.sites_button())
-                    .right(settings.settings_button())
+                settings.add_buttons_to(bar)
             })
     }
 }

@@ -13,9 +13,9 @@ use bbs_app::session::{ConnectionStatus, Session};
 use bbs_app::settings::Settings;
 use bbs_app::settings_store::SettingsStore;
 use bbs_app::site::Site;
-use bbs_net::ConnectOptions;
 use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{FakeServer, endpoint_at};
+use bbs_net::{ConnectOptions, Endpoint};
 use gpui::{AppContext, Entity, EntityInputHandler, Modifiers, TestAppContext};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -68,10 +68,17 @@ fn site_refusing_with(body: &'static str) -> SocketAddr {
     address
 }
 
+fn to(endpoint: Endpoint) -> Destination {
+    Destination {
+        options: ConnectOptions::new(endpoint),
+        site: Site::ptt(),
+    }
+}
+
 fn type_password_in_the_window(log: &Path, cx: &mut TestAppContext) {
     let site = FakeServer::start(Recording::default());
     cx.update(gpui_kit::init);
-    let session = cx.new(|cx| Session::start(ConnectOptions::new(site.endpoint()), cx));
+    let session = cx.new(|cx| Session::start(to(site.endpoint()), cx));
     wait_for_status(&session, ConnectionStatus::Connected, cx);
     let shown = session.clone();
     let (live, window) = cx.add_window_view(|window, cx| LiveWindow::new(shown, window, cx));
@@ -100,11 +107,7 @@ fn send_a_saved_password(cx: &mut TestAppContext) {
     saved
         .save(&site, &Password::new("correcthorse").unwrap())
         .unwrap();
-    let destination = Destination {
-        options: ConnectOptions::new(server.endpoint()),
-        site: Some(site),
-    };
-    let session = cx.new(|cx| Session::start(destination, cx));
+    let session = cx.new(|cx| Session::start(to(server.endpoint()), cx));
     wait_for_status(&session, ConnectionStatus::Connected, cx);
     let store = cx.new(|_| SettingsStore::unsaved(Settings::default()));
     let passwords = cx.new(|_| saved);
@@ -174,14 +177,14 @@ fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppCo
             bytes: b"private-mail\x1b[?7777h\x1b[8888z".to_vec(),
         }],
     });
-    let session = cx.new(|cx| Session::start(ConnectOptions::new(site.endpoint()), cx));
+    let session = cx.new(|cx| Session::start(to(site.endpoint()), cx));
     wait_for_status(&session, ConnectionStatus::Connected, cx);
     site.hang_up();
     let page = wait_for_status(&session, ConnectionStatus::Disconnected, cx);
     assert!(page.contains("private-mail"));
 
     let refusing = endpoint_at(site_refusing_with("private-mail"));
-    let session = cx.new(|cx| Session::start(ConnectOptions::new(refusing), cx));
+    let session = cx.new(|cx| Session::start(to(refusing), cx));
     wait_for_status(&session, ConnectionStatus::Unreachable, cx);
 
     type_password_in_the_window(&path, cx);

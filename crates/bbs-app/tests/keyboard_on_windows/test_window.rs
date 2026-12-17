@@ -1,7 +1,9 @@
 use std::time::{Duration, Instant};
 
+use bbs_app::destination::Destination;
 use bbs_app::grid_view::{INITIAL_HEIGHT, INITIAL_WIDTH};
 use bbs_app::session::{ConnectionStatus, Session};
+use bbs_app::site::Site;
 use bbs_net::ConnectOptions;
 use bbs_net::test_support::FakeServer;
 use gpui::{
@@ -282,7 +284,11 @@ pub async fn wait_until(what: &str, cx: &mut AsyncApp, done: impl Fn(&mut AsyncA
 }
 
 pub async fn connected_session(site: &FakeServer, cx: &mut AsyncApp) -> Entity<Session> {
-    let session = cx.new(|cx| Session::start(ConnectOptions::new(site.endpoint()), cx));
+    let destination = Destination {
+        options: ConnectOptions::new(site.endpoint()),
+        site: Site::ptt(),
+    };
+    let session = cx.new(|cx| Session::start(destination, cx));
     wait_until("connection", cx, |cx| {
         session.read_with(cx, |session, _| session.status()) == ConnectionStatus::Connected
     })

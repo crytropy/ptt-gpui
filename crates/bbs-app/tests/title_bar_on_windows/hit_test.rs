@@ -6,7 +6,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     HTMINBUTTON, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT,
 };
 
-use crate::test_window::TestWindow;
+use crate::test_window::{Dialog, TestWindow};
 
 fn parts_along(
     window: &TestWindow,
@@ -46,6 +46,22 @@ pub async fn windows_knows_every_part_of_the_title_bar(cx: &mut AsyncApp) {
         "the page starts right below the title bar"
     );
     println!("title bar from left to right {across:?}, from top to bottom {down:?}");
+}
+
+pub async fn the_buttons_stay_above_every_dialog(cx: &mut AsyncApp) {
+    for dialog in Dialog::ALL {
+        let window = TestWindow::open_hidden(cx).await;
+        window.open_dialog(dialog, cx).await;
+        let middle = window.scaled(TITLE_BAR_HEIGHT / 2.0);
+        let width = window.client_size().0;
+        let across = parts_along(&window, (0..width).map(|x| (x, middle)));
+        assert_eq!(
+            names(&across),
+            [HTCAPTION, HTMINBUTTON, HTMAXBUTTON, HTCLOSE],
+            "with {dialog:?} open: {across:?}"
+        );
+        println!("with {dialog:?} open, the title bar is {across:?}");
+    }
 }
 
 pub async fn the_window_resizes_at_every_edge(cx: &mut AsyncApp) {

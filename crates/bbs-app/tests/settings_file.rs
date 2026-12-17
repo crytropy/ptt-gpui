@@ -138,15 +138,12 @@ fn an_empty_list_of_sites_still_connects_to_ptt() {
 
 #[test]
 fn a_broken_file_gives_the_defaults_and_says_which_line() {
-    let cases: [(&[u8], Option<usize>); 10] = [
+    let cases: [(&[u8], Option<usize>); 7] = [
         (b"cursor_blinks = ", Some(1)),
         (b"cursor_blinks = true\npalette = \"purple\"", Some(2)),
         (b"\n\ncursor_blinks = \"yes\"", Some(3)),
         (b"[font]\nsize = -3", Some(2)),
-        (b"[[sites]]\naddress = \"ws://example.invalid\"", Some(1)),
-        (b"[[sites]]\nencoding = \"utf-7\"", Some(2)),
-        (b"[[sites]]\nconnection = \"ssh\"", Some(1)),
-        (b"[[sites]]\nencoding = \"utf-8\"", Some(1)),
+        (b"sites = \"wss://example.invalid\"", Some(1)),
         (b"\xff\xfe\x00", None),
         (b"{\"json\": true}", Some(1)),
     ];
@@ -160,6 +157,101 @@ fn a_broken_file_gives_the_defaults_and_says_which_line() {
             String::from_utf8_lossy(contents)
         );
     }
+}
+
+const TWO_USABLE_SITES_OF_SIX: &str = r#"palette = "vga"
+
+[[sites]]
+connection = "ssh"
+address = "wss://ssh.invalid/bbs"
+note = "kept as it is"
+
+[[sites]]
+connection = "websocket"
+address = "wss://one.invalid/bbs"
+encoding = "big5-uao"
+
+[[sites]]
+encoding = "utf-8"
+
+[[sites]]
+encoding = "utf-7"
+
+[[sites]]
+address = "ws://example.invalid"
+
+[[sites]]
+address = "wss://two.invalid/bbs"
+"#;
+
+#[test]
+fn a_site_that_cannot_be_used_leaves_the_other_settings_alone() {
+    let (settings, problem) = Folder::with(TWO_USABLE_SITES_OF_SIX).load();
+    assert_eq!(
+        problem,
+        Some(Problem::UnusableSites {
+            first_line: 3,
+            count: 4
+        })
+    );
+    assert_eq!(settings.palette, Palette::Vga);
+    assert_eq!(
+        listed(&settings),
+        ["wss://one.invalid/bbs", "wss://two.invalid/bbs"]
+    );
+}
+
+#[test]
+fn a_site_that_cannot_be_used_stays_in_the_file() {
+    let folder = Folder::with(TWO_USABLE_SITES_OF_SIX);
+    let mut file = SettingsFile::at(folder.path.clone());
+    file.load();
+    let left = Some(Problem::UnusableSites {
+        first_line: 13,
+        count: 4,
+    });
+    for _ in 0..2 {
+        assert_eq!(file.save(&everything_changed()).unwrap(), left);
+    }
+    let expected = format!(
+        "{EVERYTHING_CHANGED}{}",
+        r#"
+[[sites]]
+address = "wss://ssh.invalid/bbs"
+connection = "ssh"
+note = "kept as it is"
+
+[[sites]]
+encoding = "utf-8"
+
+[[sites]]
+encoding = "utf-7"
+
+[[sites]]
+address = "ws://example.invalid"
+"#
+    );
+    assert_eq!(fs::read_to_string(&folder.path).unwrap(), expected);
+    assert_eq!(folder.load(), (everything_changed(), left));
+    assert_eq!(folder.files(), ["settings.toml"]);
+}
+
+#[test]
+fn something_that_is_no_site_at_all_stays_in_the_file_too() {
+    let folder = Folder::with("sites = [\"wss://one.invalid\", 3]");
+    let mut file = SettingsFile::at(folder.path.clone());
+    let (settings, problem) = file.load();
+    let left_on = |first_line| {
+        Some(Problem::UnusableSites {
+            first_line,
+            count: 2,
+        })
+    };
+    assert_eq!((settings.site(), problem), (Site::ptt(), left_on(1)));
+    file.save(&settings).unwrap();
+    let written = fs::read_to_string(&folder.path).unwrap();
+    assert!(written.contains("\"wss://one.invalid\", 3"), "{written}");
+    assert_eq!(folder.load(), (settings, left_on(3)));
 }
 
 #[test]
@@ -213,6 +305,10 @@ fn an_address_is_encrypted_names_a_host_and_has_no_login_in_it() {
         ("wss://me:hunter2@example.invalid/bbs", SiteError::HasLogin),
         ("wss://me@example.invalid", SiteError::HasLogin),
     ];
+    let longest = format!("wss://{}", "x".repeat(506));
+    assert!(Site::websocket(&longest).is_ok());
+    let too_long = Site::websocket(&format!("{longest}x"));
+    assert_eq!(too_long, Err(SiteError::TooLong));
     for (address, error) in refused {
         assert_eq!(Site::websocket(address), Err(error), "{address}");
     }

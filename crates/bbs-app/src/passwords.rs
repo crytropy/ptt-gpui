@@ -1,4 +1,4 @@
-use std::{cell::RefCell, collections::HashMap, fmt};
+use std::fmt;
 
 use crate::site::Site;
 
@@ -43,17 +43,22 @@ pub trait PasswordStore {
     fn delete(&self, name: &str) -> Result<(), StoreFailed>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SavedPassword {
+    Missing,
+    Present,
+    Unreadable,
+}
+
 #[derive(Default)]
 pub struct Passwords {
     store: Option<Box<dyn PasswordStore>>,
-    known: RefCell<HashMap<String, bool>>,
 }
 
 impl Passwords {
     pub fn kept_in(store: impl PasswordStore + 'static) -> Self {
         Self {
             store: Some(Box::new(store)),
-            known: RefCell::default(),
         }
     }
 
@@ -71,42 +76,30 @@ impl Passwords {
         self.store.is_some()
     }
 
-    pub fn is_saved(&self, site: &Site) -> bool {
-        let name = site.password_name();
-        let known = self.known.borrow().get(&name).copied();
-        known.unwrap_or_else(|| matches!(self.read(site), Ok(Some(_))))
-    }
-
-    pub fn look_again(&self) {
-        self.known.borrow_mut().clear();
+    pub fn look_for(&self, site: &Site) -> SavedPassword {
+        match self.read(site) {
+            Ok(Some(_)) => SavedPassword::Present,
+            Ok(None) => SavedPassword::Missing,
+            Err(StoreFailed) => SavedPassword::Unreadable,
+        }
     }
 
     pub fn read(&self, site: &Site) -> Result<Option<Password>, StoreFailed> {
-        let Some(store) = &self.store else {
-            return Ok(None);
-        };
-        let name = site.password_name();
-        let password = store.read(&name);
-        let is_saved = matches!(password, Ok(Some(_)));
-        self.known.borrow_mut().insert(name, is_saved);
-        password
+        match &self.store {
+            Some(store) => store.read(&site.password_name()),
+            None => Ok(None),
+        }
     }
 
     pub fn save(&self, site: &Site, password: &Password) -> Result<(), StoreFailed> {
         let store = self.store.as_ref().ok_or(StoreFailed)?;
-        let name = site.password_name();
-        store.write(&name, password)?;
-        self.known.borrow_mut().insert(name, true);
-        Ok(())
+        store.write(&site.password_name(), password)
     }
 
     pub fn delete(&self, site: &Site) -> Result<(), StoreFailed> {
-        let Some(store) = &self.store else {
-            return Ok(());
-        };
-        let name = site.password_name();
-        store.delete(&name)?;
-        self.known.borrow_mut().insert(name, false);
-        Ok(())
+        match &self.store {
+            Some(store) => store.delete(&site.password_name()),
+            None => Ok(()),
+        }
     }
 }

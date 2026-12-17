@@ -82,7 +82,7 @@ impl Element for GridElement {
         let page = view.shown_page(cx);
         PreparedGrid {
             placement,
-            plan: PaintPlan::in_colors(look.palette, &page, placement.metrics, self.visible),
+            plan: PaintPlan::new(look.palette, &page, placement.metrics, self.visible),
             highlight: view.mouse_selection.highlight(&page, placement.metrics),
             hitbox: window.insert_hitbox(bounds, HitboxBehavior::Normal),
         }

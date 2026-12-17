@@ -1,7 +1,7 @@
 use gpui::{App, Entity};
 
 use crate::{
-    passwords::{Password, Passwords},
+    passwords::{Password, Passwords, SavedPassword},
     settings_store::SettingsStore,
     site::Site,
 };
@@ -33,10 +33,13 @@ pub fn put_site(
             PasswordChoice::Save(password) => passwords
                 .save(&site, password)
                 .map_err(|_| SiteChangeError::PasswordNotSaved)?,
-            PasswordChoice::DoNotSave if passwords.is_saved(&site) => passwords
-                .delete(&site)
-                .map_err(|_| SiteChangeError::PasswordNotDeleted)?,
-            PasswordChoice::DoNotSave => {}
+            PasswordChoice::DoNotSave => {
+                if passwords.look_for(&site) != SavedPassword::Missing {
+                    passwords
+                        .delete(&site)
+                        .map_err(|_| SiteChangeError::PasswordNotDeleted)?;
+                }
+            }
         }
         let moved_from = replacing.filter(|old| old.password_name() != site.password_name());
         if let Some(old) = moved_from

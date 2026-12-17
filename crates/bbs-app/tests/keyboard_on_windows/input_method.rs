@@ -2,11 +2,16 @@ use std::time::Duration;
 
 use bbs_app::grid_view::GridView;
 use bbs_app::live_window::LiveWindow;
+use bbs_app::passwords::Passwords;
+use bbs_app::settings::Settings;
+use bbs_app::settings_store::SettingsStore;
+use bbs_app::site_form;
 use bbs_app::typing_trial::TypingTrial;
 use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::FakeServer;
 use bbs_screen::{COLUMNS, ROWS};
 use gpui::{AppContext, AsyncApp, Entity, Focusable};
+use gpui_kit::component::WindowExt;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -267,30 +272,128 @@ pub async fn bopomofo_keeps_the_order_of_fast_typing(cx: &mut AsyncApp) {
     println!("{BURSTS} bursts of Chinese and keys kept their order");
 }
 
+struct Trial {
+    window: TestWindow,
+    trial: Entity<TypingTrial>,
+}
+
+impl Trial {
+    async fn open(cx: &mut AsyncApp) -> Self {
+        let opened = cx.new(|_| None);
+        let opening = opened.clone();
+        let window = TestWindow::open_in_front(cx, move |window, cx| {
+            let built = cx.new(|cx| TypingTrial::new(window, cx));
+            opening.write(cx, Some(built.clone()));
+            built
+        })
+        .await;
+        let trial = opened.read_with(cx, |trial, _| trial.clone()).unwrap();
+        Self { window, trial }
+    }
+
+    fn move_to_the_field(&self, cx: &mut AsyncApp) {
+        let trial = self.trial.clone();
+        cx.update_window(self.window.gpui, |_, window, cx| {
+            let field = trial.read(cx).field().focus_handle(cx);
+            window.focus(&field, cx);
+        })
+        .unwrap();
+    }
+
+    fn in_the_field(&self, cx: &mut AsyncApp) -> String {
+        let field = self.trial.read_with(cx, |trial, _| trial.field().clone());
+        field.read_with(cx, |field, _| field.value().to_string())
+    }
+
+    fn on_the_grid(&self, cx: &mut AsyncApp) -> String {
+        let grid = self.trial.read_with(cx, |trial, _| trial.grid().clone());
+        grid.read_with(cx, |grid, cx| grid.shown_page(cx).snapshot())
+    }
+
+    fn sent(&self, cx: &mut AsyncApp) -> String {
+        self.trial.read_with(cx, |trial, _| trial.sent_in_hex())
+    }
+
+    async fn press(&self, pressed: &[VIRTUAL_KEY], cx: &mut AsyncApp) {
+        self.window.type_at_once(&keys(pressed));
+        cx.background_executor()
+            .timer(LONG_ENOUGH_FOR_THE_INPUT_METHOD)
+            .await;
+    }
+}
+
 pub async fn bopomofo_writes_chinese_in_a_component_library_field(cx: &mut AsyncApp) {
-    let trial = cx.new(|_| None);
-    let opened = trial.clone();
-    let window = TestWindow::open_in_front(cx, move |window, cx| {
-        let built = cx.new(|cx| TypingTrial::new(window, cx));
-        let focus = built.read(cx).field().focus_handle(cx);
-        window.focus(&focus, cx);
-        opened.write(cx, Some(built.clone()));
-        built
-    })
-    .await;
-    let trial = trial.read_with(cx, |trial, _| trial.clone()).unwrap();
-    let field = trial.read_with(cx, |trial, _| trial.field().clone());
-    window.write_chinese(cx).await;
-    window.type_at_once(&keys(&NI_HAO));
+    let typing = Trial::open(cx).await;
+    typing.move_to_the_field(cx);
+    typing.window.write_chinese(cx).await;
+    typing.window.type_at_once(&keys(&NI_HAO));
     wait_until("composition in the field", cx, |cx| {
-        field.read_with(cx, |field, _| field.value().as_ref() == "你好")
+        typing.in_the_field(cx) == "你好"
     })
     .await;
-    window.type_at_once(&keys(&[VK_LEFT, VK_RETURN, VK_LEFT, VK_BACK]));
+    typing
+        .window
+        .type_at_once(&keys(&[VK_LEFT, VK_RETURN, VK_LEFT, VK_BACK]));
     wait_until("confirmed text in the field", cx, |cx| {
-        field.read_with(cx, |field, _| field.value().as_ref() == "好")
+        typing.in_the_field(cx) == "好"
     })
     .await;
-    assert_eq!(trial.read_with(cx, |trial, _| trial.sent_in_hex()), "");
+    assert_eq!(typing.sent(cx), "");
     println!("Microsoft Bopomofo wrote Chinese in a gpui-kit field");
+}
+
+pub async fn leaving_the_grid_takes_no_composition_along(cx: &mut AsyncApp) {
+    let typing = Trial::open(cx).await;
+    typing.window.write_chinese(cx).await;
+    typing.window.type_at_once(&keys(&NI_HAO));
+    wait_until("composition on the grid", cx, |cx| {
+        typing.on_the_grid(cx).contains("你好")
+    })
+    .await;
+
+    typing.move_to_the_field(cx);
+    cx.background_executor()
+        .timer(LONG_ENOUGH_FOR_THE_INPUT_METHOD)
+        .await;
+    assert!(!typing.on_the_grid(cx).contains("你好"));
+    typing.press(&[VK_RETURN], cx).await;
+    assert_eq!(typing.in_the_field(cx), "", "after leaving the grid");
+    assert_eq!(typing.sent(cx), "", "after leaving the grid");
+
+    typing.window.write_chinese(cx).await;
+    typing.press(&NI_HAO, cx).await;
+    typing.press(&[VK_RETURN], cx).await;
+    assert_eq!(typing.in_the_field(cx), "你好", "composing in the field");
+    assert_eq!(typing.sent(cx), "", "composing in the field");
+    println!("leaving the grid took nothing Microsoft Bopomofo was composing along");
+}
+
+pub async fn opening_the_site_form_takes_no_composition_along(cx: &mut AsyncApp) {
+    let typing = Trial::open(cx).await;
+    typing.window.write_chinese(cx).await;
+    typing.window.type_at_once(&keys(&NI_HAO));
+    wait_until("composition on the grid", cx, |cx| {
+        typing.on_the_grid(cx).contains("你好")
+    })
+    .await;
+
+    let store = cx.new(|_| SettingsStore::unsaved(Settings::default()));
+    let passwords = cx.new(|_| Passwords::default());
+    cx.update_window(typing.window.gpui, |_, window, cx| {
+        site_form::open(None, &store, &passwords, window, cx);
+    })
+    .unwrap();
+    cx.background_executor()
+        .timer(LONG_ENOUGH_FOR_THE_INPUT_METHOD)
+        .await;
+    typing.press(&[VK_END], cx).await;
+    let address = cx
+        .update_window(typing.window.gpui, |_, window, cx| {
+            let field = window.focused_input(cx).expect("the form has the keyboard");
+            field.as_input().unwrap().read(cx).value().to_string()
+        })
+        .unwrap();
+    assert_eq!(address, "wss://");
+    assert_eq!(typing.sent(cx), "");
+    println!("opening the site form took nothing Microsoft Bopomofo was composing along");
 }

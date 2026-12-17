@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, FocusHandle, InteractiveElement, KeyBinding, NoAction, ParentElement,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    App, FocusHandle, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled,
+    Window, div, px,
 };
 use gpui_kit::component::{
     WindowExt,
@@ -10,22 +10,24 @@ use gpui_kit::component::{
     dialog::{DialogFooter, DialogId},
 };
 
-use crate::pasted_text::names_of;
+use crate::{
+    dialog_buttons::{KEY_CONTEXT, let_enter_press_the_focused_one},
+    pasted_text::names_of,
+};
 
 pub const PROMPT: &str = "paste-prompt";
 pub const PASTE_THE_REST_BUTTON: &str = "paste-the-rest";
 pub const CANCEL_BUTTON: &str = "cancel-paste";
-const KEY_CONTEXT: &str = "PastePrompt";
 const TALLEST_LIST: f32 = 200.0;
 
-pub(crate) fn ask_to_leave_out(
+pub fn ask_to_leave_out(
     without_code: &[char],
     focus_afterwards: FocusHandle,
     paste_the_rest: impl Fn(&mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) -> DialogId {
-    cx.bind_keys([KeyBinding::new("enter", NoAction, Some(KEY_CONTEXT))]);
+    let_enter_press_the_focused_one(cx);
     let names = names_of(without_code);
     let paste_the_rest = Rc::new(paste_the_rest);
     window.open_alert_dialog(cx, move |dialog, _, _| {

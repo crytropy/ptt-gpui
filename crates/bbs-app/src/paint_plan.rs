@@ -131,11 +131,7 @@ struct Ink {
 }
 
 impl PaintPlan {
-    pub fn new(model: &ScreenModel, metrics: CellMetrics, visible: Visible) -> Self {
-        Self::in_colors(Palette::default(), model, metrics, visible)
-    }
-
-    pub fn in_colors(
+    pub fn new(
         palette: Palette,
         model: &ScreenModel,
         metrics: CellMetrics,

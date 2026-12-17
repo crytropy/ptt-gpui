@@ -6,8 +6,8 @@ use bbs_app::session::ConnectionStatus;
 use bbs_net::ConnectOptions;
 use bbs_net::test_support::FakeServer;
 use gpui::{
-    Bounds, ClipboardItem, Context, EntityInputHandler, Pixels, TestAppContext, Window, bounds,
-    point, px, size,
+    Bounds, ClipboardItem, Context, EntityInputHandler, Focusable, Pixels, TestAppContext, Window,
+    bounds, point, px, size,
 };
 
 use crate::{Client, TIMEOUT, site_sending};
@@ -301,4 +301,21 @@ fn composition_disappears_when_the_grid_loses_focus(cx: &mut TestAppContext) {
     client.cx.update(|window, cx| window.blur(cx));
     client.cx.run_until_parked();
     assert_eq!(client.shown(), page);
+
+    assert!(!client.accepts_text_input());
+    client.confirm("ㄋ");
+    client.next_frame();
+    assert!(!client.accepts_text_input());
+    client.next_frame();
+    assert!(client.accepts_text_input());
+    let grid = client
+        .live
+        .read_with(client.cx, |live, _| live.grid().clone());
+    client.cx.update(|window, cx| {
+        let focus = grid.focus_handle(cx);
+        window.focus(&focus, cx);
+    });
+    client.cx.simulate_keystrokes("enter");
+    let upstream = site.wait_for_upstream(|bytes| bytes.ends_with(b"\r"), TIMEOUT);
+    assert_eq!(upstream, b"\r");
 }

@@ -1,7 +1,8 @@
 use bbs_net::Endpoint;
 use serde::{Deserialize, Serialize};
 
-const SCHEME: &str = "wss://";
+const LONGEST_PASSWORD_NAME: usize = 512;
+pub(crate) const SCHEME: &str = "wss://";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -55,6 +56,7 @@ pub enum SiteError {
     NotEncrypted,
     NoHost,
     HasLogin,
+    TooLong,
     NotBuiltYet,
 }
 
@@ -64,6 +66,7 @@ impl SiteError {
             Self::NotEncrypted => "位址要用 wss:// 開頭",
             Self::NoHost => "位址裡沒有主機名稱，或主機名稱有空白",
             Self::HasLogin => "位址裡不能放帳號和密碼",
+            Self::TooLong => "位址太長",
             Self::NotBuiltYet => "SSH 和 UTF-8 還沒做好，現在只能用 WebSocket 加 Big5-UAO",
         }
     }
@@ -110,11 +113,15 @@ impl Site {
         }
         let address = address.trim();
         check(host_and_port(address)?)?;
-        Ok(Self(Fields {
+        let site = Self(Fields {
             connection,
             address: address.to_owned(),
             encoding,
-        }))
+        });
+        if site.password_name().len() > LONGEST_PASSWORD_NAME {
+            return Err(SiteError::TooLong);
+        }
+        Ok(site)
     }
 
     pub fn connection(&self) -> ConnectionKind {

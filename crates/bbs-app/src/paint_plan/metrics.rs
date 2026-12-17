@@ -15,11 +15,7 @@ pub struct CellMetrics {
 }
 
 impl CellMetrics {
-    pub fn fitting(width: i32, height: i32) -> Self {
-        Self::fitting_up_to(None, width, height)
-    }
-
-    pub fn fitting_up_to(font_size: Option<f32>, width: i32, height: i32) -> Self {
+    pub fn fitting(font_size: Option<f32>, width: i32, height: i32) -> Self {
         let widest = width / COLUMNS as i32;
         let widest = font_size.map_or(widest, |size| widest.min(cell_width_for(size)));
         (SMALLEST_CELL_WIDTH + 1..=widest)

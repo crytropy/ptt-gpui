@@ -2,19 +2,16 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use bbs_app::titled_window::TITLE_BAR_HEIGHT;
+use bbs_app::win32_window::change_scale;
 use gpui::AsyncApp;
 use image::{RgbaImage, imageops};
-use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
-    SendMessageW, USER_DEFAULT_SCREEN_DPI, WM_DPICHANGED,
-};
+use windows::Win32::Foundation::RECT;
 
 use crate::test_window::TestWindow;
 
 const LARGEST_ROUNDING_DIFFERENCE: u8 = 1;
 
 fn move_to_a_screen_at(window: &TestWindow, scale: f32, ratio: f32) {
-    let dpi = (USER_DEFAULT_SCREEN_DPI as f32 * scale) as usize;
     let outer = window.outer();
     let scaled = |length: i32| (length as f32 * ratio).round() as i32;
     let suggested = RECT {
@@ -22,14 +19,7 @@ fn move_to_a_screen_at(window: &TestWindow, scale: f32, ratio: f32) {
         bottom: outer.top + scaled(outer.bottom - outer.top),
         ..outer
     };
-    unsafe {
-        SendMessageW(
-            window.win32,
-            WM_DPICHANGED,
-            Some(WPARAM(dpi << 16 | dpi)),
-            Some(LPARAM(&raw const suggested as isize)),
-        );
-    }
+    change_scale(window.win32, scale, suggested);
 }
 
 fn window_that_never_moved(scale: f32, (width, height): (u32, u32)) -> RgbaImage {

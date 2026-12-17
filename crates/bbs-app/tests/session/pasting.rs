@@ -7,7 +7,7 @@ use bbs_app::session::ConnectionStatus;
 use bbs_app::upstream::PAUSE_BETWEEN_PIECES;
 use bbs_net::ConnectOptions;
 use bbs_net::test_support::FakeServer;
-use gpui::{ClipboardItem, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, TestAppContext};
+use gpui::{ClipboardItem, KeyDownEvent, KeyUpEvent, Keystroke, TestAppContext};
 
 use crate::{Client, TIMEOUT, script, site_sending};
 
@@ -59,14 +59,8 @@ impl Client<'_> {
         );
     }
 
-    fn shows(&mut self, selector: &'static str) -> bool {
-        self.cx.run_until_parked();
-        self.cx.debug_bounds(selector).is_some()
-    }
-
-    fn click(&mut self, selector: &'static str) {
-        let place = self.cx.debug_bounds(selector).expect(selector);
-        self.cx.simulate_click(place.center(), Modifiers::none());
+    fn click_and_wait(&mut self, selector: &'static str) {
+        self.click(selector);
         self.pass(LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE);
     }
 }
@@ -161,7 +155,7 @@ fn stopping_drops_everything_still_waiting(cx: &mut TestAppContext) {
     let text = letters(BYTES_PER_PIECE * 3);
     client.paste(&text);
     client.cx.simulate_input("waiting");
-    client.click(STOP_PASTING_BUTTON);
+    client.click_and_wait(STOP_PASTING_BUTTON);
     assert!(!client.shows(PASTE_NOTICE));
     client.send_everything();
     let first_piece = &text.as_bytes()[..BYTES_PER_PIECE];
@@ -233,7 +227,7 @@ fn nothing_is_sent_until_the_person_agrees_to_leave_characters_out(cx: &mut Test
     client.cx.simulate_input("abc");
     client.send_everything();
     assert_site_has(&site, b"");
-    client.click(PASTE_THE_REST_BUTTON);
+    client.click_and_wait(PASTE_THE_REST_BUTTON);
     assert!(!client.shows(PROMPT));
     client.cx.simulate_input("x");
     client.send_everything();
@@ -245,7 +239,7 @@ fn cancelling_sends_nothing_and_gives_the_keyboard_back(cx: &mut TestAppContext)
     let site = site_sending(&[]);
     let mut client = connected(&site, cx);
     client.paste("好😀");
-    client.click(CANCEL_BUTTON);
+    client.click_and_wait(CANCEL_BUTTON);
     for key in ["escape", "enter"] {
         assert!(!client.shows(PROMPT));
         client.paste("好😀");

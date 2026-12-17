@@ -3,22 +3,51 @@ use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 
 use gpui::Context;
+use serde::{Deserialize, Serialize};
+use toml::Spanned;
 
-use crate::settings::Settings;
+use crate::{
+    palette::Palette,
+    settings::{FontSettings, Settings},
+    site::Site,
+};
 
-const BROKEN_FILE: &str = "settings.broken.toml";
+pub(crate) const BROKEN_FILE: &str = "settings.broken.toml";
 const UNFINISHED_FILE: &str = "settings.toml.new";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Problem {
     Unreadable { line: Option<usize> },
+    UnusableSites { first_line: usize, count: usize },
     NotSaved,
     NowhereToSave,
+}
+
+#[derive(Deserialize)]
+struct ListedSites {
+    #[serde(default)]
+    sites: Vec<Spanned<toml::Value>>,
+}
+
+#[derive(Serialize)]
+struct Written<'a> {
+    cursor_blinks: bool,
+    palette: Palette,
+    font: &'a FontSettings,
+    sites: Vec<WrittenSite<'a>>,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum WrittenSite<'a> {
+    Usable(&'a Site),
+    Unusable(&'a toml::Value),
 }
 
 pub struct SettingsFile {
     path: PathBuf,
     is_broken: bool,
+    unusable_sites: Vec<toml::Value>,
 }
 
 impl SettingsFile {
@@ -26,13 +55,14 @@ impl SettingsFile {
         Self {
             path,
             is_broken: false,
+            unusable_sites: Vec::new(),
         }
     }
 
     pub fn load(&mut self) -> (Settings, Option<Problem>) {
         let problem = match fs::read_to_string(&self.path) {
-            Ok(text) => match toml::from_str(&text) {
-                Ok(settings) => return (settings, None),
+            Ok(text) => match self.parse(&text) {
+                Ok(loaded) => return loaded,
                 Err(error) => Problem::Unreadable {
                     line: error.span().map(|span| line_at(&text, span.start)),
                 },
@@ -48,18 +78,49 @@ impl SettingsFile {
         (Settings::default(), Some(problem))
     }
 
-    pub fn save(&mut self, settings: &Settings) -> io::Result<()> {
-        let text = toml::to_string(settings).map_err(io::Error::other)?;
+    fn parse(&mut self, text: &str) -> Result<(Settings, Option<Problem>), toml::de::Error> {
+        let settings = toml::from_str(text)?;
+        let mut unusable = toml::from_str::<ListedSites>(text)?.sites;
+        unusable.retain(|site| site.get_ref().clone().try_into::<Site>().is_err());
+        let problem = unusable.first().map(|site| Problem::UnusableSites {
+            first_line: line_at(text, site.span().start),
+            count: unusable.len(),
+        });
+        if let Some(problem) = problem {
+            tracing::error!("some sites are left out of the list: {problem:?}");
+        }
+        self.unusable_sites = unusable.into_iter().map(Spanned::into_inner).collect();
+        Ok((settings, problem))
+    }
+
+    pub fn save(&mut self, settings: &Settings) -> io::Result<Option<Problem>> {
+        let Settings {
+            cursor_blinks,
+            palette,
+            font,
+            sites,
+        } = settings;
+        let usable = sites.iter().map(WrittenSite::Usable);
+        let unusable = self.unusable_sites.iter().map(WrittenSite::Unusable);
+        let text = toml::to_string(&Written {
+            cursor_blinks: *cursor_blinks,
+            palette: *palette,
+            font,
+            sites: usable.chain(unusable).collect(),
+        })
+        .map_err(io::Error::other)?;
         if let Some(folder) = self.path.parent() {
             fs::create_dir_all(folder)?;
         }
         let unfinished = self.path.with_file_name(UNFINISHED_FILE);
-        fs::write(&unfinished, text)?;
+        fs::write(&unfinished, &text)?;
         if self.is_broken {
             fs::rename(&self.path, self.path.with_file_name(BROKEN_FILE))?;
             self.is_broken = false;
         }
-        fs::rename(&unfinished, &self.path)
+        fs::rename(&unfinished, &self.path)?;
+        let (_, problem) = self.parse(&text).map_err(io::Error::other)?;
+        Ok(problem)
     }
 }
 
@@ -111,9 +172,9 @@ impl SettingsStore {
             return;
         }
         if let Some(file) = &mut self.file {
-            self.problem = file.save(&self.settings).err().map(|error| {
+            self.problem = file.save(&self.settings).unwrap_or_else(|error| {
                 tracing::error!("could not save the settings: {error}");
-                Problem::NotSaved
+                Some(Problem::NotSaved)
             });
         }
         cx.notify();

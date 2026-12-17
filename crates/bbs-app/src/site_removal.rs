@@ -1,6 +1,6 @@
 use gpui::{
-    App, AppContext, Context, Entity, InteractiveElement, IntoElement, KeyBinding, NoAction,
-    ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px,
+    App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
+    Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_kit::component::{
     Sizable, WindowExt,
@@ -10,19 +10,18 @@ use gpui_kit::component::{
 };
 
 use crate::{
-    bundled_font, passwords::Passwords, settings_store::SettingsStore, site::Site,
+    bundled_font,
+    dialog_buttons::{KEY_CONTEXT, let_enter_press_the_focused_one},
+    passwords::Passwords,
+    settings_store::SettingsStore,
+    site::Site,
     site_changes::remove_site,
 };
 
 pub const REMOVE_BUTTON: &str = "remove-site";
 pub const KEEP_BUTTON: &str = "keep-site";
 pub const REMOVAL_ERROR: &str = "site-removal-error";
-pub(crate) const KEY_CONTEXT: &str = "SiteDialog";
 const WIDTH: f32 = 480.0;
-
-pub(crate) fn let_enter_press_the_focused_button(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("enter", NoAction, Some(KEY_CONTEXT))]);
-}
 
 struct Removal {
     site: Site,
@@ -38,7 +37,7 @@ pub fn ask(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let_enter_press_the_focused_button(cx);
+    let_enter_press_the_focused_one(cx);
     let removal = cx.new(|_| Removal {
         site,
         store: store.clone(),

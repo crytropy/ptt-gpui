@@ -1,0 +1,196 @@
+# 2026-12-17, scripts/windows-vm.sh, Parallels VM (Windows 11 ARM, 4 threads) on an Apple M5 Pro Mac. No other builds ran on the Mac.
+# ptt-performance, dev (debug) and release in turns, commit 91b64ce.
+# The load of the Mac (time, 1, 5 and 15 minute load average):
+#   14:35:27 { 0.84 1.04 1.31 }
+#   14:35:57 { 0.77 1.01 1.29 }
+#   14:36:27 { 0.96 1.02 1.28 }
+#   14:36:58 { 1.05 1.03 1.27 }
+#   14:37:28 { 0.90 1.00 1.25 }
+#   14:37:58 { 1.30 1.08 1.27 }
+#   14:38:28 { 1.00 1.02 1.24 }
+#   14:38:58 { 0.88 1.00 1.23 }
+#   14:39:28 { 1.09 1.04 1.24 }
+#   14:39:58 { 1.25 1.09 1.24 }
+#   14:40:28 { 1.30 1.11 1.25 }
+#   14:40:58 { 1.07 1.07 1.23 }
+#   14:41:28 { 1.05 1.06 1.22 }
+#   14:41:58 { 1.22 1.09 1.22 }
+#   14:42:28 { 1.00 1.04 1.20 }
+#   14:42:58 { 1.17 1.09 1.21 }
+
+##### 14:36:56 performance round 1 debug
+[2m2026-12-17T06:37:00.373135Z[0m [31mERROR[0m [2m[0m[2m:[0m 此應用程式要求了某操作，該操作所依賴的 SDK 元件遺失了或不相符。 (0x887A002D)
+[2m2026-12-17T06:37:00.376370Z[0m [33m WARN[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Failed to get DXGI debug interface. DirectX debugging features will be disabled.
+build: dev profile
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, cloaked
+
+paging: 59.8 FPS, 2 dropped; 616 pages played, 616 frames shown; processor: 7% this program, 1% other programs
+  first time, 28 frames: one takes median 4.9 ms, 99% 39.3 ms, slowest 39.3 ms; 3 over 16.7 ms
+  after that, 588 frames: one takes median 3.4 ms, 99% 8.3 ms, slowest 8.7 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 6% this program, 1% other programs
+  first time, 2 frames: one takes median 4.4 ms, 99% 13.4 ms, slowest 13.4 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 4.1 ms, 99% 5.1 ms, slowest 9.4 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 11% this program, 0% other programs
+  first time, 8 frames: one takes median 7.6 ms, 99% 12.7 ms, slowest 12.7 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 7.6 ms, 99% 8.1 ms, slowest 8.3 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 5% this program, 3% other programs
+  first time, 13 frames: one takes median 3.4 ms, 99% 6.0 ms, slowest 6.0 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 3.4 ms, 99% 7.0 ms, slowest 8.2 ms; 0 over 16.7 ms
+
+zooming: 58.8 FPS, 15 dropped; 640 pages played, 640 frames shown; processor: 6% this program, 16% other programs
+  first time, 160 frames: one takes median 3.0 ms, 99% 31.7 ms, slowest 43.0 ms; 18 over 16.7 ms
+  after that, 480 frames: one takes median 2.9 ms, 99% 7.4 ms, slowest 11.5 ms; 0 over 16.7 ms
+
+new characters only: 8.4 FPS, 73 dropped; 13 pages played, 13 frames shown; processor: 18% this program, 18% other programs
+  first time, 13 frames: one takes median 113.3 ms, 99% 170.5 ms, slowest 170.5 ms; 13 over 16.7 ms
+##### 14:38:02 performance round 1 release
+build: release
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, cloaked
+
+paging: 59.9 FPS, 2 dropped; 616 pages played, 616 frames shown; processor: 5% this program, 3% other programs
+  first time, 28 frames: one takes median 4.0 ms, 99% 29.9 ms, slowest 29.9 ms; 2 over 16.7 ms
+  after that, 588 frames: one takes median 2.7 ms, 99% 7.2 ms, slowest 7.8 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 4% this program, 2% other programs
+  first time, 2 frames: one takes median 3.5 ms, 99% 7.9 ms, slowest 7.9 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 3.0 ms, 99% 4.9 ms, slowest 5.4 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 6% this program, 2% other programs
+  first time, 8 frames: one takes median 3.0 ms, 99% 5.7 ms, slowest 5.7 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 4.1 ms, 99% 4.9 ms, slowest 5.5 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 3% this program, 3% other programs
+  first time, 13 frames: one takes median 1.1 ms, 99% 3.4 ms, slowest 3.4 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.2 ms, 99% 4.3 ms, slowest 5.7 ms; 0 over 16.7 ms
+
+zooming: 59.3 FPS, 9 dropped; 640 pages played, 640 frames shown; processor: 4% this program, 17% other programs
+  first time, 160 frames: one takes median 2.4 ms, 99% 29.5 ms, slowest 56.5 ms; 19 over 16.7 ms
+  after that, 480 frames: one takes median 2.0 ms, 99% 5.8 ms, slowest 9.8 ms; 0 over 16.7 ms
+
+new characters only: 8.5 FPS, 73 dropped; 13 pages played, 13 frames shown; processor: 14% this program, 18% other programs
+  first time, 13 frames: one takes median 109.3 ms, 99% 167.1 ms, slowest 167.1 ms; 13 over 16.7 ms
+##### 14:39:07 performance round 2 debug
+[2m2026-12-17T06:39:07.248732Z[0m [31mERROR[0m [2m[0m[2m:[0m 此應用程式要求了某操作，該操作所依賴的 SDK 元件遺失了或不相符。 (0x887A002D)
+[2m2026-12-17T06:39:07.248999Z[0m [33m WARN[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Failed to get DXGI debug interface. DirectX debugging features will be disabled.
+build: dev profile
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, cloaked
+
+paging: 59.9 FPS, 1 dropped; 616 pages played, 616 frames shown; processor: 7% this program, 1% other programs
+  first time, 28 frames: one takes median 4.9 ms, 99% 30.1 ms, slowest 30.1 ms; 2 over 16.7 ms
+  after that, 588 frames: one takes median 3.4 ms, 99% 8.5 ms, slowest 9.2 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 6% this program, 1% other programs
+  first time, 2 frames: one takes median 4.8 ms, 99% 11.8 ms, slowest 11.8 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 4.1 ms, 99% 5.0 ms, slowest 5.5 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 12% this program, 1% other programs
+  first time, 8 frames: one takes median 7.9 ms, 99% 11.7 ms, slowest 11.7 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 7.9 ms, 99% 8.6 ms, slowest 9.0 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 6% this program, 1% other programs
+  first time, 13 frames: one takes median 3.6 ms, 99% 8.1 ms, slowest 8.1 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 3.5 ms, 99% 7.1 ms, slowest 10.7 ms; 0 over 16.7 ms
+
+zooming: 59.3 FPS, 8 dropped; 640 pages played, 640 frames shown; processor: 6% this program, 18% other programs
+  first time, 160 frames: one takes median 3.0 ms, 99% 27.8 ms, slowest 56.7 ms; 20 over 16.7 ms
+  after that, 480 frames: one takes median 3.0 ms, 99% 7.4 ms, slowest 12.4 ms; 0 over 16.7 ms
+
+new characters only: 8.7 FPS, 71 dropped; 13 pages played, 13 frames shown; processor: 17% this program, 17% other programs
+  first time, 13 frames: one takes median 109.3 ms, 99% 157.1 ms, slowest 157.1 ms; 13 over 16.7 ms
+##### 14:40:08 performance round 2 release
+build: release
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, cloaked
+
+paging: 60.0 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 5% this program, 3% other programs
+  first time, 28 frames: one takes median 4.0 ms, 99% 20.9 ms, slowest 20.9 ms; 2 over 16.7 ms
+  after that, 588 frames: one takes median 2.7 ms, 99% 7.1 ms, slowest 7.5 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 5% this program, 3% other programs
+  first time, 2 frames: one takes median 3.5 ms, 99% 7.2 ms, slowest 7.2 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 3.0 ms, 99% 4.5 ms, slowest 5.0 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 6% this program, 2% other programs
+  first time, 8 frames: one takes median 3.0 ms, 99% 5.7 ms, slowest 5.7 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 4.0 ms, 99% 5.2 ms, slowest 5.8 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 2% this program, 3% other programs
+  first time, 13 frames: one takes median 1.1 ms, 99% 8.8 ms, slowest 8.8 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.2 ms, 99% 3.4 ms, slowest 4.7 ms; 0 over 16.7 ms
+
+zooming: 58.5 FPS, 19 dropped; 640 pages played, 640 frames shown; processor: 4% this program, 19% other programs
+  first time, 160 frames: one takes median 2.3 ms, 99% 56.0 ms, slowest 119.0 ms; 26 over 16.7 ms
+  after that, 480 frames: one takes median 1.9 ms, 99% 5.5 ms, slowest 10.7 ms; 0 over 16.7 ms
+
+new characters only: 9.0 FPS, 66 dropped; 13 pages played, 13 frames shown; processor: 17% this program, 18% other programs
+  first time, 13 frames: one takes median 103.8 ms, 99% 163.1 ms, slowest 163.1 ms; 13 over 16.7 ms
+##### 14:41:10 performance round 3 debug
+[2m2026-12-17T06:41:10.494982Z[0m [31mERROR[0m [2m[0m[2m:[0m 此應用程式要求了某操作，該操作所依賴的 SDK 元件遺失了或不相符。 (0x887A002D)
+[2m2026-12-17T06:41:10.495280Z[0m [33m WARN[0m [2mgpui_renderer_d3d11::directx_devices[0m[2m:[0m Failed to get DXGI debug interface. DirectX debugging features will be disabled.
+build: dev profile
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, cloaked
+
+paging: 60.0 FPS, 1 dropped; 616 pages played, 616 frames shown; processor: 6% this program, 3% other programs
+  first time, 28 frames: one takes median 4.7 ms, 99% 29.3 ms, slowest 29.3 ms; 2 over 16.7 ms
+  after that, 588 frames: one takes median 3.4 ms, 99% 8.5 ms, slowest 8.8 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 6% this program, 2% other programs
+  first time, 2 frames: one takes median 4.5 ms, 99% 13.1 ms, slowest 13.1 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 4.2 ms, 99% 5.1 ms, slowest 5.4 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 12% this program, 2% other programs
+  first time, 8 frames: one takes median 8.2 ms, 99% 11.7 ms, slowest 11.7 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 8.0 ms, 99% 8.7 ms, slowest 9.1 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 5% this program, 3% other programs
+  first time, 13 frames: one takes median 3.6 ms, 99% 6.3 ms, slowest 6.3 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 3.3 ms, 99% 6.9 ms, slowest 8.8 ms; 0 over 16.7 ms
+
+zooming: 59.4 FPS, 8 dropped; 640 pages played, 640 frames shown; processor: 6% this program, 17% other programs
+  first time, 160 frames: one takes median 3.1 ms, 99% 27.4 ms, slowest 58.9 ms; 22 over 16.7 ms
+  after that, 480 frames: one takes median 3.0 ms, 99% 7.5 ms, slowest 12.2 ms; 0 over 16.7 ms
+
+new characters only: 8.6 FPS, 72 dropped; 13 pages played, 13 frames shown; processor: 17% this program, 17% other programs
+  first time, 13 frames: one takes median 108.3 ms, 99% 158.2 ms, slowest 158.2 ms; 13 over 16.7 ms
+##### 14:42:11 performance round 3 release
+build: release
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, cloaked
+
+paging: 60.0 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 5% this program, 2% other programs
+  first time, 28 frames: one takes median 4.0 ms, 99% 20.7 ms, slowest 20.7 ms; 2 over 16.7 ms
+  after that, 588 frames: one takes median 2.7 ms, 99% 7.2 ms, slowest 7.6 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 5% this program, 2% other programs
+  first time, 2 frames: one takes median 3.1 ms, 99% 7.0 ms, slowest 7.0 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 3.0 ms, 99% 5.0 ms, slowest 5.4 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 6% this program, 1% other programs
+  first time, 8 frames: one takes median 2.9 ms, 99% 5.6 ms, slowest 5.6 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 4.0 ms, 99% 5.3 ms, slowest 6.0 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 2% this program, 3% other programs
+  first time, 13 frames: one takes median 1.1 ms, 99% 3.6 ms, slowest 3.6 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.2 ms, 99% 3.2 ms, slowest 4.7 ms; 0 over 16.7 ms
+
+zooming: 59.4 FPS, 6 dropped; 640 pages played, 640 frames shown; processor: 4% this program, 18% other programs
+  first time, 160 frames: one takes median 2.3 ms, 99% 40.7 ms, slowest 55.8 ms; 21 over 16.7 ms
+  after that, 480 frames: one takes median 2.0 ms, 99% 6.1 ms, slowest 12.9 ms; 0 over 16.7 ms
+
+new characters only: 8.5 FPS, 71 dropped; 13 pages played, 13 frames shown; processor: 15% this program, 22% other programs
+  first time, 13 frames: one takes median 109.7 ms, 99% 167.9 ms, slowest 167.9 ms; 13 over 16.7 ms
+##### 14:43:13 end
+exit 0

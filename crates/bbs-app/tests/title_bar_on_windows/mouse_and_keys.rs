@@ -12,7 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::real_input::{click, double_click, drag, press, press_with_the_windows_key};
-use crate::test_window::{TestWindow, wait_until};
+use crate::test_window::{Dialog, TestWindow, wait_until};
 
 const LONG_ENOUGH_TO_SNAP: Duration = Duration::from_millis(1200);
 
@@ -95,8 +95,14 @@ pub async fn double_clicking_the_title_bar_maximizes_and_restores(cx: &mut Async
     println!("double clicking the title bar maximized and restored the window");
 }
 
-pub async fn the_buttons_minimize_maximize_restore_and_close(cx: &mut AsyncApp) {
+pub async fn the_buttons_minimize_maximize_restore_and_close(
+    dialog: Option<Dialog>,
+    cx: &mut AsyncApp,
+) {
     let window = open_in_front(cx).await;
+    if let Some(dialog) = dialog {
+        window.open_dialog(dialog, cx).await;
+    }
     let before = window.outer();
     click(middle_of(&window, HTMINBUTTON), cx).await;
     wait_until("minimized window", cx, || is_minimized(&window)).await;
@@ -120,7 +126,9 @@ pub async fn the_buttons_minimize_maximize_restore_and_close(cx: &mut AsyncApp) 
         !unsafe { IsWindow(Some(window.win32)) }.as_bool()
     })
     .await;
-    println!("the buttons minimized, maximized, restored and closed the window");
+    println!(
+        "the buttons minimized, maximized, restored and closed the window, dialog: {dialog:?}"
+    );
 }
 
 async fn placements_after(
@@ -171,7 +179,5 @@ pub async fn windows_key_and_arrows_work_as_with_a_system_title_bar(cx: &mut Asy
             .count();
         println!("Win with {arrows:?}: {with_own_title_bar:?}");
     }
-    if moved == 0 {
-        println!("::warning::skipped: Win+arrow moves no window on this machine");
-    }
+    assert!(moved > 0, "Win+arrow moves no window on this machine");
 }
