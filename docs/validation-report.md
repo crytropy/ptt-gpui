@@ -607,8 +607,8 @@ Windows 的判定（Windows 11 的 Parallels 虛擬機，dev profile，commit 79
 
 Windows 的判定（Windows 11 的 Parallels 虛擬機）：
 
-- `scripts/windows-vm.sh` 在 commit 4473fbd 全部通過，沒有跳過的測試。裡面有一個測試真的在認證管理員存、讀、換、刪密碼，用只有測試才會用的名稱。
-- **正式版**（`--release`，commit e410a7b，8 MB 堆疊）：`bbs-app.exe --fake-page --try-typing` 打開後，用視窗訊息按「站台」、編輯、刪除、「設定」，四個都畫出來，程式一直開著，log 是空的。視窗放在螢幕外面、沒有搶焦點。正式版在 1 MB 堆疊下會不會當，沒有試。
+- `scripts/windows-vm.sh` 在 commit ed35d23 全部通過，沒有跳過的測試。裡面有一個測試真的在認證管理員存、讀、換、刪密碼，用只有測試才會用的名稱。
+- **正式版**（`--release`，commit ed35d23，8 MB 堆疊）：`bbs-app.exe --fake-page --try-typing` 打開後，用視窗訊息按「站台」、編輯、刪除、「設定」，四個都畫出來，程式一直開著，log 是空的。視窗放在螢幕外面、沒有搶焦點。正式版在 1 MB 堆疊下會不會當，沒有試。
 - 正式版的 `bbs-app.exe` 只試了打開對話框，沒有在裡面存密碼，也沒有連線。
 
 | **站台**清單 | 編輯**站台** |
