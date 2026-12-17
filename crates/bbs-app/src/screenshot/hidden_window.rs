@@ -1,22 +1,23 @@
 use std::{cell::RefCell, rc::Rc};
 
-use anyhow::{Context, Result, anyhow, ensure};
+use anyhow::{Context, Result, ensure};
 use gpui::{
-    AppContext, AsyncApp, Bounds, QuitMode, TitlebarOptions, Window, WindowBounds, WindowOptions,
-    point, px, size,
+    AppContext, AsyncApp, Bounds, QuitMode, TitlebarOptions, WindowBounds, WindowOptions, point,
+    px, size,
 };
 use image::RgbaImage;
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::{
     Foundation::{HWND, LPARAM, RECT, WPARAM},
     UI::WindowsAndMessaging::{
-        GetClientRect, GetWindowRect, SWP_NOACTIVATE, SWP_NOSENDCHANGING, SWP_NOZORDER,
-        SendMessageW, SetWindowPos, USER_DEFAULT_SCREEN_DPI, WM_DPICHANGED,
+        GetWindowRect, SendMessageW, USER_DEFAULT_SCREEN_DPI, WM_DPICHANGED,
     },
 };
 
 use super::{Shot, TIME_TO_LIST_FONTS, prepare, window_content};
-use crate::grid_view::{INITIAL_HEIGHT, INITIAL_WIDTH};
+use crate::{
+    grid_view::{INITIAL_HEIGHT, INITIAL_WIDTH},
+    win32_window::{set_client_size, win32_handle},
+};
 
 pub fn capture(shot: Shot) -> Result<RgbaImage> {
     let outcome = Rc::new(RefCell::new(None));
@@ -72,15 +73,6 @@ async fn capture_hidden_window(shot: Shot, cx: &mut AsyncApp) -> Result<RgbaImag
     Ok(image)
 }
 
-fn win32_handle(window: &Window) -> Result<HWND> {
-    let handle = HasWindowHandle::window_handle(window)
-        .map_err(|error| anyhow!("no window handle: {error}"))?;
-    match handle.as_raw() {
-        RawWindowHandle::Win32(handle) => Ok(HWND(handle.hwnd.get() as *mut _)),
-        other => Err(anyhow!("not a Win32 window: {other:?}")),
-    }
-}
-
 fn set_scale_factor(handle: HWND, scale_factor: f32) -> Result<()> {
     let dpi = (USER_DEFAULT_SCREEN_DPI as f32 * scale_factor).round() as usize;
     let mut bounds = RECT::default();
@@ -92,24 +84,6 @@ fn set_scale_factor(handle: HWND, scale_factor: f32) -> Result<()> {
             Some(WPARAM(dpi << 16 | dpi)),
             Some(LPARAM(&raw const bounds as isize)),
         );
-    }
-    Ok(())
-}
-
-fn set_client_size(handle: HWND, (width, height): (i32, i32)) -> Result<()> {
-    let (mut outer, mut client) = (RECT::default(), RECT::default());
-    unsafe {
-        GetWindowRect(handle, &mut outer)?;
-        GetClientRect(handle, &mut client)?;
-        SetWindowPos(
-            handle,
-            None,
-            outer.left,
-            outer.top,
-            width + (outer.right - outer.left) - client.right,
-            height + (outer.bottom - outer.top) - client.bottom,
-            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSENDCHANGING,
-        )?;
     }
     Ok(())
 }

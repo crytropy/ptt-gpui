@@ -25,10 +25,19 @@ tracing-subscriber = "0.3"
 raw-window-handle = { version = "0.6", optional = true }
 windows = { version = "0.62", optional = true, features = [
     "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 
 [features]
+performance = [
+    "bbs-net/replay",
+    "dep:anyhow",
+    "dep:raw-window-handle",
+    "dep:windows",
+]
 screenshot = [
     "bbs-net/replay",
     "dep:anyhow",
@@ -46,8 +55,17 @@ name = "ptt-screenshot"
 path = "src/bin/ptt-screenshot.rs"
 required-features = ["screenshot"]
 
+[[bin]]
+name = "ptt-performance"
+path = "src/bin/ptt-performance/main.rs"
+required-features = ["performance"]
+
 [[test]]
 name = "blinking"
+required-features = ["screenshot"]
+
+[[test]]
+name = "performance"
 required-features = ["screenshot"]
 
 [[test]]
