@@ -1,5 +1,11 @@
 #[cfg(windows)]
+mod changing_scale;
+#[cfg(windows)]
 mod hit_test;
+#[cfg(windows)]
+mod mouse_and_keys;
+#[cfg(windows)]
+mod real_input;
 #[cfg(windows)]
 mod test_window;
 
@@ -21,6 +27,11 @@ fn main() {
         cx.spawn(async move |cx| {
             hit_test::windows_knows_every_part_of_the_title_bar(cx).await;
             hit_test::the_window_resizes_at_every_edge(cx).await;
+            changing_scale::the_grid_is_the_same_after_moving_between_screens(cx).await;
+            mouse_and_keys::dragging_the_title_bar_moves_the_window(cx).await;
+            mouse_and_keys::double_clicking_the_title_bar_maximizes_and_restores(cx).await;
+            mouse_and_keys::the_buttons_minimize_maximize_restore_and_close(cx).await;
+            mouse_and_keys::windows_key_and_arrows_work_as_with_a_system_title_bar(cx).await;
             exit(0);
         })
         .detach();

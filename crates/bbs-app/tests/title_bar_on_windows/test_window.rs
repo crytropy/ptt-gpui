@@ -7,13 +7,17 @@ use bbs_app::grid_view::GridView;
 use bbs_app::paint_plan::Visible;
 use bbs_app::titled_window;
 use gpui::{AnyWindowHandle, AppContext, AsyncApp, Focusable, Window, WindowOptions};
+use image::RgbaImage;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::ClientToScreen;
+use windows::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
+use windows::Win32::Graphics::Gdi::{
+    ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, GetWindowRect, HTCAPTION, SendMessageW, USER_DEFAULT_SCREEN_DPI, WM_NCHITTEST,
-    WM_NCMOUSEMOVE,
+    GetClientRect, GetForegroundWindow, GetWindowRect, HTCAPTION, IsIconic, IsZoomed, SendMessageW,
+    SetForegroundWindow, USER_DEFAULT_SCREEN_DPI, WM_NCHITTEST, WM_NCMOUSEMOVE,
 };
 
 const TICK: Duration = Duration::from_millis(5);
@@ -35,7 +39,32 @@ impl TestWindow {
         Self::open(options, cx).await
     }
 
-    pub async fn open(options: WindowOptions, cx: &mut AsyncApp) -> Self {
+    pub async fn open_in_front(options: WindowOptions, cx: &mut AsyncApp) -> Self {
+        let window = Self::open(options, cx).await;
+        window.bring_to_front(cx).await;
+        window
+    }
+
+    pub fn is_in_front(&self) -> bool {
+        unsafe { GetForegroundWindow() == self.win32 }
+    }
+
+    pub async fn bring_to_front(&self, cx: &mut AsyncApp) {
+        wait_until("window in front", cx, || {
+            if !self.is_in_front() {
+                let _ = unsafe { SetForegroundWindow(self.win32) };
+            }
+            self.is_in_front()
+        })
+        .await;
+    }
+
+    pub fn close(self, cx: &mut AsyncApp) {
+        cx.update_window(self.gpui, |_, window, _| window.remove_window())
+            .expect("the window is still open");
+    }
+
+    async fn open(options: WindowOptions, cx: &mut AsyncApp) -> Self {
         let typed = Rc::new(RefCell::new(Vec::new()));
         let typing = typed.clone();
         let (gpui, _) = cx
@@ -77,6 +106,52 @@ impl TestWindow {
         let mut outer = RECT::default();
         unsafe { GetWindowRect(self.win32, &mut outer).unwrap() };
         outer
+    }
+
+    pub fn work_area(&self) -> RECT {
+        let mut monitor = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        unsafe {
+            let nearest = MonitorFromWindow(self.win32, MONITOR_DEFAULTTONEAREST);
+            assert!(GetMonitorInfoW(nearest, &mut monitor).as_bool());
+        }
+        monitor.rcWork
+    }
+
+    pub fn placement(&self) -> String {
+        let mut frame = RECT::default();
+        unsafe {
+            if IsIconic(self.win32).as_bool() {
+                return "minimized".to_owned();
+            }
+            DwmGetWindowAttribute(
+                self.win32,
+                DWMWA_EXTENDED_FRAME_BOUNDS,
+                (&raw mut frame).cast(),
+                size_of::<RECT>() as u32,
+            )
+            .unwrap();
+        }
+        let maximized = if unsafe { IsZoomed(self.win32) }.as_bool() {
+            "maximized "
+        } else {
+            ""
+        };
+        format!(
+            "{maximized}{},{} to {},{}",
+            frame.left, frame.top, frame.right, frame.bottom
+        )
+    }
+
+    pub fn picture(&self, cx: &mut AsyncApp) -> RgbaImage {
+        cx.update_window(self.gpui, |_, window, cx| {
+            window.draw(cx).clear(cx);
+            window.render_to_image()
+        })
+        .expect("the window is still open")
+        .expect("GPUI draws a picture")
     }
 
     pub fn on_screen(&self, x: i32, y: i32) -> POINT {
