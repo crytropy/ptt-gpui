@@ -14,6 +14,7 @@ use bbs_screen::ScreenModel;
 const USAGE: &str = "\
 usage:
   ptt-screenshot [--scale FACTOR] [--size WIDTHxHEIGHT] [--blinked-out]
+                 [--below-title-bar]
                  [--replay RECORDING [--at MILLIS]] OUT.png
       Draws a page in the background and saves it as a PNG.
       Without --replay, it is the fake page.
@@ -22,7 +23,9 @@ usage:
       FACTOR is the display scale: 1 (default), 1.25, 1.5, 2...
       WIDTHxHEIGHT is the size of the picture in pixels. Without --size, it is what the first
       window of bbs-app measures at that scale.
-      The cursor and blinking text are shown. With --blinked-out, they are hidden.";
+      The cursor and blinking text are shown. With --blinked-out, they are hidden.
+      With --below-title-bar, the grid is where a window of that size shows it, and the space
+      of the title bar is left empty.";
 
 const LARGEST_SIDE: u32 = 8192;
 
@@ -30,6 +33,7 @@ struct Request {
     scale_factor: f32,
     size: Option<(u32, u32)>,
     visible: Visible,
+    below_title_bar: bool,
     recording: Option<PathBuf>,
     until: Option<Duration>,
     path: PathBuf,
@@ -39,6 +43,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
     let mut scale_factor = 1.0;
     let mut size = None;
     let mut visible = Visible::EVERYTHING;
+    let mut below_title_bar = false;
     let mut recording = None;
     let mut until = None;
     let mut path = None;
@@ -52,6 +57,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
                     blinking_text: false,
                 };
             }
+            "--below-title-bar" => below_title_bar = true,
             "--replay" => recording = Some(PathBuf::from(arguments.next()?)),
             "--at" => until = Some(Duration::from_millis(arguments.next()?.parse().ok()?)),
             flag if flag.starts_with("--") => return None,
@@ -67,6 +73,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Request> {
         scale_factor,
         size,
         visible,
+        below_title_bar,
         recording,
         until,
         path: path?,
@@ -101,6 +108,7 @@ fn run(request: &Request) -> Result<()> {
         size: request
             .size
             .unwrap_or_else(|| screenshot::first_window_size(request.scale_factor)),
+        below_title_bar: request.below_title_bar,
     };
     screenshot::capture(shot)?.save(&request.path)?;
     Ok(())

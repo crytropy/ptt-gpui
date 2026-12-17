@@ -49,6 +49,7 @@ impl Render for TitledWindow {
             .child(
                 TitleBar::new()
                     .h(px(TITLE_BAR_HEIGHT))
+                    .border_b_0()
                     .when(cfg!(windows), |bar| bar.pl_0())
                     .child(div().pl_3().child(TITLE)),
             )

@@ -271,7 +271,7 @@ Save-InBackground 'blinked-out-main-menu' @('--replay', "`"$Recording`"", '--at'
 
 function Save-AtSizeOf([System.Drawing.Bitmap] $image, [string] $scale, [string] $path) {
     $size = "$($image.Width)x$($image.Height)"
-    $process = Start-Process $Screenshot -ArgumentList @('--scale', $scale, '--size', $size, "`"$path`"") -NoNewWindow -PassThru -Wait
+    $process = Start-Process $Screenshot -ArgumentList @('--below-title-bar', '--scale', $scale, '--size', $size, "`"$path`"") -NoNewWindow -PassThru -Wait
     if ($process.ExitCode -ne 0) { throw "ptt-screenshot could not draw $size at scale $scale" }
 }
 
@@ -302,7 +302,13 @@ function Start-OnDesktop([int] $percent) {
     $process
 }
 
-function Save-GridOnDesktop([System.Diagnostics.Process] $process, [int] $percent, [string] $name) {
+function Get-BelowTitleBar([System.Drawing.Bitmap] $window, [int] $percent) {
+    $titleBar = $titleBarHeight * $percent / 100
+    $below = New-Object System.Drawing.Rectangle 0, $titleBar, $window.Width, ($window.Height - $titleBar)
+    $window.Clone($below, $window.PixelFormat)
+}
+
+function Save-Desktop([System.Diagnostics.Process] $process, [int] $percent, [string] $name) {
     $window = $process.MainWindowHandle
     $form.Hide()
     [Desktop]::PinToCorner($window)
@@ -311,10 +317,8 @@ function Save-GridOnDesktop([System.Diagnostics.Process] $process, [int] $percen
     $client.Save("$Out\$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
     $dpi = [Desktop]::GetDpiForWindow($window)
     if ($dpi -ne $unscaledDpi * $percent / 100) { Fail "bbs-app.exe is at $dpi dpi, not at ${percent}%" }
-    $titleBar = $titleBarHeight * $percent / 100
-    $grid = New-Object System.Drawing.Rectangle 0, $titleBar, $client.Width, ($client.Height - $titleBar)
     $form.Show()
-    @{ Name = $name; Percent = $percent; Image = $client.Clone($grid, $client.PixelFormat) }
+    @{ Name = $name; Percent = $percent; Image = $client }
 }
 
 $onScreen = @()
@@ -324,7 +328,7 @@ foreach ($scale in $comparableScales) {
     Focus-Typist
     $process = Start-OnDesktop $percent
     if (-not $process) { continue }
-    $onScreen += Save-GridOnDesktop $process $percent "desktop-$percent"
+    $onScreen += Save-Desktop $process $percent "desktop-$percent"
     $process.Kill()
     $process.WaitForExit()
 }
@@ -336,7 +340,7 @@ if (Set-DisplayScale 100 0) {
         [Desktop]::Resize($process.MainWindowHandle, $sizeThatFitsAtEveryScale.Width, $sizeThatFitsAtEveryScale.Height)
         foreach ($scale in $comparableScales[2], $comparableScales[0], $comparableScales[1]) {
             if (-not (Set-DisplayScale $scale.Percent $scale.StepsAboveLowest)) { continue }
-            $onScreen += Save-GridOnDesktop $process $scale.Percent "desktop-changed-to-$($scale.Percent)"
+            $onScreen += Save-Desktop $process $scale.Percent "desktop-changed-to-$($scale.Percent)"
         }
         $process.Kill()
         $process.WaitForExit()
@@ -348,7 +352,7 @@ foreach ($shown in $onScreen) {
     $percent = $shown.Percent
     $sameSize = "$Out\background-like-$($shown.Name).png"
     Save-AtSizeOf $shown.Image ([string]($percent / 100)) $sameSize
-    $comparison = [Desktop]::Compare($shown.Image, (New-Object System.Drawing.Bitmap $sameSize))
+    $comparison = [Desktop]::Compare((Get-BelowTitleBar $shown.Image $percent), (Get-BelowTitleBar (New-Object System.Drawing.Bitmap $sameSize) $percent))
     Note "$($shown.Name), bbs-app.exe on screen at ${percent}% below its title bar, against a background screenshot taken at 100%: $comparison"
     if ($comparison.Left -ne $comparison.Right) { Fail "the pictures of $($shown.Name) are not the same size" }
     if ($comparison.LitPixels -eq 0) { Fail "$($shown.Name) is all black" }
