@@ -49,6 +49,9 @@ fn every_name_of_the_bundled_family_is_known() {
     assert_eq!(names, BTreeSet::from(known));
 }
 
+const INK_ABOVE_THE_BASELINE: i16 = 862;
+const INK_BELOW_THE_BASELINE: i16 = 223;
+
 fn ink_above_and_below_the_baseline(face: &Face, character: char) -> Option<(i16, i16)> {
     let ink = face.glyph_bounding_box(face.glyph_index(character)?)?;
     Some((ink.y_max, -ink.y_min))
@@ -76,8 +79,8 @@ fn a_line_is_just_high_enough_for_ascii_and_chinese_characters() {
         .chain(chinese)
         .filter_map(|character| ink_above_and_below_the_baseline(&face, character))
         .unzip();
-    assert_eq!(above.into_iter().max(), Some(862));
-    assert_eq!(below.into_iter().max(), Some(223));
+    assert_eq!(above.into_iter().max(), Some(INK_ABOVE_THE_BASELINE));
+    assert_eq!(below.into_iter().max(), Some(INK_BELOW_THE_BASELINE));
     assert_eq!(bundled_font::ABOVE_BASELINE_PER_EM, 0.862);
     assert_eq!(bundled_font::BELOW_BASELINE_PER_EM, 0.223);
 }
@@ -110,8 +113,8 @@ fn every_character_a_site_can_send_fits_its_cells_except_accented_capitals_and_s
         let outside = [
             -(ink.x_min + centering),
             ink.x_max + centering - cells,
-            ink.y_max - 862,
-            -223 - ink.y_min,
+            ink.y_max - INK_ABOVE_THE_BASELINE,
+            -INK_BELOW_THE_BASELINE - ink.y_min,
         ]
         .into_iter()
         .max()
