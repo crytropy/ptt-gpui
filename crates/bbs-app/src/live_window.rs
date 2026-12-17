@@ -10,6 +10,8 @@ use gpui_kit::component::{
 use crate::{
     grid_view::GridView,
     session::{ConnectionStatus, Session},
+    settings_page::settings_button,
+    settings_store::SettingsStore,
     status_bar::status_bar,
 };
 
@@ -19,6 +21,7 @@ pub const NOT_SENT_NOTICE: &str = "not-sent";
 pub struct LiveWindow {
     session: Entity<Session>,
     grid: Entity<GridView>,
+    settings: Option<Entity<SettingsStore>>,
 }
 
 impl LiveWindow {
@@ -32,7 +35,16 @@ impl LiveWindow {
         });
         cx.observe(&grid, |_, _, cx| cx.notify()).detach();
         window.focus(&grid.focus_handle(cx), cx);
-        Self { session, grid }
+        Self {
+            session,
+            grid,
+            settings: None,
+        }
+    }
+
+    pub fn with_settings(mut self, store: Entity<SettingsStore>) -> Self {
+        self.settings = Some(store);
+        self
     }
 
     pub fn grid(&self) -> &Entity<GridView> {
@@ -64,6 +76,9 @@ impl LiveWindow {
                         .debug_selector(|| RECONNECT_BUTTON.to_owned())
                         .on_click(cx.listener(|this, _, window, cx| this.reconnect(window, cx))),
                 )
+            })
+            .when_some(self.settings.as_ref(), |bar, store| {
+                bar.right(settings_button(store))
             })
     }
 }

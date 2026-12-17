@@ -74,6 +74,10 @@ impl Session {
         }
     }
 
+    pub fn connect_next_with(&mut self, options: ConnectOptions) {
+        self.options = options;
+    }
+
     pub fn reconnect(&mut self, cx: &mut Context<Self>) {
         if !self.status.can_reconnect() {
             return;

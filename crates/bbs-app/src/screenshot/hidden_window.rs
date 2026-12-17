@@ -15,16 +15,14 @@ use windows::Win32::{
     },
 };
 
-use super::Shot;
-use crate::{
-    bundled_font,
-    grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
-};
+use super::{Shot, TIME_TO_LIST_FONTS, prepare, window_content};
+use crate::grid_view::{INITIAL_HEIGHT, INITIAL_WIDTH};
 
 pub fn capture(shot: Shot) -> Result<RgbaImage> {
     let outcome = Rc::new(RefCell::new(None));
     let finished = outcome.clone();
     gpui_platform::application()
+        .with_assets(gpui_kit::assets::Assets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             cx.spawn(async move |cx| {
@@ -38,13 +36,10 @@ pub fn capture(shot: Shot) -> Result<RgbaImage> {
 }
 
 async fn capture_hidden_window(shot: Shot, cx: &mut AsyncApp) -> Result<RgbaImage> {
-    let Shot {
-        model,
-        visible,
-        scale_factor,
-        size: (width, height),
-    } = shot;
-    cx.update(|cx| bundled_font::install(cx))?;
+    let scale_factor = shot.scale_factor;
+    let (width, height) = shot.size;
+    let with_settings_page = shot.with_settings_page;
+    cx.update(prepare)?;
     let options = WindowOptions {
         show: false,
         focus: false,
@@ -56,17 +51,15 @@ async fn capture_hidden_window(shot: Shot, cx: &mut AsyncApp) -> Result<RgbaImag
         ..Default::default()
     };
     let window = cx
-        .update(|cx| {
-            cx.open_window(options, move |_, cx| {
-                let model = cx.new(|_| model);
-                cx.new(|cx| GridView::new(model, cx).still(visible))
-            })
-        })
+        .update(|cx| cx.open_window(options, move |window, cx| window_content(shot, window, cx)))
         .await?;
     let handle = window.update(cx, |_, window, _| win32_handle(window))??;
     let wanted = (width as i32, height as i32);
     set_scale_factor(handle, scale_factor)?;
     set_client_size(handle, wanted)?;
+    if with_settings_page {
+        cx.background_executor().timer(TIME_TO_LIST_FONTS).await;
+    }
     let image = cx.update_window(window.into(), |_, window, cx| {
         window.draw(cx).clear(cx);
         window.render_to_image()
