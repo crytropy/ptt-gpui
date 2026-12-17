@@ -462,11 +462,13 @@ notepad $result
 
 ## V-08 gpui-kit 夠做本專案的周邊介面嗎？
 
-結論：未驗（設定頁做完了，**站台**清單和密碼對話框還沒做，等 #20）
+結論：**可以但要繞路**（要的元件都有，缺的自己補；在 Windows 11 虛擬機上驗的，還沒有真人試過）
 
 ### 第一輪，設定頁（2026-12-17，#19）
 
 設定頁是一個對話框，從狀態列的「設定」按鈕打開。怎麼用、設定檔長什麼樣子在 `README.md`「設定」。
+
+這一輪的「連線」那一頁只有一個位址欄，#20 換成**站台**清單，下面講位址欄的是當時的做法。
 
 用到的 gpui-kit 1.0.0 元件：
 
@@ -506,11 +508,49 @@ Windows 的判定（Windows 11 的 Parallels 虛擬機，dev profile，commit 79
 
 兩張都是背景截圖，100%。細明體的字和框線都在自己的格子裡，沒有看到裁切。Mac 上也看過三種色盤、「連線」那一頁和 640 × 400 的小視窗。
 
-有測試的：`crates/bbs-app/tests/settings_page.rs` 在藏起來的視窗用滑鼠和鍵盤操作設定頁，檢查**格子畫面**有跟著變、重開後還在、打的字不會跑到**站台**、關掉後焦點回來、新的位址要重新連線才用；`crates/bbs-app/tests/settings_file.rs` 檢查設定檔壞掉、不存在、有密碼時怎麼辦；`crates/bbs-app/tests/font_choices.rs` 檢查字型。測試都用暫存資料夾，只有 `main.rs` 會去找 `%APPDATA%`，所以真的寫進 `%APPDATA%` 這一段沒有自動測試。
+有測試的：`crates/bbs-app/tests/settings_page/main.rs` 在藏起來的視窗用滑鼠和鍵盤操作設定頁，檢查**格子畫面**有跟著變、重開後還在、打的字不會跑到**站台**、關掉後焦點回來、新的位址要重新連線才用；`crates/bbs-app/tests/settings_file.rs` 檢查設定檔壞掉、不存在、有密碼時怎麼辦；`crates/bbs-app/tests/font_choices.rs` 檢查字型。測試都用暫存資料夾，只有 `main.rs` 會去找 `%APPDATA%`，所以真的寫進 `%APPDATA%` 這一段沒有自動測試。
+
+### 站台清單和密碼（2026-12-17，#20）
+
+怎麼用在 `README.md`「站台和密碼」，密碼怎麼存、什麼時候送在 `docs/adr/0005-a-saved-password-belongs-to-an-address.md`。
+
+多用到的 gpui-kit 元件：
+
+| 元件 | 用在哪裡 |
+| --- | --- |
+| `SettingItem::render` | 把**站台**清單放進設定頁的「連線」那一頁 |
+| `Settings::default_selected_index` | 按「站台」直接打開那一頁 |
+| `Dialog` 疊在 `Dialog` 上 | 設定頁上面再開表單；關掉上面那個，下面的還在 |
+| `open_alert_dialog` | 刪除前先問 |
+| `v_form`、`field`、`Input`、`RadioGroup`、`Checkbox` | 新增和編輯的表單 |
+| `InputState::masked` | 密碼欄。打的字看不到、複製不出來（測過） |
+| `Radio::disabled` | SSH 和 UTF-8 看得到但不能選 |
+
+要繞的路：
+
+- **對話框的 Enter**：焦點在「取消」上按 Enter 也會當成確定，跟貼上（#17）遇到的一樣。兩個新的對話框都用同一個做法：`on_ok` 回 `false`，再用 `NoAction` 把按鈕那一區的 Enter 還給有焦點的按鈕。
+- **清單的每一列自己排**：沒有試 gpui-kit 的 `List`。這裡只有幾列，每列有三個按鈕，用 `div` 加 `Button` 就夠了。
+- **表單的錯誤**：`Field::error` 只能掛在一個欄位上，存密碼失敗這種整張表單的錯誤自己用 `Alert` 放在捲動區外面，視窗矮的時候才看得到。
+
+時間（agent 做的，用時鐘量的，不是真人的時間）：從開始寫密碼、清單、表單、送出按鈕到 commit 是 392 秒，包含測試和在 Mac 上看圖。前面讀程式和寫**站台**設定的時間、後面等 Windows 虛擬機和寫文件的時間都沒有算進去。補缺口的時間沒有分開量，只知道在這 392 秒和 #19 的 409 秒以內，離一天的上限很遠。
+
+Windows 的判定（Windows 11 的 Parallels 虛擬機）：
+
+- `scripts/windows-vm.sh` 在 commit 4473fbd 全部通過，沒有跳過的測試。裡面有一個測試真的在認證管理員存、讀、換、刪密碼，用只有測試才會用的名稱。
+- **正式版**（`--release`，commit e410a7b，8 MB 堆疊）：`bbs-app.exe --fake-page --try-typing` 打開後，用視窗訊息按「站台」、編輯、刪除、「設定」，四個都畫出來，程式一直開著，log 是空的。視窗放在螢幕外面、沒有搶焦點。正式版在 1 MB 堆疊下會不會當，沒有試。
+- 正式版的 `bbs-app.exe` 只試了打開對話框，沒有在裡面存密碼，也沒有連線。
+
+| **站台**清單 | 編輯**站台** |
+| --- | --- |
+| ![站台清單](validation/v08-site-list-windows-100.png) | ![編輯站台](validation/v08-site-form-windows-100.png) |
+
+兩張都是正式版 `ptt-screenshot.exe` 的背景截圖，100%，密碼是假的。
+
+有測試的：`crates/bbs-app/tests/settings_page/sites.rs` 操作清單和表單，包括改位址、密碼刪不掉、存不進去、沒有認證管理員的時候；`crates/bbs-app/tests/session/saved_password.rs` 對假**站台**檢查按了才送、只送給存的那個**站台**、貼上途中不送、錄製檔裡沒有；`crates/bbs-app/tests/log_file.rs` 檢查 log 裡沒有；`crates/bbs-app/tests/passwords.rs` 檢查存密碼的地方。
 
 ### 要真人試的
 
-等這些改動合進 `main` 而且 CI 全綠之後，在 Windows 11 電腦上打開開始功能表的「Windows PowerShell」，整段貼上。要先裝好 `gh` 並用 `gh auth login` 登入。不會連線：
+等這些改動合進 `main` 而且 CI 全綠之後，在 Windows 11 電腦上打開開始功能表的「Windows PowerShell」，整段貼上。要先裝好 `gh` 並用 `gh auth login` 登入。第 1 到 8 步不會連線：
 
 ```powershell
 cd $env:TEMP
@@ -521,20 +561,29 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 & ".\$folder\bbs-app.exe" --fake-page --try-typing
 ```
 
-成功的樣子：印出 40 個字的 commit，跳出視窗，右下角有「設定」。
+成功的樣子：印出 40 個字的 commit，跳出視窗，右下角有「站台」和「設定」。
 
 1. 按「設定」。成功：跳出設定頁，程式沒有關掉。
-2. 色盤選 VGA、字型選細明體、字級選 18、關掉游標閃爍。成功：後面的**格子畫面**馬上跟著變，游標不閃。
-3. 到「連線」，把位址改成 `ws://example.invalid/bbs` 按 Enter。成功：出現紅框「位址要用 wss:// 開頭」，設定頁沒有關掉。按還原的按鈕，成功：變回 `wss://ws.ptt.cc/bbs`。
-4. 按 Esc，直接打 `a`。成功：最下面的位元組是 `61`。
-5. 關掉程式，貼上下面這行。成功：看得到 `palette = "vga"`、`size = 18`，沒有密碼。
+2. 色盤選 VGA、字型選細明體、字級選 18、關掉游標閃爍。成功：後面的**格子畫面**馬上跟著變，游標不閃。按 Esc，直接打 `a`。成功：最下面的位元組是 `61`。
+3. 按「站台」→「新增站台」，位址填 `ws://example.invalid/bbs` 按 Enter。成功：出現紅框「位址要用 wss:// 開頭」，表單沒有關掉。
+4. 位址改成 `wss://example.invalid/bbs`，勾「存密碼」，填 `test1234`，按「儲存」。成功：清單多一筆，寫著「存了密碼」，密碼欄從頭到尾只看到圓點。
+5. 不要關程式，再開一個 PowerShell 視窗貼上下面兩行。成功：第一行看得到 `wss://example.invalid/bbs.ptt-gpui`；第二行看得到 `palette = "vga"`、`size = 18` 和兩筆 `[[sites]]`，沒有 `test1234`。
 
    ```powershell
+   cmdkey /list | Select-String ptt-gpui
    Get-Content -Encoding UTF8 "$env:APPDATA\ptt-gpui\settings.toml"
    ```
 
-6. 再貼一次第一段的最後一行打開程式。成功：還是剛剛的樣子。
+6. 編輯那一筆，位址改成 `wss://example2.invalid/bbs`，按「儲存」。成功：出現紅框，說原本的密碼不會送到新的位址。按「取消」。
+7. 刪除 `example.invalid` 那一筆，再跑一次第 5 步的第一行。成功：什麼都沒印。
+8. 關掉程式，再貼一次第一段的最後一行打開。成功：顏色和字型還是剛剛的樣子，清單剩 PTT 一筆。
+9. 這一步會連上 PTT，要用自己的帳號。關掉程式，貼上下面這行：
 
+   ```powershell
+   & ".\$folder\bbs-app.exe"
+   ```
+
+   按「站台」，編輯 PTT，存自己的密碼。打好帳號按 Enter，看到要密碼時按「送出密碼」，再按 Enter。成功：按之前什麼都沒送，按了以後登入成功。不想留著密碼，就編輯 PTT、取消勾「存密碼」、按「儲存」。
 
 ## V-09 單一執行個體做得到嗎？
 
