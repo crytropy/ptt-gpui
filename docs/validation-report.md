@@ -282,7 +282,126 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 
 ## V-04 自訂 Element 的效能和彈性夠嗎？
 
-結論：未驗
+結論：**未驗**，要在有實體顯示卡的 Windows 11 上量過才能下。目前只在虛擬機量過，虛擬機的顯示卡是假的，不能回答效能問題。**雙色字做得出來**，這一半已經有依據（見下面）。
+
+### 第一輪（2026-12-17，#15）
+
+一個指令量完，印出下面表格的所有數字，不連**站台**：
+
+```
+cargo measure-performance
+```
+
+加 `--release` 量正式版。dev profile 用的是 `opt-level = 3` 那組設定（見 V-10）。程式在 `crates/bbs-app/src/bin/ptt-performance/`。
+
+做法：
+
+- 開一個真的視窗，照螢幕更新的節奏，每次更新換一頁。預設用 DWM 把視窗隱形（cloak）：Windows 照樣叫它畫，但看不到。加 `--show` 才看得到。兩種都用不搶焦點的方式打開。普通的藏起來（`show: false`）不行，Windows 不會叫它畫。
+- 「一幀的時間」是視窗處理 `WM_PAINT` 花的時間：解碼、更新**畫面模型**、排版、產生畫圖指令、交給顯示卡。縮放時再加上處理 `WM_SIZE` 和它引起的重畫。
+- 沒有量到的：顯示卡自己畫完要多久、DWM 合成、螢幕真的亮起來的時間。顯示卡如果跟不上，預期會反映在掉幀上，但沒有試過。
+- 「掉幀」是兩次開始畫的間隔裡，少了幾個 1/60 秒。
+- 讀 GPUI 0.3.0 的原始碼，它預設把沒有焦點的視窗限制在約 30 FPS。量的時候關掉這個限制，所以數字是有焦點時的能力；`bbs-app` 沒有改這個限制。
+
+| 情境 | 每一幀畫什麼 |
+| --- | --- |
+| 連續翻頁 | 錄製檔裡的 28 個新**頁面**，照順序重播 |
+| ANSI 圖（錄製檔） | 八卦板和 C_Chat 的進場圖輪流 |
+| ANSI 圖（最密） | 23 列全是雙色字，每一格每一幀都換顏色 |
+| 閃爍 | 23 列全是閃爍的字，每一幀都換字，同時每 0.5 秒消失、出現 |
+| 縮放 | 看板列表不變，每一幀視窗寬度變 8 點（640～1280 點來回） |
+| 全是新字 | 每一幀 920 個沒畫過的字，13 頁共 11,960 個。這是極端情況，規格沒有要求 |
+
+機器：Parallels 虛擬機（Windows 11，ARM，4 個執行緒），開在 Apple M5 Pro 的 Mac 上。顯示卡是 Parallels Display Adapter，60 Hz，視窗 1920 × 1440、縮放 200%、隱形。commit bc4fbf3。「負載」是虛擬機裡面的處理器用量，前面是這支程式，後面是其他程式。
+
+dev profile（`opt-level = 3`，三次裡的最後一次；Mac 的 load average 是 1.4～1.6）：
+
+| 情境 | FPS | 掉幀 | 第一次畫的最慢一幀 | 第一次超過 16.7 毫秒 | 之後：中位數 | 之後：99% | 之後：最慢 | 之後超過 16.7 毫秒 | 負載 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 連續翻頁 | 60.0 | 1 | 29.3 毫秒 | 28 幀裡 2 幀 | 5.2 毫秒 | 11.9 毫秒 | 12.8 毫秒 | 588 幀裡 0 幀 | 9% / 4% |
+| ANSI 圖（錄製檔） | 60.0 | 0 | 12.4 毫秒 | 2 幀裡 0 幀 | 6.3 毫秒 | 8.4 毫秒 | 9.9 毫秒 | 598 幀裡 0 幀 | 10% / 4% |
+| ANSI 圖（最密） | 60.0 | 0 | 16.4 毫秒 | 8 幀裡 0 幀 | 7.6 毫秒 | 8.5 毫秒 | 8.7 毫秒 | 592 幀裡 0 幀 | 11% / 2% |
+| 閃爍 | 60.0 | 0 | 5.9 毫秒 | 13 幀裡 0 幀 | 4.5 毫秒 | 10.1 毫秒 | 11.4 毫秒 | 598 幀裡 0 幀 | 8% / 3% |
+| 縮放 | 59.4 | 6 | 56.3 毫秒 | 160 幀裡 20 幀 | 4.3 毫秒 | 10.1 毫秒 | 12.3 毫秒 | 480 幀裡 0 幀 | 7% / 22% |
+| 全是新字 | 8.8 | 68 | 157.9 毫秒 | 13 幀裡 13 幀 | 沒有 | 沒有 | 沒有 | 沒有 | 17% / 18% |
+
+release（另外一次，那時 Mac 上有別的編譯；load average 排隊時 4.08，連後面的測試都跑完時 2.74，中間沒有記）：
+
+| 情境 | FPS | 掉幀 | 第一次畫的最慢一幀 | 第一次超過 16.7 毫秒 | 之後：中位數 | 之後：99% | 之後：最慢 | 之後超過 16.7 毫秒 | 負載 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 連續翻頁 | 59.9 | 2 | 26.8 毫秒 | 28 幀裡 3 幀 | 4.1 毫秒 | 11.3 毫秒 | 12.0 毫秒 | 588 幀裡 0 幀 | 8% / 4% |
+| ANSI 圖（錄製檔） | 60.0 | 0 | 9.3 毫秒 | 2 幀裡 0 幀 | 4.6 毫秒 | 6.1 毫秒 | 11.5 毫秒 | 598 幀裡 0 幀 | 7% / 4% |
+| ANSI 圖（最密） | 60.0 | 0 | 6.3 毫秒 | 8 幀裡 0 幀 | 6.2 毫秒 | 7.8 毫秒 | 8.5 毫秒 | 592 幀裡 0 幀 | 9% / 2% |
+| 閃爍 | 60.0 | 0 | 4.1 毫秒 | 13 幀裡 0 幀 | 1.2 毫秒 | 4.8 毫秒 | 6.8 毫秒 | 598 幀裡 0 幀 | 3% / 3% |
+| 縮放 | 56.0 | 46 | 141.1 毫秒 | 160 幀裡 48 幀 | 3.0 毫秒 | 9.2 毫秒 | 17.1 毫秒 | 480 幀裡 1 幀 | 5% / 29% |
+| 全是新字 | 9.3 | 67 | 162.3 毫秒 | 13 幀裡 13 幀 | 沒有 | 沒有 | 沒有 | 沒有 | 18% / 18% |
+
+FPS 和掉幀是整段的。「第一次」是字還沒畫過的那一輪，錄製檔的 ANSI 圖只有 2 幀。完整輸出和每一次的負載在 [v04-round1-windows-vm.txt](validation/v04-round1-windows-vm.txt)。
+
+在虛擬機看到的：
+
+- 字都畫過以後，整頁重畫在一幀（16.7 毫秒）以內：dev 版那三次每個情境的中位數都是 4～8 毫秒，最慢 14.8 毫秒。
+- 每次都慢的是第一次出現的字。全是新字時，一頁 920 個字約 106 毫秒，平均一個字約 0.12 毫秒。連續翻頁第一輪都有 2 幀超過。縮放時格子每變大一級，用到的字都要重新算圖，所以也會掉幀。
+- 數字會被別的工作影響。Mac 上同時有別的編譯時，dev 版最密的 ANSI 圖掉過 39、44 幀，有一幀 416 毫秒；安靜時六次都沒有掉幀。
+
+沒達到 60 FPS 時試過的做法：
+
+- 把 `gpui_renderer_d3d11`、`gpui_platform_windows` 也設成 `opt-level = 3`，跟原本的輪流各量三次：「全是新字」的中位數從 159、160、166 毫秒變成 112、107、106 毫秒，縮放的掉幀從 26、26、25 變成 9、7、6。字都畫過以後沒有差別。已經加進 dev profile。
+- 用 release，整個程式都最佳化：畫新字還是約 98 毫秒。時間花在哪裡沒有再拆。
+
+**決定：不先把常用字算好。** 理由：
+
+- 一個字約 0.12 毫秒，Big5 的 5,401 個常用字要在主執行緒算約 0.6 秒。
+- 算好的圖只能用在一種字級。字級跟著視窗大小走，所以視窗一變大小就要重算，最慢的縮放幫不到。
+- 記憶體：200% 縮放時一個字約 46 × 46 像素，每個像素 4 bytes 的話，5,401 個約 46 MB。閒置記憶體的門檻是 150 MB。這是估的，沒有量。
+- 不做的代價：每個視窗、每種字級，一個字慢一次。在虛擬機裡，連續翻頁的第一輪最慢一頁 27～31 毫秒，整段掉 1 幀。
+
+實體電腦量出來，如果「連續翻頁」的 first time 有超過 16.7 毫秒的幀，而且真人翻頁時感覺得到，再重新考慮。
+
+### 雙色字
+
+**做得出來。** 用內容遮罩把同一個字左右各裁一次、畫兩次。依據：
+
+- `crates/bbs-app/tests/screenshot.rs` 的 `the_replayed_pages_with_two_colored_characters_have_the_colors_in_their_snapshots` 和 `both_halves_of_a_replayed_two_colored_chinese_character_have_ink`：在 Windows 上重播錄製檔，七種視窗大小，逐格檢查左右半格的顏色，也檢查兩半都有筆畫。
+- V-02 看過的截圖。
+- 上面「ANSI 圖（最密）」那一列：整頁 920 個都是雙色字，虛擬機裡的中位數是 6～8 毫秒，安靜時沒有掉幀。
+
+### 要真人試的
+
+在有 Windows 11 的實體電腦上做（不是 Mac 裡的 Parallels），要有 Git 和 Rust（能編這個專案就行）。筆電要插電。先關掉其他程式，尤其是正在編譯的。打開開始功能表的「Windows PowerShell」，整段貼上。第一次要編譯，可能要十幾分鐘；量兩次，每次約 1 分鐘：
+
+```powershell
+cd $env:TEMP
+if (-not (Test-Path ptt-gpui-v04)) { git clone https://github.com/crytropy/ptt-gpui ptt-gpui-v04 }
+cd ptt-gpui-v04
+git fetch -q origin
+foreach ($branch in 'main', 'integration/issues-15-20', 'issue-15') {
+  git checkout -q --detach "origin/$branch"
+  if (Test-Path crates\bbs-app\src\bin\ptt-performance) { break }
+}
+cargo build --locked -p bbs-app --features performance --bin ptt-performance
+cargo build --locked --release -p bbs-app --features performance --bin ptt-performance
+$result = Join-Path $env:TEMP 'ptt-gpui-v04.txt'
+& {
+  git rev-parse HEAD
+  (Get-CimInstance Win32_Processor).Name
+  .\target\debug\ptt-performance.exe --show
+  .\target\release\ptt-performance.exe --show
+} | Tee-Object $result
+notepad $result
+```
+
+跑的時候會依序跳出 6 個視窗，跑兩輪。不要點、不要蓋住、不要最小化，也不要動滑鼠。
+
+成功的樣子：記事本打開，裡面有兩段，一段開頭是 `build: dev profile`，一段是 `build: release`，每段都有 6 個情境，最後一個是 `new characters only`。`graphics:` 那一行是你的顯示卡，沒有寫 `emulated`。少了任何一段就是失敗，把 PowerShell 印的字留下來。
+
+怎麼看結果：
+
+- `paging`、`recorded ANSI art`、`dense ANSI art`、`blinking`、`zooming` 五段都是 59.5 FPS 以上（螢幕超過 60 Hz 時會更高）、`0 dropped`，而且 `after that` 都是 `0 over 16.7 ms`：效能過關，V-04 可以寫「可以」。
+- 其他結果：先不下結論，把數字交給 agent。只有 `first time` 慢，就重新考慮要不要先算好常用字；`after that` 也慢，就要找別的原因。
+- `new characters only` 一定比較慢，只供參考，不算失敗。
+- 前四段的 `other programs` 超過 10% 就不算，關掉別的程式再跑一次。`zooming` 和 `new characters only` 在安靜的虛擬機裡也有 15～20%，不用管。
+
+把記事本的內容交給 agent，由它寫進這一題。
 
 ## V-05 tokio 和 GPUI 能共存嗎？
 
@@ -436,7 +555,7 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 
 `target/debug/bbs-app.exe` 大小：59,226,112 bytes（約 56 MB，dev 版）。
 
-dev profile 把 `gpui`、`gpui_platform`、`gpui_renderer_wgpu`、`ttf-parser` 設成 `opt-level = 3`。Windows 上 `gpui_platform_windows` 用的是 `gpui_renderer_d3d11`，`gpui_renderer_wgpu` 不在 Windows 的相依樹裡，所以那一條目前沒有作用。量 V-04 前要決定要不要把 `gpui_renderer_d3d11`、`gpui_platform_windows` 也加進去。
+dev profile 把 `gpui`、`gpui_platform`、`gpui_renderer_wgpu`、`ttf-parser` 設成 `opt-level = 3`。`gpui_renderer_wgpu` 不在 Windows 的相依樹裡，在 Windows 上沒有作用；Windows 用的是 `gpui_renderer_d3d11` 和 `gpui_platform_windows`。#15 決定把這兩個也加進去：在虛擬機裡，第一次畫新字的時間少了約三分之一，接近 release（數字在 V-04）。上面的編譯時間是加進去之前量的。
 
 ## V-11 資源用量多少？
 
@@ -506,7 +625,7 @@ GPUI 收到按鍵時，如果有新的**頁面**還沒畫，會先畫完再處�
 | 同一批字倒過來排成的新**頁面**，字都畫過了 | 5 毫秒 | 2 毫秒 |
 | 看板列表，再畫一次 | 5 毫秒 | 3 毫秒 |
 
-先畫倒過來排的那頁，慢的就換成它，所以慢的是字，不是換頁或排版。43 毫秒裡其餘的時間沒有再拆。release 的那個鍵是 17 毫秒，也超過門檻。每個視窗、每個字只慢第一次；要避開得先把常用字算好，改動不小，這裡沒有修，留給 #15 決定。
+先畫倒過來排的那頁，慢的就換成它，所以慢的是字，不是換頁或排版。43 毫秒裡其餘的時間沒有再拆。release 的那個鍵是 17 毫秒，也超過門檻。每個視窗、每個字只慢第一次；要避開得先把常用字算好，改動不小，這裡沒有修。#15 決定不做，理由在 V-04。
 
 只有 99% 超過 16 毫秒，測試才會紅。中位數和最慢的那個鍵只印出來，所以上面這種第一次的慢不會讓測試紅。
 

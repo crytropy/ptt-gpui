@@ -17,6 +17,8 @@ pub mod paint_plan;
 pub mod palette;
 pub mod paste_prompt;
 pub mod pasted_text;
+#[cfg(any(feature = "performance", feature = "screenshot"))]
+pub mod performance;
 #[cfg(feature = "screenshot")]
 pub mod screenshot;
 pub mod session;
@@ -27,3 +29,5 @@ pub mod site;
 mod status_bar;
 pub mod typing_trial;
 pub mod upstream;
+#[cfg(all(windows, any(feature = "performance", feature = "screenshot")))]
+pub mod win32_window;

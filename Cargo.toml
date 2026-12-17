@@ -19,6 +19,12 @@ opt-level = 3
 [profile.dev.package.gpui_platform]
 opt-level = 3
 
+[profile.dev.package.gpui_platform_windows]
+opt-level = 3
+
+[profile.dev.package.gpui_renderer_d3d11]
+opt-level = 3
+
 [profile.dev.package.gpui_renderer_wgpu]
 opt-level = 3
 
