@@ -33,6 +33,7 @@ pub mod session;
 pub mod settings;
 pub mod settings_page;
 pub mod settings_store;
+pub mod single_instance;
 pub mod site;
 pub mod site_changes;
 pub mod site_form;
