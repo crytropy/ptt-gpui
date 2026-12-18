@@ -1,4 +1,4 @@
-use bbs_codec::encode;
+use bbs_codec::{Encoding, encode, encode_in};
 
 #[test]
 fn text_becomes_big5_uao_bytes() {
@@ -31,5 +31,23 @@ fn characters_without_a_code_are_reported_once_each_in_order() {
     for (text, characters) in cases {
         let error = encode(text).expect_err(text);
         assert_eq!(error.characters(), *characters, "{text:?}");
+    }
+}
+
+#[test]
+fn text_becomes_utf8_bytes_and_every_character_has_a_code() {
+    for text in ["", "a中文b", "😀𠮷★", "a\r\n\x1b[m"] {
+        assert_eq!(
+            encode_in(Encoding::Utf8, text).as_deref(),
+            Ok(text.as_bytes()),
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn encoding_in_big5_uao_is_the_same_as_encode() {
+    for text in ["a中文b", "中😀"] {
+        assert_eq!(encode_in(Encoding::Big5Uao, text), encode(text), "{text:?}");
     }
 }

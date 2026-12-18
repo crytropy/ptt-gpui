@@ -1,0 +1,196 @@
+use std::path::PathBuf;
+use std::process::Command;
+use std::time::Duration;
+
+use bbs_net::test_support::{FakeSshServer, HostKey, LogIn, receive_until};
+use bbs_net::{ConnectOptions, NetError, SshEndpoint, connect};
+
+const TIMEOUT: Duration = Duration::from_secs(10);
+
+fn known_hosts_file(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join("bbs-net-tests");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("{name}-{}.known_hosts", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    path
+}
+
+fn trusting_first_key(endpoint: SshEndpoint, name: &str) -> ConnectOptions {
+    ConnectOptions::new(endpoint).known_hosts(known_hosts_file(name))
+}
+
+#[test]
+fn without_a_known_hosts_file_no_site_is_trusted() {
+    let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"never");
+    let connection = connect(ConnectOptions::new(server.endpoint("bbsu")));
+
+    let outcome = connection.worker.join().unwrap();
+
+    assert!(
+        matches!(outcome, Err(NetError::NoKnownHostsFile)),
+        "{outcome:?}"
+    );
+    assert!(server.requests().is_empty(), "{:?}", server.requests());
+}
+
+#[test]
+fn ptt_over_ssh_logs_in_as_bbsu_on_port_22() {
+    let ptt = SshEndpoint::ptt();
+    assert_eq!((ptt.host(), ptt.port(), ptt.user()), ("ptt.cc", 22, "bbsu"));
+}
+
+#[test]
+fn asks_for_an_80_by_24_vt100_pty_before_the_shell() {
+    let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"welcome");
+    let mut connection = connect(trusting_first_key(server.endpoint("bbsu"), "pty"));
+
+    let received = receive_until(
+        &mut connection.incoming,
+        |bytes| bytes == b"welcome",
+        TIMEOUT,
+    );
+
+    assert_eq!(received, b"welcome");
+    assert_eq!(
+        server.requests(),
+        [
+            "log in bbsu with none",
+            "open session",
+            "pty vt100 80x24",
+            "shell"
+        ]
+    );
+}
+
+#[test]
+fn logs_in_with_empty_answers_when_the_site_asks_questions() {
+    let server = FakeSshServer::start(HostKey::First, LogIn::WithKeyboardInteractive, b"hi");
+    let mut connection = connect(trusting_first_key(server.endpoint("bbs"), "questions"));
+
+    receive_until(&mut connection.incoming, |bytes| bytes == b"hi", TIMEOUT);
+
+    assert_eq!(
+        server.requests()[0],
+        r#"log in bbs with keyboard-interactive [""]"#
+    );
+}
+
+#[test]
+fn typed_bytes_reach_the_site_unchanged() {
+    let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"ready");
+    let mut connection = connect(trusting_first_key(server.endpoint("bbsu"), "typed"));
+    receive_until(&mut connection.incoming, |bytes| bytes == b"ready", TIMEOUT);
+
+    let typed = "a中\u{ff}\r"
+        .as_bytes()
+        .iter()
+        .copied()
+        .chain([0xFF])
+        .collect::<Vec<_>>();
+    connection.outgoing.send(typed.clone()).unwrap();
+
+    assert_eq!(
+        server.wait_for_upstream(|bytes| bytes.len() >= typed.len(), TIMEOUT),
+        typed
+    );
+}
+
+#[test]
+fn bytes_typed_while_connecting_are_sent_once_the_shell_is_open() {
+    let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"");
+    let connection = connect(trusting_first_key(server.endpoint("bbsu"), "early"));
+    connection.outgoing.send(b"early".to_vec()).unwrap();
+
+    assert_eq!(
+        server.wait_for_upstream(|bytes| bytes.len() >= 5, TIMEOUT),
+        b"early"
+    );
+}
+
+#[test]
+fn the_connection_ends_when_the_site_hangs_up() {
+    let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"bye");
+    let mut connection = connect(trusting_first_key(server.endpoint("bbsu"), "site-hangs-up"));
+    receive_until(&mut connection.incoming, |bytes| bytes == b"bye", TIMEOUT);
+
+    server.hang_up();
+
+    assert!(connection.worker.join().unwrap().is_ok());
+}
+
+#[test]
+fn hanging_up_closes_the_shell() {
+    let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"x");
+    let mut connection = connect(trusting_first_key(server.endpoint("bbsu"), "we-hang-up"));
+    receive_until(&mut connection.incoming, |bytes| bytes == b"x", TIMEOUT);
+
+    drop(connection.outgoing);
+
+    assert!(connection.worker.join().unwrap().is_ok());
+}
+
+#[test]
+fn the_first_host_key_is_remembered_and_a_changed_one_is_refused() {
+    let known_hosts = known_hosts_file("changed-key");
+    let first = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"one");
+    let mut connection =
+        connect(ConnectOptions::new(first.endpoint("bbsu")).known_hosts(&known_hosts));
+    receive_until(&mut connection.incoming, |bytes| bytes == b"one", TIMEOUT);
+    drop(connection.outgoing);
+    connection.worker.join().unwrap().unwrap();
+
+    let second = FakeSshServer::start(HostKey::Second, LogIn::WithNone, b"two");
+    let learned = std::fs::read_to_string(&known_hosts).unwrap();
+    std::fs::write(
+        &known_hosts,
+        learned.replace(
+            &format!("]:{} ", first.port()),
+            &format!("]:{} ", second.port()),
+        ),
+    )
+    .unwrap();
+
+    let refused = connect(ConnectOptions::new(second.endpoint("bbsu")).known_hosts(&known_hosts));
+    let outcome = refused.worker.join().unwrap();
+
+    match outcome {
+        Err(error @ NetError::HostKeyChanged { .. }) => {
+            assert!(error.to_string().contains("SHA256:"), "{error}");
+        }
+        outcome => panic!("{outcome:?}"),
+    }
+    assert!(!second.requests().iter().any(|request| request == "shell"));
+}
+
+#[test]
+fn a_remembered_host_key_lets_the_site_in_again() {
+    let known_hosts = known_hosts_file("same-key");
+    let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"again");
+    for _ in 0..2 {
+        let mut connection =
+            connect(ConnectOptions::new(server.endpoint("bbsu")).known_hosts(&known_hosts));
+        receive_until(&mut connection.incoming, |bytes| bytes == b"again", TIMEOUT);
+    }
+    let learned = std::fs::read_to_string(&known_hosts).unwrap();
+    assert_eq!(learned.lines().filter(|line| !line.is_empty()).count(), 1);
+}
+
+#[test]
+fn an_agent_cannot_connect_to_a_real_site_over_ssh() {
+    if std::env::var_os("CLAUDECODE").is_none() {
+        let as_an_agent = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "an_agent_cannot_connect_to_a_real_site_over_ssh"])
+            .env("CLAUDECODE", "1")
+            .status()
+            .unwrap();
+        assert!(as_an_agent.success());
+        return;
+    }
+    let reserved_for_documentation = SshEndpoint::new("192.0.2.1", 22, "bbsu");
+    let connection = connect(ConnectOptions::new(reserved_for_documentation));
+    let outcome = connection.worker.join().unwrap();
+    assert!(
+        matches!(outcome, Err(NetError::OnlyAPersonMayConnect)),
+        "{outcome:?}"
+    );
+}

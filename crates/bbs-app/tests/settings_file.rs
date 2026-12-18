@@ -7,6 +7,7 @@ use bbs_app::{
     settings_store::{Problem, SettingsFile},
     site::{ConnectionKind, Encoding, Site, SiteError},
 };
+use bbs_net::{Endpoint, SshEndpoint, Target};
 use tempfile::TempDir;
 
 const EVERYTHING_CHANGED: &str = r#"cursor_blinks = false
@@ -172,6 +173,7 @@ address = "wss://one.invalid/bbs"
 encoding = "big5-uao"
 
 [[sites]]
+address = "ssh://bbsu@ptt.cc"
 encoding = "utf-8"
 
 [[sites]]
@@ -222,6 +224,7 @@ connection = "ssh"
 note = "kept as it is"
 
 [[sites]]
+address = "ssh://bbsu@ptt.cc"
 encoding = "utf-8"
 
 [[sites]]
@@ -331,30 +334,80 @@ fn the_origin_is_the_one_ptt_wants_or_the_site_itself() {
         ),
     ];
     for (address, origin) in cases {
-        let endpoint = Site::websocket(address).unwrap().endpoint();
+        let Target::WebSocket(endpoint) = Site::websocket(address).unwrap().target() else {
+            panic!("{address} is not a WebSocket site");
+        };
         assert_eq!((endpoint.url(), endpoint.origin()), (address, origin));
     }
-    assert_eq!(Site::ptt().endpoint(), bbs_net::Endpoint::ptt());
+    assert_eq!(Site::ptt().target(), Target::WebSocket(Endpoint::ptt()));
 }
 
 #[test]
-fn a_site_that_could_not_work_yet_is_refused() {
-    let address = "wss://example.invalid/bbs";
-    for (connection, encoding) in [
-        (ConnectionKind::Ssh, Encoding::Big5Uao),
-        (ConnectionKind::Ssh, Encoding::Utf8),
-        (ConnectionKind::Websocket, Encoding::Utf8),
-    ] {
-        assert_eq!(
-            Site::new(connection, encoding, address),
-            Err(SiteError::NotBuiltYet)
-        );
+fn every_connection_goes_with_every_encoding() {
+    for encoding in Encoding::ALL {
+        for (connection, address) in [
+            (ConnectionKind::Websocket, "wss://example.invalid/bbs"),
+            (ConnectionKind::Ssh, "ssh://bbs@example.invalid"),
+        ] {
+            let site = Site::new(connection, encoding, address).unwrap();
+            assert_eq!((site.connection(), site.encoding()), (connection, encoding));
+        }
     }
-    let site = Site::new(ConnectionKind::Websocket, Encoding::Big5Uao, address).unwrap();
+}
+
+#[test]
+fn an_ssh_address_names_the_account_and_the_host() {
+    let ssh = |address| Site::new(ConnectionKind::Ssh, Encoding::Utf8, address);
+    let refused = [
+        ("wss://ptt.cc", SiteError::NotSsh),
+        ("ptt.cc", SiteError::NotSsh),
+        ("ssh://ptt.cc", SiteError::NoAccount),
+        ("ssh://@ptt.cc", SiteError::NoAccount),
+        ("ssh://bbsu:hunter2@ptt.cc", SiteError::HasLogin),
+        ("ssh://bbsu@", SiteError::NoHost),
+        ("ssh://bbsu@pt t.cc", SiteError::NoHost),
+        ("ssh://bbsu@ptt.cc:", SiteError::NoHost),
+        ("ssh://bbsu@ptt.cc:port", SiteError::NoHost),
+        ("ssh://bbsu@ptt.cc:99999", SiteError::NoHost),
+        ("ssh://bbsu@ptt.cc/path", SiteError::NoHost),
+    ];
+    for (address, error) in refused {
+        assert_eq!(ssh(address), Err(error), "{address}");
+    }
     assert_eq!(
-        (site.connection(), site.encoding()),
-        (ConnectionKind::Websocket, Encoding::Big5Uao)
+        Site::new(
+            ConnectionKind::Websocket,
+            Encoding::Utf8,
+            "ssh://bbsu@ptt.cc"
+        ),
+        Err(SiteError::NotEncrypted)
     );
+}
+
+#[test]
+fn an_ssh_site_connects_to_its_host_and_port_as_its_account() {
+    let target = |address| {
+        Site::new(ConnectionKind::Ssh, Encoding::Utf8, address)
+            .unwrap()
+            .target()
+    };
+    assert_eq!(
+        target(" SSH://bbs@example.invalid:2222 "),
+        Target::Ssh(SshEndpoint::new("example.invalid", 2222, "bbs"))
+    );
+    assert_eq!(target("ssh://bbsu@ptt.cc"), Target::Ssh(SshEndpoint::ptt()));
+    assert_eq!(Site::ptt_ssh().target(), Target::Ssh(SshEndpoint::ptt()));
+    assert_eq!(
+        (Site::ptt_ssh().connection(), Site::ptt_ssh().encoding()),
+        (ConnectionKind::Ssh, Encoding::Utf8)
+    );
+}
+
+#[test]
+fn the_default_sites_are_ptt_over_websocket_and_over_ssh() {
+    assert_eq!(Settings::default().sites, [Site::ptt(), Site::ptt_ssh()]);
+    let (settings, _) = Folder::with("sites = []").load();
+    assert_eq!(settings.listed_sites(), [Site::ptt(), Site::ptt_ssh()]);
 }
 
 #[test]
@@ -386,6 +439,7 @@ fn sites_are_added_changed_removed_and_the_one_connected_to_comes_first() {
         listed(&settings),
         [
             "wss://ws.ptt.cc/bbs",
+            "ssh://bbsu@ptt.cc",
             "wss://one.invalid",
             "wss://two.invalid"
         ]
@@ -397,14 +451,16 @@ fn sites_are_added_changed_removed_and_the_one_connected_to_comes_first() {
         [
             "wss://two.invalid",
             "wss://ws.ptt.cc/bbs",
+            "ssh://bbsu@ptt.cc",
             "wss://three.invalid"
         ]
     );
     settings.remove_site(&two);
     settings.remove_site(&Site::ptt());
+    settings.remove_site(&Site::ptt_ssh());
     assert_eq!(listed(&settings), ["wss://three.invalid"]);
     settings.remove_site(&three);
-    assert_eq!(settings.sites, [Site::ptt()]);
+    assert_eq!(settings.sites, [Site::ptt(), Site::ptt_ssh()]);
 }
 
 #[test]
@@ -413,6 +469,10 @@ fn a_site_added_to_an_emptied_list_does_not_push_out_the_default_one() {
     settings.put_site(None, Site::websocket("wss://one.invalid").unwrap());
     assert_eq!(
         listed(&settings),
-        ["wss://ws.ptt.cc/bbs", "wss://one.invalid"]
+        [
+            "wss://ws.ptt.cc/bbs",
+            "ssh://bbsu@ptt.cc",
+            "wss://one.invalid"
+        ]
     );
 }

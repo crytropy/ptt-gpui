@@ -216,7 +216,7 @@ impl Render for SiteForm {
                         field().label("連線方式").child(
                             RadioGroup::horizontal("connection-kind")
                                 .children(ConnectionKind::ALL.map(|kind| {
-                                    choice(kind.name(), kind.is_built())
+                                    Radio::new(kind.name()).label(kind.name())
                                 }))
                                 .selected_index(
                                     ConnectionKind::ALL
@@ -233,7 +233,7 @@ impl Render for SiteForm {
                         field().label("編碼").child(
                             RadioGroup::horizontal("encoding")
                                 .children(Encoding::ALL.map(|encoding| {
-                                    choice(encoding.name(), encoding.is_built())
+                                    Radio::new(encoding.name()).label(encoding.name())
                                 }))
                                 .selected_index(
                                     Encoding::ALL
@@ -288,13 +288,4 @@ impl Render for SiteForm {
                 )
             })
     }
-}
-
-fn choice(name: &'static str, is_built: bool) -> Radio {
-    let label = if is_built {
-        name.to_owned()
-    } else {
-        format!("{name}（還不能用）")
-    };
-    Radio::new(name).label(label).disabled(!is_built)
 }

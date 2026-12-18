@@ -9,6 +9,7 @@ use bbs_app::{
 use super::*;
 
 const PTT: &str = "wss://ws.ptt.cc/bbs";
+const PTT_SSH: &str = "ssh://bbsu@ptt.cc";
 const OTHER: &str = "wss://example.invalid/bbs";
 
 impl Program<'_> {
@@ -49,17 +50,20 @@ fn a_site_is_added_changed_and_removed(cx: &mut TestAppContext) {
     program.click_on(ADD_BUTTON);
     program.type_into(ADDRESS_FIELD, OTHER);
     program.click_on(SAVE_BUTTON);
-    assert_eq!(program.addresses(), [PTT, OTHER]);
+    assert_eq!(program.addresses(), [PTT, PTT_SSH, OTHER]);
 
     program.click(&format!("編輯 {OTHER}"));
     program.type_into(ADDRESS_FIELD, "wss://moved.invalid/bbs");
     program.press("enter");
     assert!(!program.has_form());
-    assert_eq!(program.addresses(), [PTT, "wss://moved.invalid/bbs"]);
+    assert_eq!(
+        program.addresses(),
+        [PTT, PTT_SSH, "wss://moved.invalid/bbs"]
+    );
 
     program.click(&format!("刪除 {PTT}"));
     program.click_on(REMOVE_BUTTON);
-    assert_eq!(program.addresses(), ["wss://moved.invalid/bbs"]);
+    assert_eq!(program.addresses(), [PTT_SSH, "wss://moved.invalid/bbs"]);
 }
 
 #[gpui::test]
@@ -93,15 +97,29 @@ fn an_address_that_is_wrong_or_already_listed_keeps_the_form_open(cx: &mut TestA
 }
 
 #[gpui::test]
-fn ssh_and_utf_8_are_shown_as_not_usable_and_cannot_be_chosen(cx: &mut TestAppContext) {
+fn a_site_can_connect_over_ssh_in_utf_8(cx: &mut TestAppContext) {
+    let address = "ssh://bbs@example.invalid";
     let mut program = Program::start(cx);
     program.open_sites();
     program.click_on(ADD_BUTTON);
-    program.type_into(ADDRESS_FIELD, OTHER);
-    program.click("SSH（還不能用）");
-    program.click("UTF-8（還不能用）");
+    program.type_into(ADDRESS_FIELD, address);
+    program.click("SSH");
+    program.click("UTF-8");
     program.click_on(SAVE_BUTTON);
-    assert_eq!(program.settings().sites[1], Site::websocket(OTHER).unwrap());
+    assert!(!program.has_form());
+    let added = Site::new(ConnectionKind::Ssh, Encoding::Utf8, address).unwrap();
+    assert_eq!(program.settings().sites[2], added);
+}
+
+#[gpui::test]
+fn an_ssh_address_on_a_websocket_site_keeps_the_form_open(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.click_on(ADD_BUTTON);
+    program.type_into(ADDRESS_FIELD, "ssh://bbs@example.invalid");
+    program.click_on(SAVE_BUTTON);
+    assert!(program.shows(FORM_ERROR));
+    assert_eq!(program.settings(), Settings::default());
 }
 
 #[gpui::test]
@@ -122,7 +140,7 @@ fn a_password_is_kept_outside_the_settings_file_and_goes_away_with_its_site(
 
     program.click(&format!("刪除 {PTT}"));
     program.click_on(REMOVE_BUTTON);
-    assert_eq!(program.addresses(), [OTHER]);
+    assert_eq!(program.addresses(), [PTT_SSH, OTHER]);
     assert!(program.kept.names().is_empty());
 }
 
@@ -157,12 +175,12 @@ fn a_saved_password_does_not_follow_the_site_to_a_new_address(cx: &mut TestAppCo
     program.type_into(ADDRESS_FIELD, OTHER);
     program.click_on(SAVE_BUTTON);
     assert!(program.shows(FORM_ERROR));
-    assert_eq!(program.addresses(), [PTT]);
+    assert_eq!(program.addresses(), [PTT, PTT_SSH]);
     assert_eq!(program.kept.password(PTT).as_deref(), Some("hunter2"));
 
     program.type_into(PASSWORD_FIELD, "swordfish");
     program.click_on(SAVE_BUTTON);
-    assert_eq!(program.addresses(), [OTHER]);
+    assert_eq!(program.addresses(), [OTHER, PTT_SSH]);
     assert_eq!(program.kept.names(), [OTHER]);
     assert_eq!(program.kept.password(OTHER).as_deref(), Some("swordfish"));
 }
@@ -184,7 +202,7 @@ fn a_password_that_cannot_be_deleted_keeps_its_site(cx: &mut TestAppContext) {
     program.click(&format!("刪除 {PTT}"));
     program.click_on(REMOVE_BUTTON);
     assert!(program.shows(REMOVAL_ERROR));
-    assert_eq!(program.addresses(), [PTT]);
+    assert_eq!(program.addresses(), [PTT, PTT_SSH]);
 
     program.kept.refuse_to_delete(false);
     program.click_on(REMOVE_BUTTON);
@@ -211,7 +229,7 @@ fn a_site_whose_password_cannot_be_saved_is_not_added(cx: &mut TestAppContext) {
     assert_eq!(program.settings(), Settings::default());
     program.click_on(SAVE_PASSWORD_BOX);
     program.click_on(SAVE_BUTTON);
-    assert_eq!(program.addresses(), [PTT, OTHER]);
+    assert_eq!(program.addresses(), [PTT, PTT_SSH, OTHER]);
 }
 
 #[gpui::test]
@@ -270,7 +288,7 @@ fn without_a_credential_store_sites_still_work_but_no_password_is_saved(cx: &mut
     program.click_on(SAVE_BUTTON);
     program.click(&format!("刪除 {OTHER}"));
     program.click_on(REMOVE_BUTTON);
-    assert_eq!(program.addresses(), [PTT]);
+    assert_eq!(program.addresses(), [PTT, PTT_SSH]);
 }
 
 #[gpui::test]
@@ -309,7 +327,7 @@ fn a_password_that_cannot_be_read_is_deleted_by_unticking_it(cx: &mut TestAppCon
     program.click_on(SAVE_BUTTON);
     assert!(!program.has_form());
     assert!(program.kept.names().is_empty());
-    assert_eq!(program.addresses(), [PTT]);
+    assert_eq!(program.addresses(), [PTT, PTT_SSH]);
 }
 
 #[gpui::test]
@@ -332,7 +350,7 @@ fn a_site_that_cannot_be_used_is_mentioned_and_survives_changes(cx: &mut TestApp
     assert_eq!(program.addresses(), [OTHER]);
     program.click(&format!("刪除 {OTHER}"));
     program.click_on(REMOVE_BUTTON);
-    assert_eq!(program.addresses(), [PTT]);
+    assert_eq!(program.addresses(), [PTT, PTT_SSH]);
     assert!(program.shows(PROBLEM));
     let file = fs::read_to_string(&program.path).unwrap();
     assert!(file.contains("connection = \"ssh\""), "{file}");

@@ -3,7 +3,7 @@ use std::{collections::VecDeque, time::Duration};
 use bbs_net::Outgoing;
 use gpui::{Context, Task};
 
-use crate::{pasted_text::pieces, session::Session};
+use crate::{pasted_text::pieces, session::Session, site::Encoding};
 
 pub const PAUSE_BETWEEN_PIECES: Duration = Duration::from_millis(50);
 
@@ -41,9 +41,9 @@ impl Upstream {
         }
     }
 
-    pub fn paste(&mut self, bytes: &[u8], cx: &mut Context<Session>) {
+    pub fn paste(&mut self, bytes: &[u8], encoding: Encoding, cx: &mut Context<Session>) {
         self.waiting
-            .extend(pieces(bytes).into_iter().map(Waiting::Pasted));
+            .extend(pieces(bytes, encoding).into_iter().map(Waiting::Pasted));
         if self.pacing.is_none() && self.send_next() {
             self.pacing = Some(send_the_rest_slowly(cx));
         }
