@@ -1,6 +1,7 @@
-use std::{io, ops::ControlFlow, path::PathBuf, process::ExitCode, sync::Arc};
+use std::{io, ops::ControlFlow, process::ExitCode, sync::Arc};
 
 use bbs_app::{
+    app_data,
     fake_page::fake_page,
     following_settings::{grid_follows, next_connection_follows},
     grid_view::GridView,
@@ -97,15 +98,6 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn settings_path() -> Option<PathBuf> {
-    let app_data = std::env::var_os("APPDATA").filter(|folder| !folder.is_empty())?;
-    Some(
-        PathBuf::from(app_data)
-            .join("ptt-gpui")
-            .join("settings.toml"),
-    )
-}
-
 fn run(launch: Launch, doorbell: Option<Doorbell>) {
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
@@ -113,7 +105,7 @@ fn run(launch: Launch, doorbell: Option<Doorbell>) {
             start_up::set_up(cx).expect("the bundled font loads");
             mouse_selection::bind_keys(cx);
             quit_when_last_window_closes(cx);
-            let settings = cx.new(|_| SettingsStore::open(settings_path()));
+            let settings = cx.new(|_| SettingsStore::open(app_data::file("settings.toml")));
             let passwords = cx.new(|_| Passwords::of_this_computer());
             match launch.mode {
                 LaunchMode::FakePage => open_window(doorbell, cx, move |_, cx| {

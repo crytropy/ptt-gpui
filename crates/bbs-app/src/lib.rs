@@ -1,3 +1,4 @@
+pub mod app_data;
 pub mod blinking;
 pub mod bundled_font;
 pub mod close_prompt;
