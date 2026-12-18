@@ -1,5 +1,6 @@
 #![cfg(windows)]
 
+use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
@@ -29,7 +30,7 @@ fn first(name: &str) -> bbs_app::single_instance::Doorbell {
 fn rings_of(doorbell: bbs_app::single_instance::Doorbell) -> mpsc::Receiver<()> {
     let (rang, rings) = mpsc::channel();
     std::thread::spawn(move || {
-        while doorbell.wait_for_ring().is_ok() {
+        while doorbell.wait_for_ring(|| true).is_ok() {
             if rang.send(()).is_err() {
                 return;
             }
@@ -64,6 +65,41 @@ fn every_later_claim_rings_again() {
         assert!(matches!(claim(&name).unwrap(), Claim::AlreadyRunning));
         rings.recv_timeout(LONG_ENOUGH_TO_HEAR_A_RING).unwrap();
     }
+}
+
+#[test]
+fn a_first_that_no_longer_comes_forward_hands_over_once_it_ends() {
+    let name = unused_name("closing");
+    let closing = first(&name);
+    std::thread::spawn(move || {
+        closing.wait_for_ring(|| false).unwrap();
+        drop(closing);
+    });
+
+    assert!(matches!(claim(&name).unwrap(), Claim::First(_)));
+}
+
+#[test]
+fn a_first_that_never_comes_forward_lets_the_second_start_anyway() {
+    let name = unused_name("stuck");
+    let stuck = first(&name);
+    std::thread::spawn(move || while stuck.wait_for_ring(|| false).is_ok() {});
+
+    assert!(claim(&name).is_err());
+}
+
+#[test]
+fn a_caller_that_says_nothing_does_not_block_the_next_ring() {
+    let name = unused_name("silent");
+    let rings = rings_of(first(&name));
+    let _silent = File::options()
+        .read(true)
+        .write(true)
+        .open(names_of(&name).unwrap().pipe)
+        .unwrap();
+
+    assert!(matches!(claim(&name).unwrap(), Claim::AlreadyRunning));
+    rings.recv_timeout(LONG_ENOUGH_TO_HEAR_A_RING).unwrap();
 }
 
 #[test]
@@ -108,7 +144,7 @@ fn squat(name: &str, takes_the_mutex: bool) -> Squatter {
         String::new()
     };
     let script = format!(
-        "{mutex}$p = New-Object System.IO.Pipes.NamedPipeServerStream('{pipe}', 'In', 1)\n\
+        "{mutex}$p = New-Object System.IO.Pipes.NamedPipeServerStream('{pipe}', 'InOut', 1)\n\
          'ready'\n\
          $p.WaitForConnection()\n\
          Start-Sleep 60"

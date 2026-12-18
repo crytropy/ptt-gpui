@@ -769,6 +769,7 @@ name = "bbs-app"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-channel",
  "bbs-codec",
  "bbs-net",
  "bbs-screen",

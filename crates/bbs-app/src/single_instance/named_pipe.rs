@@ -1,6 +1,7 @@
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{
@@ -14,10 +15,10 @@ use windows::Win32::Security::{
     GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
     TokenUser,
 };
-use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND};
+use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeServerProcessId,
-    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
+    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT, PeekNamedPipe,
 };
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{
@@ -30,13 +31,15 @@ use windows::core::{HSTRING, PWSTR};
 use super::Claim;
 
 const LONGEST_WAIT_FOR_THE_FIRST: Duration = Duration::from_secs(5);
+const LONGEST_SILENCE: Duration = Duration::from_secs(1);
 const PAUSE_BETWEEN_KNOCKS: Duration = Duration::from_millis(20);
 const LONGEST_PATH: usize = 32_768;
 const RING: &[u8] = b"\x07";
+const CAME_FORWARD: &[u8] = b"\x06";
 
 pub struct Doorbell {
-    _claimed: OwnedHandle,
     pipe: File,
+    _claimed: OwnedHandle,
 }
 
 pub struct Names {
@@ -57,38 +60,87 @@ pub fn names_of(name: &str) -> io::Result<Names> {
 pub fn claim(name: &str) -> io::Result<Claim> {
     let names = names_of(name)?;
     let only_me = OnlyMe::new()?;
-    let mutex = unsafe {
-        CreateMutexW(
-            Some(&only_me.attributes()),
-            false,
-            &HSTRING::from(names.mutex),
-        )
-    }?;
+    let deadline = Instant::now() + LONGEST_WAIT_FOR_THE_FIRST;
+    loop {
+        if let Some(claimed) = take_mutex(&names.mutex, &only_me)? {
+            return Ok(Claim::First(Doorbell {
+                pipe: listen(&names.pipe, &only_me)?,
+                _claimed: claimed,
+            }));
+        }
+        if ring(&names.pipe, deadline)? {
+            return Ok(Claim::AlreadyRunning);
+        }
+        if Instant::now() >= deadline {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "the first neither came forward nor ended",
+            ));
+        }
+        sleep(PAUSE_BETWEEN_KNOCKS);
+    }
+}
+
+fn take_mutex(name: &str, only_me: &OnlyMe) -> io::Result<Option<OwnedHandle>> {
+    let mutex = unsafe { CreateMutexW(Some(&only_me.attributes()), false, &HSTRING::from(name)) }?;
     let already_exists = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
     let mutex = unsafe { OwnedHandle::from_raw_handle(mutex.0) };
-    if already_exists {
-        drop(mutex);
-        ring(&names.pipe)?;
-        return Ok(Claim::AlreadyRunning);
-    }
-    Ok(Claim::First(Doorbell {
-        _claimed: mutex,
-        pipe: listen(&names.pipe, &only_me)?,
-    }))
+    Ok((!already_exists).then_some(mutex))
 }
 
 impl Doorbell {
-    pub fn wait_for_ring(&self) -> io::Result<()> {
-        let pipe = HANDLE(self.pipe.as_raw_handle());
-        match unsafe { ConnectNamedPipe(pipe, None) } {
-            Err(error) if error.code() != ERROR_PIPE_CONNECTED.to_hresult() => {
-                return Err(error.into());
-            }
-            _ => {}
+    pub fn wait_for_ring(&self, come_forward: impl FnOnce() -> bool) -> io::Result<()> {
+        self.hear_a_ring()?;
+        if come_forward() {
+            let _ = (&self.pipe).write_all(CAME_FORWARD);
+            let _until_the_caller_hangs_up =
+                wait_for_bytes(&self.pipe, Instant::now() + LONGEST_SILENCE);
         }
-        let _ = (&self.pipe).read(&mut [0; RING.len()]);
-        unsafe { DisconnectNamedPipe(pipe) }?;
+        unsafe { DisconnectNamedPipe(HANDLE(self.pipe.as_raw_handle())) }?;
         Ok(())
+    }
+
+    fn hear_a_ring(&self) -> io::Result<()> {
+        let pipe = HANDLE(self.pipe.as_raw_handle());
+        loop {
+            match unsafe { ConnectNamedPipe(pipe, None) } {
+                Err(error) if error.code() != ERROR_PIPE_CONNECTED.to_hresult() => {
+                    return Err(error.into());
+                }
+                _ => {}
+            }
+            let rang = matches!(
+                wait_for_bytes(&self.pipe, Instant::now() + LONGEST_SILENCE),
+                Waited::Arrived
+            ) && (&self.pipe).read(&mut [0; RING.len()]).is_ok();
+            if rang {
+                return Ok(());
+            }
+            unsafe { DisconnectNamedPipe(pipe) }?;
+        }
+    }
+}
+
+enum Waited {
+    Arrived,
+    HungUp,
+    TimedOut,
+}
+
+fn wait_for_bytes(pipe: &File, deadline: Instant) -> Waited {
+    let handle = HANDLE(pipe.as_raw_handle());
+    loop {
+        let mut available = 0;
+        if unsafe { PeekNamedPipe(handle, None, 0, None, Some(&mut available), None) }.is_err() {
+            return Waited::HungUp;
+        }
+        if available > 0 {
+            return Waited::Arrived;
+        }
+        if Instant::now() >= deadline {
+            return Waited::TimedOut;
+        }
+        sleep(PAUSE_BETWEEN_KNOCKS);
     }
 }
 
@@ -128,7 +180,7 @@ fn listen(pipe: &str, only_me: &OnlyMe) -> io::Result<File> {
     let handle = unsafe {
         CreateNamedPipeW(
             &HSTRING::from(pipe),
-            PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
+            PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
             PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
             1,
             0,
@@ -143,13 +195,12 @@ fn listen(pipe: &str, only_me: &OnlyMe) -> io::Result<File> {
     Ok(unsafe { File::from_raw_handle(handle.0) })
 }
 
-fn ring(pipe: &str) -> io::Result<()> {
-    let deadline = Instant::now() + LONGEST_WAIT_FOR_THE_FIRST;
+fn ring(pipe: &str, deadline: Instant) -> io::Result<bool> {
     let mut door = loop {
-        match File::options().write(true).open(pipe) {
+        match File::options().read(true).write(true).open(pipe) {
             Ok(door) => break door,
             Err(error) if Instant::now() < deadline && is_not_listening_yet(&error) => {
-                std::thread::sleep(PAUSE_BETWEEN_KNOCKS);
+                sleep(PAUSE_BETWEEN_KNOCKS);
             }
             Err(error) => return Err(error),
         }
@@ -163,7 +214,13 @@ fn ring(pipe: &str) -> io::Result<()> {
         ));
     }
     let _ = unsafe { AllowSetForegroundWindow(first) };
-    door.write_all(RING)
+    if door.write_all(RING).is_err() {
+        return Ok(false);
+    }
+    let mut answer = [0; CAME_FORWARD.len()];
+    Ok(matches!(wait_for_bytes(&door, deadline), Waited::Arrived)
+        && door.read_exact(&mut answer).is_ok()
+        && answer == CAME_FORWARD)
 }
 
 fn is_not_listening_yet(error: &io::Error) -> bool {

@@ -1,4 +1,4 @@
-use std::{io, ops::ControlFlow, process::ExitCode, sync::Arc};
+use std::{io, ops::ControlFlow, process::ExitCode, sync::mpsc};
 
 use bbs_app::{
     app_data,
@@ -44,25 +44,39 @@ fn open_window<V: Render>(
 }
 
 async fn come_forward_at_each_ring(window: AnyWindowHandle, doorbell: Doorbell, cx: &mut AsyncApp) {
-    let doorbell = Arc::new(doorbell);
+    let (rang, rings) = async_channel::bounded(1);
+    let listening = std::thread::Builder::new()
+        .name("doorbell".to_owned())
+        .spawn(move || answer_each_ring(&doorbell, &rang));
+    if let Err(error) = listening {
+        tracing::error!("could not listen for another start: {error}");
+        return;
+    }
+    while let Ok(answer) = rings.recv().await {
+        let came_forward = window
+            .update(cx, |_, window, _| window.activate_window())
+            .is_ok();
+        let _ = answer.send(came_forward);
+        if !came_forward {
+            return;
+        }
+        tracing::info!("started again, so this window came forward");
+    }
+}
+
+fn answer_each_ring(doorbell: &Doorbell, rang: &async_channel::Sender<mpsc::Sender<bool>>) {
     loop {
-        let waiting = doorbell.clone();
-        match cx
-            .background_spawn(async move { waiting.wait_for_ring() })
-            .await
-        {
-            Ok(()) => tracing::info!("started again, so this window comes forward"),
+        let heard = doorbell.wait_for_ring(|| {
+            let (answer, answered) = mpsc::channel();
+            rang.send_blocking(answer).is_ok() && answered.recv().unwrap_or(false)
+        });
+        match heard {
+            Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::Unsupported => return,
             Err(error) => {
                 tracing::error!("stopped listening for another start: {error}");
                 return;
             }
-        }
-        if window
-            .update(cx, |_, window, _| window.activate_window())
-            .is_err()
-        {
-            return;
         }
     }
 }
