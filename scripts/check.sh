@@ -114,7 +114,10 @@ clippy_everything
 
 if [[ $(rustc -vV) != *"host: $windows_target"* ]]; then
   step 'Clippy on the Windows code'
-  RC_x86_64_pc_windows_msvc="$PWD/scripts/empty-resource-compiler.sh" clippy_everything --target "$windows_target"
+  RC_x86_64_pc_windows_msvc="$PWD/scripts/empty-resource-compiler.sh" \
+    CC_x86_64_pc_windows_msvc="$PWD/scripts/empty-c-compiler.sh" \
+    AR_x86_64_pc_windows_msvc="$PWD/scripts/empty-c-compiler.sh" \
+    clippy_everything --target "$windows_target"
 fi
 
 step 'Test'
