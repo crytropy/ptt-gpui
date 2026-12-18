@@ -24,10 +24,7 @@ fn ascii_text_is_the_same_as_in_big5_uao() {
 
 #[test]
 fn a_chinese_character_takes_two_cells() {
-    assert_snapshot(
-        "a中文b".as_bytes(),
-        &["cursor 0,6", "00 text    |a中文b|"],
-    );
+    assert_snapshot("a中文b".as_bytes(), &["cursor 0,6", "00 text    |a中文b|"]);
 }
 
 #[test]
@@ -110,5 +107,8 @@ fn a_whole_page_matches_its_snapshot() {
 
 #[test]
 fn a_character_without_width_leaves_no_trace() {
-    assert_snapshot("e\u{301}x\u{200b}y".as_bytes(), &["cursor 0,3", "00 text    |exy|"]);
+    assert_snapshot(
+        "e\u{301}x\u{200b}y".as_bytes(),
+        &["cursor 0,3", "00 text    |exy|"],
+    );
 }
