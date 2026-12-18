@@ -855,7 +855,7 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 
 ## V-10 開發體驗如何？
 
-結論：**可以但要繞路**。編譯夠快：全量 1 分鐘內（Mac），增量在 Windows 實體電腦約 4 秒；Mac 的容器裡約 11 秒，比門檻 10 秒多 1 秒，多半花在連結。GPUI 和 gpui-kit 用起來最大的成本是 API 的缺口：下面列了 31 個，每個都繞得過去，但很多要讀 GPUI 的原始碼才知道怎麼繞。agent 寫 GPUI 程式時，CI 看得到的錯誤不多（9 個 PR 裡 2 個因為用錯 GPUI 而紅），但用錯 GPUI 的地方大多在本機或 code review 就修掉了，所以真正的錯誤率比這個高。
+結論：**可以但要繞路**。全量編譯快：在 Mac 的容器裡 dev 版 44.5 秒、release 61 秒。增量編譯在容器裡 10.8～11.8 秒，比門檻 10 秒多約 1 秒，多半花在連結；Windows 實體電腦上的約 4 秒是 2026-12-14 只有空視窗時量的，現在的程式還沒在實體電腦上重量。GPUI 和 gpui-kit 用起來最大的成本是 API 的缺口：下面列了 31 個，每個都繞得過去，但很多要讀 GPUI 的原始碼才知道怎麼繞。agent 寫 GPUI 程式時，CI 看得到的錯誤不多（9 個 PR 裡 2 個因為用錯 GPUI 而紅），但用錯 GPUI 的地方大多在本機或 code review 就修掉了，所以真正的錯誤率比這個高。
 
 ### 編譯時間
 
@@ -867,6 +867,8 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 | 增量編譯（改 `bbs-app/src/main.rs`） | 約 4 秒 | 同一天 |
 
 `target/debug/bbs-app.exe` 大小：59,226,112 bytes（約 56 MB，dev 版）。
+
+dev profile 把 `gpui`、`gpui_platform`、`gpui_renderer_wgpu`、`ttf-parser` 設成 `opt-level = 3`。`gpui_renderer_wgpu` 不在 Windows 的相依樹裡，在 Windows 上沒有作用；Windows 用的是 `gpui_renderer_d3d11` 和 `gpui_platform_windows`。#15 決定把這兩個也加進去：在虛擬機裡，第一次畫新字的時間少了約三分之一，接近 release（數字在 V-04）。上面的編譯時間是加進去之前量的。
 
 #### 收尾時重量（2026-12-18，#23，commit 401fff1）
 
@@ -881,7 +883,7 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 
 Windows 11 虛擬機（Parallels，Apple Silicon 上 4 個虛擬核心，用模擬跑 x86_64 的工具鏈）全量編譯 release 要 6 分 20 秒。模擬很慢，這個數字不代表實體 Windows 電腦。
 
-增量編譯在容器裡超過門檻 10 秒。原因是連結：Debian 預設的 `ld` 連一個 dev 版的大執行檔就要 10 秒左右。在 Windows 實體電腦上是約 4 秒。要再快，可以在容器裡改用 `lld` 或 `mold` 連結，這次沒有試。
+增量編譯在容器裡超過門檻 10 秒。原因是連結：Debian 預設的 `ld` 連一個 dev 版的大執行檔就要 10 秒左右。Windows 實體電腦上的約 4 秒是只有空視窗時量的，要用現在的程式重量才知道還在不在門檻內。要再快，可以在容器裡改用 `lld` 或 `mold` 連結，這次沒有試。
 
 ### 升級 gpui 和 gpui-kit
 
@@ -945,7 +947,7 @@ Windows 11 虛擬機（Parallels，Apple Silicon 上 4 個虛擬核心，用模�
 數字：
 
 - **因為用錯 GPUI 而 CI 紅的 PR：2／9（約 22%）**。按 run 算是 2／12，算上有爭議的那次是 3／12。
-- **至少有一處看得見的 GPUI 錯誤的 PR：5／9**（#31、#33/#34、#37、#39、#46），來源是 CI、修 GPUI 錯誤的 commit、code review。#43 有爭議，算進去是 6／9。
+- **至少有一處看得見的 GPUI 錯誤的 PR：6／9**（#31、#33、#34、#37、#39、#46；#34 是合進 #33 的子 PR，跟分母一樣分開算），來源是 CI、修 GPUI 錯誤的 commit、code review。#43 有爭議，算進去是 7／9。
 - commit 訊息直接寫到在修 GPUI 錯誤的有 8 個，這 9 個 PR 一共 141 個 commit，約 6%。
 - code review 在 #46 另外抓到 2 個：對話框擋住標題列、組字到一半離開**格子畫面**。
 
@@ -955,16 +957,14 @@ Windows 11 虛擬機（Parallels，Apple Silicon 上 4 個虛擬核心，用模�
 - 分類是讀 log 判斷的，沒有讀 agent 的對話紀錄。「用錯」和「GPUI 本身就這樣」的界線是主觀的，例如堆疊溢位、貼圖差 1。
 - 修這些錯花了多少時間：不知道。
 
-dev profile 把 `gpui`、`gpui_platform`、`gpui_renderer_wgpu`、`ttf-parser` 設成 `opt-level = 3`。`gpui_renderer_wgpu` 不在 Windows 的相依樹裡，在 Windows 上沒有作用；Windows 用的是 `gpui_renderer_d3d11` 和 `gpui_platform_windows`。#15 決定把這兩個也加進去：在虛擬機裡，第一次畫新字的時間少了約三分之一，接近 release（數字在 V-04）。上面的編譯時間是加進去之前量的。
-
 ## V-11 資源用量多少？
 
-結論：**可以**（在 Windows 11 虛擬機上量的；兩個門檻都過，而且離門檻很遠。實體電腦和真的 PTT 還沒量，見下面「要真人試的」）
+結論：**可以**（暫定：在 Windows 11 虛擬機上量的，照 AGENTS.md 還不算定案；兩個門檻都過，而且離門檻很遠。量的是檔案已在快取時的啟動，連的是本機的假 SSH 站台；開機後第一次開、實體電腦、真的 PTT 都還沒量，見下面「要真人試的」）
 
 | 項目 | 結果 | 門檻 |
 | --- | --- | --- |
-| 冷啟動到看見視窗 | 115～217 ms | 1 秒內 |
-| 連線閒置 30 秒後的記憶體 | working set 117～122 MB，private 52～57 MB | 150 MB 以內 |
+| 啟動到視窗出現（連線，檔案已在快取） | 117～146 ms | 冷啟動 1 秒內 |
+| 連線閒置 30 秒後的記憶體 | working set 120～122 MB，private 54～57 MB | 150 MB 以內 |
 | release 執行檔，純執行檔 | 34,895,360 bytes（約 33.3 MB） | |
 | release 執行檔，內嵌字型後 | 49,112,576 bytes（約 46.8 MB） | |
 
@@ -974,13 +974,13 @@ dev profile 把 `gpui`、`gpui_platform`、`gpui_renderer_wgpu`、`ttf-parser` �
 
 **執行檔大小**：內嵌的字型是 `SarasaMonoTC-Regular.ttf`，14,215,024 bytes，用 `include_bytes!` 原樣放進去。把字型檔換成空檔再編一次，得到「純執行檔」的大小。兩個差 14,217,216 bytes，就是字型加上對齊。
 
-**啟動時間和記憶體**：`scripts/measure-start-up.ps1`。它開 `bbs-app.exe`，每 2 ms 看一次這個程式有沒有看得見、沒被 DWM 藏起來的視窗，計時到看見為止；再等一段時間，讀 working set（佔實體記憶體多少）和 private bytes（自己的、不跟別人共用的記憶體），最後結束程式。
+**啟動時間和記憶體**：`scripts/measure-start-up.ps1`。它開 `bbs-app.exe`，一直檢查這個程式有沒有看得見、沒被 DWM 藏起來的視窗，計時到視窗出現為止。計時從 PowerShell 叫 `Start-Process` 之前開始，每次檢查之間睡一下，Windows 的計時器約 15.6 ms 一格，所以數字最多多算十幾毫秒。量的是視窗出現，不是第一格畫完；再等一段時間，讀 working set（佔實體記憶體多少）和 private bytes（自己的、不跟別人共用的記憶體），最後結束程式。
 
 - 冷啟動：每次都是新開的程式，但檔案已經在快取裡，不是開機後第一次開。
-- 連線閒置：agent 不能連真的 PTT，所以在虛擬機裡跑 `cargo run -p bbs-net --example fake-ssh-server`（本機的假 SSH 站台，會送出錄下來的登入畫面），把設定檔的第一個**站台**設成它印出來的位址，`APPDATA` 指到一個空資料夾。三次都連上、停在登入畫面（假站台記到 `shell`，記錄檔寫 `connection: Connected`）。
-- `--fake-page`（不連線）也量了 5 次：看見視窗 115～217 ms，閒置 30 秒後 working set 117.4～117.7 MB，private 54.0～54.2 MB。連線只多了幾 MB。
+- 連線閒置：agent 不能連真的 PTT，所以在虛擬機裡跑 `cargo run -p bbs-net --example fake-ssh-server`（本機的假 SSH 站台，會送出錄下來的登入頁），把設定檔的第一個**站台**設成它印出來的位址，`APPDATA` 指到一個空資料夾。三次都連上、停在登入頁（假站台記到 `shell`，記錄檔寫 `connection: Connected`）。
+- `--fake-page`（不連線）也量了 5 次：視窗出現 115～217 ms，閒置 30 秒後 working set 117.4～117.7 MB，private 54.0～54.2 MB。連線只多了幾 MB。
 
-| 次 | 看見視窗 | working set | private | 最高 working set |
+| 次 | 視窗出現 | working set | private | 最高 working set |
 | --- | --- | --- | --- | --- |
 | 連線 1 | 146 ms | 121.9 MB | 56.9 MB | 128.2 MB |
 | 連線 2 | 117 ms | 120.7 MB | 55.1 MB | 126.6 MB |
@@ -992,21 +992,24 @@ working set 包含 D3D11、字型這些和別的程式共用的 DLL，所以比 
 
 ### 要真人試的
 
-在自己的 Windows 電腦上用正式版連 PTT 量一次。
+照 AGENTS.md，虛擬機的數字不能定案效能的題目，所以上面的「可以」是暫定的，要等真人在實體電腦上連 PTT 量過才算數。
 
-1. 從 CI 下載正式版（`gh run download <run-id> -n bbs-app-windows`，或在 GitHub Actions 的頁面下載 `bbs-app-windows`），解壓縮到 `%USERPROFILE%\Downloads\bbs-app-windows`。先把開著的 `bbs-app` 都關掉。
-2. 在 Windows 的 PowerShell 貼上：
+等這些改動合進 `main` 之後，在有 Windows 11 的實體電腦上做（不是 Mac 裡的 Parallels），要先裝好 `gh` 並用 `gh auth login` 登入。先把開著的 `bbs-app` 都關掉。打開開始功能表的「Windows PowerShell」，整段貼上。它會下載 `main` 最新一次全綠的 CI 編的正式版和量測腳本，開三次 `bbs-app`，每次連上設定裡第一個**站台**，停在登入頁 30 秒，再自己關掉。不用打帳號：
 
-   ```powershell
-   cd $env:USERPROFILE\Downloads\bbs-app-windows
-   Invoke-WebRequest https://raw.githubusercontent.com/crytropy/ptt-gpui/main/scripts/measure-start-up.ps1 -OutFile measure-start-up.ps1
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\measure-start-up.ps1 -Exe .\bbs-app.exe -Runs 3 -IdleSeconds 60
-   ```
+```powershell
+cd $env:TEMP
+$run = gh run list -R crytropy/ptt-gpui --branch main --event push --workflow ci.yml --status success -L 1 --json databaseId -q '.[0].databaseId'
+$folder = "ptt-gpui-v11-$run"
+if (-not (Test-Path "$folder\bbs-app.exe")) { gh run download $run -R crytropy/ptt-gpui -n bbs-app-windows -D $folder }
+$commit = gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
+$commit
+Invoke-WebRequest "https://raw.githubusercontent.com/crytropy/ptt-gpui/$commit/scripts/measure-start-up.ps1" -OutFile "$folder\measure-start-up.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "$folder\measure-start-up.ps1" -Exe "$folder\bbs-app.exe" -Runs 3 -IdleSeconds 30
+```
 
-   它會開三次 `bbs-app`，每次連上設定裡第一個**站台**，停在登入畫面 60 秒，再自己關掉。不用打帳號。
-3. 成功：印出三行 `Run 1: window shown after … ms; after 60 s idle: working set …`，每行的毫秒數都小於 1000、working set 都小於 150 MB。把三行貼給 agent，由它記進這一題。
+成功的樣子：先印出一串 40 個字的 commit，再印三行 `Run 1: window appeared after … ms; after 30 s idle: working set …`，每行的毫秒數都小於 1000、working set 都小於 150 MB。把 commit 和三行貼給 agent，由它記進這一題。印出 `Close bbs-app first` 就是有 `bbs-app` 還開著，關掉再貼一次。
 
-想量真的冷啟動，就重開機後第一件事做第 2 步，只看 `Run 1` 那一行。
+想量開機後第一次開，就重開機後第一件事貼上面那段，只看 `Run 1` 那一行。
 
 ## 附錄：無障礙（#23）
 
@@ -1029,7 +1032,7 @@ working set 包含 D3D11、字型這些和別的程式共用的 DLL，所以比 
 - Windows 11 才有的功能都先看系統版本：視窗外框顏色（22000 以後）、背景材質（22621 以後）、視窗合成屬性（17763 以後）。版本不夠就跳過，不會出錯。
 - 我們自己呼叫的 Win32（具名 mutex 和管道、DWM cloak、認證管理員）Windows 10 都有。
 
-Windows 10 上自繪標題列（V-06）、Snap Layouts 和輸入法的樣子會不一樣，也還沒看過。有 Windows 10 的電腦時，下載 CI 的 `bbs-app-windows`，跑 `bbs-app.exe --fake-page`，看得到畫面就算開得起來。
+Windows 10 上自繪標題列（V-06）、Snap Layouts 和輸入法的樣子會不一樣，也還沒看過。有 Windows 10 的電腦時，下載 CI 的 `bbs-app-windows`，跑 `bbs-app.exe --fake-page`，看得到假**頁面**就算開得起來。
 
 ## 附錄：第一次連正式站台（#4）
 

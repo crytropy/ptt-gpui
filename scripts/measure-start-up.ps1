@@ -35,7 +35,7 @@ public static class VisibleWindow {
 '@
 
 $path = (Resolve-Path $Exe).Path
-$running = Get-Process bbs-app -ErrorAction SilentlyContinue | Where-Object Path -eq $path
+$running = Get-Process bbs-app -ErrorAction SilentlyContinue
 if ($running) {
   "Close bbs-app first (process $($running.Id -join ', ')): a second one would only wake the first."
   exit 1
@@ -49,6 +49,7 @@ foreach ($run in 1..$Runs) {
   } else {
     Start-Process $path -PassThru
   }
+  $null = $started.Handle
   while (-not [VisibleWindow]::Shown($started.Id)) {
     if ($started.HasExited) { "Run ${run}: bbs-app exited with $($started.ExitCode) before showing a window."; exit 1 }
     if ($clock.Elapsed.TotalSeconds -gt 30) { "Run ${run}: no window after 30 seconds."; Stop-Process -Id $started.Id; exit 1 }
@@ -57,7 +58,7 @@ foreach ($run in 1..$Runs) {
   $shownAfter = $clock.ElapsedMilliseconds
   Start-Sleep -Seconds $IdleSeconds
   $started.Refresh()
-  'Run {0}: window shown after {1} ms; after {2} s idle: working set {3}, private {4}, peak working set {5}' -f $run, $shownAfter, $IdleSeconds,
+  'Run {0}: window appeared after {1} ms; after {2} s idle: working set {3}, private {4}, peak working set {5}' -f $run, $shownAfter, $IdleSeconds,
     (& $megabytes $started.WorkingSet64), (& $megabytes $started.PrivateMemorySize64), (& $megabytes $started.PeakWorkingSet64)
   Stop-Process -Id $started.Id
   $started.WaitForExit()
