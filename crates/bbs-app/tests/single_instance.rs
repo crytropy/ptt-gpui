@@ -1,9 +1,11 @@
 #![cfg(windows)]
 
+use std::io::{BufRead, BufReader};
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use bbs_app::single_instance::{Claim, claim};
+use bbs_app::single_instance::{Claim, claim, names_of};
 
 const LONG_ENOUGH_TO_HEAR_A_RING: Duration = Duration::from_secs(10);
 const LONG_ENOUGH_FOR_AN_UNWANTED_RING: Duration = Duration::from_millis(500);
@@ -83,4 +85,59 @@ fn a_name_is_free_again_once_the_first_lets_go() {
     drop(first(&name));
 
     first(&name);
+}
+
+struct Squatter(Child);
+
+impl Drop for Squatter {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn squat(name: &str, takes_the_mutex: bool) -> Squatter {
+    let names = names_of(name).unwrap();
+    let pipe = names.pipe.strip_prefix(r"\\.\pipe\").unwrap();
+    let mutex = if takes_the_mutex {
+        format!(
+            "$m = New-Object System.Threading.Mutex($false, '{}')\n",
+            names.mutex
+        )
+    } else {
+        String::new()
+    };
+    let script = format!(
+        "{mutex}$p = New-Object System.IO.Pipes.NamedPipeServerStream('{pipe}', 'In', 1)\n\
+         'ready'\n\
+         $p.WaitForConnection()\n\
+         Start-Sleep 60"
+    );
+    let mut squatter = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = String::new();
+    BufReader::new(squatter.stdout.as_mut().unwrap())
+        .read_line(&mut said)
+        .unwrap();
+    assert_eq!(said.trim(), "ready");
+    Squatter(squatter)
+}
+
+#[test]
+fn a_door_held_by_another_program_is_not_rung() {
+    let name = unused_name("squatted");
+    let _squatter = squat(&name, true);
+
+    assert!(claim(&name).is_err());
+}
+
+#[test]
+fn a_pipe_taken_by_another_program_cannot_be_claimed() {
+    let name = unused_name("pipe-taken");
+    let _squatter = squat(&name, false);
+
+    assert!(claim(&name).is_err());
 }

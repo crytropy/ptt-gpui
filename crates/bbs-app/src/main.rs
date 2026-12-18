@@ -1,4 +1,4 @@
-use std::{io, path::PathBuf, process::ExitCode, sync::Arc};
+use std::{io, ops::ControlFlow, path::PathBuf, process::ExitCode, sync::Arc};
 
 use bbs_app::{
     fake_page::fake_page,
@@ -26,13 +26,17 @@ fn quit_when_last_window_closes(cx: &mut App) {
 }
 
 fn open_window<V: Render>(
-    doorbell: Doorbell,
+    doorbell: Option<Doorbell>,
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
 ) {
     let opening = titled_window::open(titled_window::options(cx), cx, build);
     cx.spawn(async move |cx| match opening.await {
-        Ok(window) => come_forward_at_each_ring(window, doorbell, cx).await,
+        Ok(window) => {
+            if let Some(doorbell) = doorbell {
+                come_forward_at_each_ring(window, doorbell, cx).await;
+            }
+        }
         Err(error) => tracing::error!("could not open the window: {error:#}"),
     })
     .detach();
@@ -62,16 +66,18 @@ async fn come_forward_at_each_ring(window: AnyWindowHandle, doorbell: Doorbell, 
     }
 }
 
-fn claim_the_only_window(launch: Launch) -> Option<Doorbell> {
+fn claim_the_only_window(launch: Launch) -> ControlFlow<(), Option<Doorbell>> {
     match single_instance::claim(launch.mode.instance_name()) {
-        Ok(Claim::First(doorbell)) => Some(doorbell),
+        Ok(Claim::First(doorbell)) => ControlFlow::Continue(Some(doorbell)),
         Ok(Claim::AlreadyRunning) => {
             tracing::info!("already running, so its window was brought forward instead");
-            None
+            ControlFlow::Break(())
         }
         Err(error) => {
-            tracing::error!("could not tell whether it is already running: {error}");
-            None
+            tracing::error!(
+                "could not tell whether it is already running, so it opens anyway: {error}"
+            );
+            ControlFlow::Continue(None)
         }
     }
 }
@@ -85,7 +91,7 @@ fn main() -> ExitCode {
         }
     };
     log_file::start();
-    if let Some(doorbell) = claim_the_only_window(launch) {
+    if let ControlFlow::Continue(doorbell) = claim_the_only_window(launch) {
         run(launch, doorbell);
     }
     ExitCode::SUCCESS
@@ -100,7 +106,7 @@ fn settings_path() -> Option<PathBuf> {
     )
 }
 
-fn run(launch: Launch, doorbell: Doorbell) {
+fn run(launch: Launch, doorbell: Option<Doorbell>) {
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {

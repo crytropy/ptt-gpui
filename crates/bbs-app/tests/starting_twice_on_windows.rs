@@ -1,6 +1,8 @@
 #![cfg(windows)]
 
-use std::process::{Child, Command};
+use std::io::{BufRead, BufReader};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM};
@@ -10,8 +12,19 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::BOOL;
 
+use bbs_app::launch::LaunchMode;
+use bbs_app::single_instance::names_of;
+
 const LONG_ENOUGH_TO_START: Duration = Duration::from_secs(30);
 const LONG_ENOUGH_TO_COME_FORWARD: Duration = Duration::from_secs(10);
+
+static THE_FAKE_PAGE_DOOR: Mutex<()> = Mutex::new(());
+
+fn one_at_a_time() -> MutexGuard<'static, ()> {
+    THE_FAKE_PAGE_DOOR
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 struct Running(Child);
 
@@ -63,6 +76,7 @@ fn wait_until(what: &str, within: Duration, mut done: impl FnMut() -> bool) {
 
 #[test]
 fn starting_again_brings_the_first_window_forward_instead_of_opening_another() {
+    let _door = one_at_a_time();
     let first = start();
     let mut window = None;
     wait_until("the first window", LONG_ENOUGH_TO_START, || {
@@ -92,4 +106,40 @@ fn starting_again_brings_the_first_window_forward_instead_of_opening_another() {
         || unsafe { !IsIconic(window).as_bool() && GetForegroundWindow() == window },
     );
     assert_eq!(visible_windows_of(first.0.id()), [window]);
+}
+
+fn squat_on_the_fake_page_door() -> Running {
+    let names = names_of(LaunchMode::FakePage.instance_name()).unwrap();
+    let pipe = names.pipe.strip_prefix(r"\\.\pipe\").unwrap();
+    let script = format!(
+        "$m = New-Object System.Threading.Mutex($false, '{}')\n\
+         $p = New-Object System.IO.Pipes.NamedPipeServerStream('{pipe}', 'In', 1)\n\
+         'ready'\n\
+         $p.WaitForConnection()\n\
+         Start-Sleep 60",
+        names.mutex
+    );
+    let mut squatter = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = String::new();
+    BufReader::new(squatter.stdout.as_mut().unwrap())
+        .read_line(&mut said)
+        .unwrap();
+    assert_eq!(said.trim(), "ready");
+    Running(squatter)
+}
+
+#[test]
+fn a_door_held_by_another_program_does_not_keep_the_window_from_opening() {
+    let _door = one_at_a_time();
+    let _squatter = squat_on_the_fake_page_door();
+
+    let started = start();
+
+    wait_until("the window", LONG_ENOUGH_TO_START, || {
+        !visible_windows_of(started.0.id()).is_empty()
+    });
 }
