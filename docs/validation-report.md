@@ -855,7 +855,7 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 
 ## V-10 開發體驗如何？
 
-結論：未驗
+結論：**可以但要繞路**。編譯夠快：全量 1 分鐘內（Mac），增量在 Windows 實體電腦約 4 秒；Mac 的容器裡約 11 秒，比門檻 10 秒多 1 秒，多半花在連結。GPUI 和 gpui-kit 用起來最大的成本是 API 的缺口：下面列了 31 個，每個都繞得過去，但很多要讀 GPUI 的原始碼才知道怎麼繞。agent 寫 GPUI 程式時，CI 看得到的錯誤不多（9 個 PR 裡 2 個因為用錯 GPUI 而紅），但用錯 GPUI 的地方大多在本機或 code review 就修掉了，所以真正的錯誤率比這個高。
 
 ### 編譯時間
 
@@ -868,11 +868,168 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 
 `target/debug/bbs-app.exe` 大小：59,226,112 bytes（約 56 MB，dev 版）。
 
+#### 收尾時重量（2026-12-18，#23，commit 401fff1）
+
+現在 agent 在 Mac 上的 Docker 容器裡寫程式（OrbStack，Debian 12 arm64，18 核，48 GB），所以開發時的編譯時間量的是這裡。相依已先下載好，目標資料夾是空的。編出來的是 Linux 版，不是 Windows 版。
+
+| 項目 | 時間 | 備註 |
+| --- | --- | --- |
+| 全量編譯 `cargo build --workspace`（dev） | 44.5 秒 | 空的目標資料夾 |
+| 增量編譯，改 `bbs-app/src/main.rs` | 11.8、10.9 秒 | 兩次；只重編一個小檔，時間幾乎都花在連結約 900 MB 的 dev 執行檔 |
+| 增量編譯，改 `bbs-app/src/lib.rs` | 10.8、11.3 秒 | 兩次；整個 `bbs-app` 重編再連結 |
+| 全量編譯 `cargo build --release -p bbs-app` | 61 秒 | |
+
+Windows 11 虛擬機（Parallels，Apple Silicon 上 4 個虛擬核心，用模擬跑 x86_64 的工具鏈）全量編譯 release 要 6 分 20 秒。模擬很慢，這個數字不代表實體 Windows 電腦。
+
+增量編譯在容器裡超過門檻 10 秒。原因是連結：Debian 預設的 `ld` 連一個 dev 版的大執行檔就要 10 秒左右。在 Windows 實體電腦上是約 4 秒。要再快，可以在容器裡改用 `lld` 或 `mold` 連結，這次沒有試。
+
+### 升級 gpui 和 gpui-kit
+
+2026-12-18 查 crates.io：`gpui` 最新是 0.3.0（2026-12-09 發布），`gpui-kit` 最新是 1.0.0（2026-12-14 發布），`gpui_platform` 和 `gpui-component` 也一樣。專案 2026-12-14 開始時就是用這兩版，所以「升一次最新版」的改動量是 **0 行**：沒有新版可以升。`cargo update --dry-run` 也沒有任何 `gpui` 開頭的 crate 要更新。
+
+也就是說，這個報告還沒有量到「GPUI 改版時要改多少程式」。`gpui` 0.2.2 到 0.3.0 隔了將近兩個月，`gpui-kit` 一週出一版（0.12.0、0.13.0、1.0.0），下一版出來時要再記一次。
+
+### API 問題清單
+
+讀這份報告、`docs/adr/`、合併的 PR 整理出來的。只列 GPUI 和 gpui-kit 的問題，Windows 和 PTT 本身的問題不列。
+
+| # | 問題 | crate | 記在哪裡 |
+| --- | --- | --- | --- |
+| 1 | Windows 沒有離屏算圖器（`current_headless_renderer()` 回 `None`），`HeadlessAppContext` 拍不到圖，只好開一個藏起來的真視窗再叫 `render_to_image` | gpui | V-01；#33、#34 |
+| 2 | `render_to_image()` 要開 `test-support` 才有，CI 另外檢查正式版沒帶到 | gpui | V-01；#34 |
+| 3 | 藏起來的視窗不套用 `window_bounds`，要自己 `SetWindowPos`；沒有 API 可以指定縮放，要自己送 `WM_DPICHANGED` | gpui_platform_windows | V-01 |
+| 4 | 在 `WindowHandle<V>::update` 裡畫，根 view 已被借走，會 panic，要改用 `AsyncApp::update_window` | gpui | V-01；#34 |
+| 5 | 字貼圖用線性取樣，縮放一變顏色差 1～2；標題列的字也會擠動其他字在貼圖裡的位置。從 app 改不到 | gpui、gpui_renderer_d3d11 | V-01、V-06；#56 |
+| 6 | `paint_quad` 圓角半徑接近矩形大小時，弧線接不起來，改用 `PathBuilder` | gpui | V-02 |
+| 7 | 內容遮罩往外取整（`cover_bounds`），125% 時雙色字多蓋一排像素，要先往內縮 0.25 px | gpui | V-02；#37 |
+| 8 | GPUI 給的 ascent、descent 依平台讀不同的表，行高只能從字型檔自己算；使用者的字型拿不到檔案路徑 | gpui | V-02、ADR 0004；#31 |
+| 9 | 預設開 `calt`，`->`、`!=` 會變成連字，要自己關 | gpui | V-02 |
+| 10 | 已轉換的組字，游標移到最前面時，GPUI 一律當成在最後（`should_use_ime_cursor_position`） | gpui | V-03 |
+| 11 | 告訴輸入法的選字窗位置是格子正中間，不是底部 | gpui | V-03 |
+| 12 | 沒有「取消組字」的 API，要多登記一個不收文字的輸入處理、維持一格時間，逼輸入法結束 | gpui | V-03；#46 |
+| 13 | `accepts_text_input` 只有全開或全關 | gpui | 附錄：鍵盤 |
+| 14 | `run_foreground_task` 做滿 10 ms 會先處理鍵盤，`WM_CHAR` 落後，所以字要在 key down 時送 | gpui_platform_windows | ADR 0002、附錄：鍵盤；#39 |
+| 15 | `intercept_keystrokes` 拿不到 `prefer_character_input`，分不出 dead key | gpui | ADR 0002 |
+| 16 | gpui-kit 在整個視窗綁了 Tab、Shift+Tab、Ctrl+C，要用 `intercept_keystrokes` 搶在前面 | gpui-kit | ADR 0002 |
+| 17 | 沒有焦點的視窗預設限在約 30 FPS | gpui | V-04 |
+| 18 | `show: false` 的視窗不會被叫去畫，量效能只能用 DWM cloak | gpui_platform_windows | V-04 |
+| 19 | 新字第一次算圖約 0.12 ms 一個字，換字級要全部重算；dev profile 要把 GPUI 幾個 crate 設成 `opt-level = 3` | gpui、gpui_renderer_d3d11 | V-04、V-10 |
+| 20 | `gpui::TaskExt` 要自己 `use` 才叫得到 `detach_and_log_err` | gpui | V-07 |
+| 21 | `gpui-macros` 0.3.0 要 rustc 1.100.1，`gpui` 沒宣告 `rust-version`，cargo 不會先警告 | gpui | V-07 |
+| 22 | `SettingField::input` 每打一字就寫入，沒有驗證、沒有地方顯示錯誤 | gpui-kit | V-08 |
+| 23 | 沒有選字型的元件，只能用 `all_font_names` 自己列、自己量 | gpui-kit | V-08 |
+| 24 | `all_font_names` 在 Windows 回在地化名稱（細明體，不是 MingLiU）；headless 平台在 Windows 上沒有字型 | gpui | V-08 |
+| 25 | `Dialog` 把 Enter 綁成確定，焦點在「取消」也一樣 | gpui-kit | V-08、附錄：貼上、ADR 0003 |
+| 26 | `DialogClose`、`DialogAction` 會撐滿空間；`Field::error` 只能掛在單一欄位 | gpui-kit | V-08、附錄：貼上 |
+| 27 | 元件預設英文，要 `set_locale("zh-TW")` | gpui-kit | V-08 |
+| 28 | 設定頁的元件疊太多層，Windows 1 MB 的主執行緒堆疊會爆，改成 8 MB | gpui-kit | V-08；#46 |
+| 29 | `TitleBar` 預設高 34，125% 時不是整數像素；內距和底框線的地方拖不動 | gpui-kit | V-06；#46 |
+| 30 | `Dialog` 的遮罩算成拖曳區，對話框開著時標題列三個按鈕失效，要用 `deferred` 畫標題列 | gpui-kit | V-06；#46 |
+| 31 | 沒有單一執行個體的功能，自己寫 Win32 mutex 加管道 | gpui、gpui-kit | V-09、ADR 0007；#57 |
+
+### agent 寫 GPUI 的錯誤率
+
+方法：抓 `ci.yml` 全部 102 次 CI run（到第一次 push 都還在），13 次失敗，13 次的 log 都讀了，一次一次分類。再讀 #25 到 #57 每個合併 PR 的 commit 和 review。合併的 PR 有 32 個，改到 `crates/bbs-app/src`（有 GPUI 程式碼）的有 9 個：#31、#33、#34、#37、#39、#43、#46、#50、#57。
+
+紅掉的 CI run，扣掉 1 次故意埋錯的，剩 12 次：
+
+| 原因 | 次數 | PR |
+| --- | --- | --- |
+| 用錯 GPUI 或 gpui-kit | 2 | #34（`WindowHandle::update` 重入 panic）、#46（`TitleBar` 的邊不算拖曳區） |
+| 跟 GPUI 有關，算不算用錯有爭議 | 1 | #46（gpui-kit 設定頁讓堆疊溢位） |
+| GPUI 貼圖取樣差 1～2，超過測試容許值（不是用錯） | 3 | #43、#46、#50 |
+| 其他程式或測試的錯 | 4 | main、#43、#46 兩次 |
+| 不穩定或 runner 太慢 | 2 | #43、main |
+| 格式、lint、不准加註解 | 0 | 都在本機 `scripts/check.sh` 擋掉了 |
+
+數字：
+
+- **因為用錯 GPUI 而 CI 紅的 PR：2／9（約 22%）**。按 run 算是 2／12，算上有爭議的那次是 3／12。
+- **至少有一處看得見的 GPUI 錯誤的 PR：5／9**（#31、#33/#34、#37、#39、#46），來源是 CI、修 GPUI 錯誤的 commit、code review。#43 有爭議，算進去是 6／9。
+- commit 訊息直接寫到在修 GPUI 錯誤的有 8 個，這 9 個 PR 一共 141 個 commit，約 6%。
+- code review 在 #46 另外抓到 2 個：對話框擋住標題列、組字到一半離開**格子畫面**。
+
+注意：
+
+- **本機修掉的編譯錯誤看不到**。CI 只在 PR 和 main 上跑，`check.sh` 也在本機先擋掉了。所以上面是下限。
+- 分類是讀 log 判斷的，沒有讀 agent 的對話紀錄。「用錯」和「GPUI 本身就這樣」的界線是主觀的，例如堆疊溢位、貼圖差 1。
+- 修這些錯花了多少時間：不知道。
+
 dev profile 把 `gpui`、`gpui_platform`、`gpui_renderer_wgpu`、`ttf-parser` 設成 `opt-level = 3`。`gpui_renderer_wgpu` 不在 Windows 的相依樹裡，在 Windows 上沒有作用；Windows 用的是 `gpui_renderer_d3d11` 和 `gpui_platform_windows`。#15 決定把這兩個也加進去：在虛擬機裡，第一次畫新字的時間少了約三分之一，接近 release（數字在 V-04）。上面的編譯時間是加進去之前量的。
 
 ## V-11 資源用量多少？
 
-結論：未驗
+結論：**可以**（在 Windows 11 虛擬機上量的；兩個門檻都過，而且離門檻很遠。實體電腦和真的 PTT 還沒量，見下面「要真人試的」）
+
+| 項目 | 結果 | 門檻 |
+| --- | --- | --- |
+| 冷啟動到看見視窗 | 115～217 ms | 1 秒內 |
+| 連線閒置 30 秒後的記憶體 | working set 117～122 MB，private 52～57 MB | 150 MB 以內 |
+| release 執行檔，純執行檔 | 34,895,360 bytes（約 33.3 MB） | |
+| release 執行檔，內嵌字型後 | 49,112,576 bytes（約 46.8 MB） | |
+
+### 怎麼量的（2026-12-18，#23，commit 401fff1）
+
+機器：Parallels 的 Windows 11 虛擬機（10.0.26300，4 個虛擬核心，16 GB），顯示卡是虛擬的。執行檔是虛擬機裡 `cargo build --release -p bbs-app` 編的 x86_64 版；CI 編的同一個 commit 是 49,115,136 bytes，差 2.5 KB。
+
+**執行檔大小**：內嵌的字型是 `SarasaMonoTC-Regular.ttf`，14,215,024 bytes，用 `include_bytes!` 原樣放進去。把字型檔換成空檔再編一次，得到「純執行檔」的大小。兩個差 14,217,216 bytes，就是字型加上對齊。
+
+**啟動時間和記憶體**：`scripts/measure-start-up.ps1`。它開 `bbs-app.exe`，每 2 ms 看一次這個程式有沒有看得見、沒被 DWM 藏起來的視窗，計時到看見為止；再等一段時間，讀 working set（佔實體記憶體多少）和 private bytes（自己的、不跟別人共用的記憶體），最後結束程式。
+
+- 冷啟動：每次都是新開的程式，但檔案已經在快取裡，不是開機後第一次開。
+- 連線閒置：agent 不能連真的 PTT，所以在虛擬機裡跑 `cargo run -p bbs-net --example fake-ssh-server`（本機的假 SSH 站台，會送出錄下來的登入畫面），把設定檔的第一個**站台**設成它印出來的位址，`APPDATA` 指到一個空資料夾。三次都連上、停在登入畫面（假站台記到 `shell`，記錄檔寫 `connection: Connected`）。
+- `--fake-page`（不連線）也量了 5 次：看見視窗 115～217 ms，閒置 30 秒後 working set 117.4～117.7 MB，private 54.0～54.2 MB。連線只多了幾 MB。
+
+| 次 | 看見視窗 | working set | private | 最高 working set |
+| --- | --- | --- | --- | --- |
+| 連線 1 | 146 ms | 121.9 MB | 56.9 MB | 128.2 MB |
+| 連線 2 | 117 ms | 120.7 MB | 55.1 MB | 126.6 MB |
+| 連線 3 | 119 ms | 120.1 MB | 54.4 MB | 126.3 MB |
+
+working set 包含 D3D11、字型這些和別的程式共用的 DLL，所以比 private 大一倍。門檻沒說是哪一種，兩種都在 150 MB 以內。
+
+虛擬機的顯示卡是虛擬的，實體顯示卡的驅動程式會用掉多少記憶體、要多久，這裡量不到。
+
+### 要真人試的
+
+在自己的 Windows 電腦上用正式版連 PTT 量一次。
+
+1. 從 CI 下載正式版（`gh run download <run-id> -n bbs-app-windows`，或在 GitHub Actions 的頁面下載 `bbs-app-windows`），解壓縮到 `%USERPROFILE%\Downloads\bbs-app-windows`。先把開著的 `bbs-app` 都關掉。
+2. 在 Windows 的 PowerShell 貼上：
+
+   ```powershell
+   cd $env:USERPROFILE\Downloads\bbs-app-windows
+   Invoke-WebRequest https://raw.githubusercontent.com/crytropy/ptt-gpui/main/scripts/measure-start-up.ps1 -OutFile measure-start-up.ps1
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\measure-start-up.ps1 -Exe .\bbs-app.exe -Runs 3 -IdleSeconds 60
+   ```
+
+   它會開三次 `bbs-app`，每次連上設定裡第一個**站台**，停在登入畫面 60 秒，再自己關掉。不用打帳號。
+3. 成功：印出三行 `Run 1: window shown after … ms; after 60 s idle: working set …`，每行的毫秒數都小於 1000、working set 都小於 150 MB。把三行貼給 agent，由它記進這一題。
+
+想量真的冷啟動，就重開機後第一件事做第 2 步，只看 `Run 1` 那一行。
+
+## 附錄：無障礙（#23）
+
+現況（2026-12-18）：**GPUI 有無障礙的底層，但這個 app 的螢幕報讀器幾乎什麼都讀不到**。
+
+- `gpui` 0.3.0 內建 AccessKit；在 Windows 上 `gpui_platform_windows` 用 `accesskit_windows` 接到 UI Automation（Windows 給螢幕報讀器用的介面）。元素可以標 `role`、`accessibility_label`，`gpui` 附了一個 `a11y` 範例。
+- gpui-kit 1.0.0 帶的 `gpui-component`、`gpui-base` 有 81 個檔案標了 role，按鈕、對話框、核取方塊等都有。
+- 我們的程式只有站台清單的按鈕加了 `accessibility_label`。**格子畫面**是自訂的 Element，沒有給任何無障礙資訊，BBS 的內容讀不到。
+- 在虛擬機上用 UI Automation 列出 `bbs-app --fake-page` 視窗裡的所有東西，只有三個：「最小化」「最大化」「關閉」。狀態列的「設定」「站台」按鈕也沒有出現。原因沒有查。
+- 沒有用「朗讀程式」（Narrator）或 NVDA 實際聽過。
+
+要支援的話，至少要讓**格子畫面**把每一列的文字交給 AccessKit，再查狀態列的按鈕為什麼沒出現。這不在 MVP 的範圍內（`docs/spec.md`）。
+
+## 附錄：Windows 10（#23）
+
+現況（2026-12-18）：**沒有實際試過**。手邊沒有 Windows 10 的電腦或虛擬機。照程式碼看應該開得起來，條件是 Windows 10 1703（Creators Update）以後：
+
+- `gpui` 的 manifest 宣告支援 Windows 10。
+- `gpui_platform_windows` 0.3.0 用的 `IDWriteInMemoryFontFileLoader` 要 Windows 10 1703 以後，所以文字系統在更舊的版本會起不來。
+- Windows 11 才有的功能都先看系統版本：視窗外框顏色（22000 以後）、背景材質（22621 以後）、視窗合成屬性（17763 以後）。版本不夠就跳過，不會出錯。
+- 我們自己呼叫的 Win32（具名 mutex 和管道、DWM cloak、認證管理員）Windows 10 都有。
+
+Windows 10 上自繪標題列（V-06）、Snap Layouts 和輸入法的樣子會不一樣，也還沒看過。有 Windows 10 的電腦時，下載 CI 的 `bbs-app-windows`，跑 `bbs-app.exe --fake-page`，看得到畫面就算開得起來。
 
 ## 附錄：第一次連正式站台（#4）
 
