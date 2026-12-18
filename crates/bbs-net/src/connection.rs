@@ -43,9 +43,9 @@ impl From<SshEndpoint> for Target {
 #[derive(Debug, Clone)]
 pub struct ConnectOptions {
     target: Target,
-    record_to: Option<PathBuf>,
-    known_hosts: Option<PathBuf>,
-    connect_timeout: Duration,
+    pub(crate) record_to: Option<PathBuf>,
+    pub(crate) known_hosts: Option<PathBuf>,
+    pub(crate) connect_timeout: Duration,
 }
 
 impl ConnectOptions {
@@ -115,18 +115,9 @@ async fn run(
         incoming_tx,
         outgoing_rx,
     };
-    match options.target.clone() {
-        Target::WebSocket(endpoint) => run_websocket(&endpoint, &options, lines).await,
-        Target::Ssh(endpoint) => {
-            ssh::run(
-                &endpoint,
-                options.known_hosts.as_deref(),
-                options.connect_timeout,
-                options.record_to.as_deref(),
-                lines,
-            )
-            .await
-        }
+    match &options.target {
+        Target::WebSocket(endpoint) => run_websocket(endpoint, &options, lines).await,
+        Target::Ssh(endpoint) => ssh::run(endpoint, &options, lines).await,
     }
 }
 
@@ -246,7 +237,7 @@ pub enum NetError {
     KnownHosts(russh::keys::Error),
     NoKnownHostsFile,
     HostKeyChanged { fingerprint: String },
-    SshRefused(&'static str),
+    SshRefused(SshStep),
     BadOrigin,
     ConnectTimedOut,
     OnlyAPersonMayConnect,
@@ -267,7 +258,7 @@ impl fmt::Display for NetError {
                 f,
                 "the site's SSH host key is now {fingerprint}, not the one seen before; someone may be in the middle, so the connection was refused"
             ),
-            Self::SshRefused(what) => write!(f, "the site refused {what}"),
+            Self::SshRefused(step) => write!(f, "the site refused {}", step.name()),
             Self::BadOrigin => write!(f, "Origin header value is not valid"),
             Self::ConnectTimedOut => write!(f, "the site did not answer in time"),
             Self::OnlyAPersonMayConnect => write!(
@@ -279,6 +270,23 @@ impl fmt::Display for NetError {
 }
 
 impl std::error::Error for NetError {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SshStep {
+    LogIn,
+    Pty,
+    Shell,
+}
+
+impl SshStep {
+    fn name(self) -> &'static str {
+        match self {
+            Self::LogIn => "the login",
+            Self::Pty => "the pty",
+            Self::Shell => "the shell",
+        }
+    }
+}
 
 impl From<russh::Error> for NetError {
     fn from(error: russh::Error) -> Self {

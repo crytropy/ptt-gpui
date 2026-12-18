@@ -11,6 +11,6 @@ pub mod telnet;
 pub mod test_support;
 mod worker;
 
-pub use connection::{ConnectOptions, Connection, NetError, Outgoing, Target, connect};
+pub use connection::{ConnectOptions, Connection, NetError, Outgoing, SshStep, Target, connect};
 pub use endpoint::{Endpoint, EndpointError};
 pub use ssh_endpoint::SshEndpoint;

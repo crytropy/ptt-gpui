@@ -1,13 +1,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use russh::client::{self, KeyboardInteractiveAuthResponse, Msg};
 use russh::keys::known_hosts::{check_known_hosts_path, learn_known_hosts_path};
 use russh::keys::{HashAlg, PublicKey, PublicKeyOrCertificate};
 use russh::{Channel, ChannelMsg, Disconnect};
 
-use crate::connection::{Lines, NetError, collect_until_hang_up, start_recording};
+use crate::connection::{
+    ConnectOptions, Lines, NetError, SshStep, collect_until_hang_up, start_recording,
+};
 use crate::person_only::{is_this_machine, started_by_agent_or_ci};
 use crate::ssh_endpoint::SshEndpoint;
 
@@ -18,9 +19,7 @@ const LONGEST_QUESTIONING: usize = 8;
 
 pub(crate) async fn run(
     endpoint: &SshEndpoint,
-    known_hosts: Option<&Path>,
-    connect_timeout: Duration,
-    record_to: Option<&Path>,
+    options: &ConnectOptions,
     lines: Lines,
 ) -> Result<(), NetError> {
     let Lines {
@@ -31,11 +30,14 @@ pub(crate) async fn run(
     if started_by_agent_or_ci() && !is_this_machine(endpoint.host()) {
         return Err(NetError::OnlyAPersonMayConnect);
     }
-    let known_hosts = known_hosts.ok_or(NetError::NoKnownHostsFile)?;
+    let known_hosts = options
+        .known_hosts
+        .as_deref()
+        .ok_or(NetError::NoKnownHostsFile)?;
     let mut sent_early = Vec::new();
     let opening = open_shell(endpoint, known_hosts);
     let opened = tokio::select! {
-        opened = tokio::time::timeout(connect_timeout, opening) => opened,
+        opened = tokio::time::timeout(options.connect_timeout, opening) => opened,
         () = collect_until_hang_up(&mut outgoing_rx, &mut sent_early) => return Ok(()),
     };
     let Shell {
@@ -44,7 +46,7 @@ pub(crate) async fn run(
         downstream_so_far,
     } = opened.map_err(|_| NetError::ConnectTimedOut)??;
     let _ = established_tx.send(());
-    let mut recorder = start_recording(record_to)?;
+    let mut recorder = start_recording(options.record_to.as_deref())?;
     let mut deliver = |bytes: Vec<u8>| -> Result<bool, NetError> {
         if let Some(recorder) = recorder.as_mut() {
             recorder.record_downstream(&bytes).map_err(NetError::Io)?;
@@ -106,9 +108,9 @@ async fn open_shell(endpoint: &SshEndpoint, known_hosts: &Path) -> Result<Shell,
     channel
         .request_pty(true, TERMINAL, COLUMNS, ROWS, 0, 0, &[])
         .await?;
-    wait_for_success(&mut channel, &mut downstream_so_far, "the pty").await?;
+    wait_for_success(&mut channel, &mut downstream_so_far, SshStep::Pty).await?;
     channel.request_shell(true).await?;
-    wait_for_success(&mut channel, &mut downstream_so_far, "the shell").await?;
+    wait_for_success(&mut channel, &mut downstream_so_far, SshStep::Shell).await?;
     Ok(Shell {
         session,
         channel,
@@ -135,20 +137,20 @@ async fn log_in(session: &mut client::Handle<Checker>, user: &str) -> Result<(),
             }
         };
     }
-    Err(NetError::SshRefused("the login"))
+    Err(NetError::SshRefused(SshStep::LogIn))
 }
 
 async fn wait_for_success(
     channel: &mut Channel<Msg>,
     downstream: &mut Vec<u8>,
-    what: &'static str,
+    step: SshStep,
 ) -> Result<(), NetError> {
     loop {
         match channel.wait().await {
             Some(ChannelMsg::Success) => return Ok(()),
             Some(ChannelMsg::Data { data }) => downstream.extend_from_slice(&data),
             Some(ChannelMsg::Failure | ChannelMsg::Eof | ChannelMsg::Close) | None => {
-                return Err(NetError::SshRefused(what));
+                return Err(NetError::SshRefused(step));
             }
             Some(_) => {}
         }
