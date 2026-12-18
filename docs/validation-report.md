@@ -1026,3 +1026,45 @@ Set-Clipboard -Value ((1..200 | ForEach-Object { '{0:000} 貼上測試，功能�
 6. 按 Ctrl+X，選放棄文章，不要真的發出去。
 
 第 2 步有少字就是 64 和 50 太快。把少的是哪幾行、commit 告訴 agent，由它改數字並記在這裡。
+
+## 附錄：SSH 加 UTF-8（#22）
+
+2026-12-18。備援路線：SSH `bbsu@ptt.cc`，UTF-8。做法和原因在 `docs/adr/0006-ssh-trusts-the-first-host-key-and-nothing-without-a-file.md`。
+
+- **連線**：先要 80×24 的 `vt100` pty，成功了才開 shell。用 `russh` 寫的假伺服器測（`crates/bbs-net/tests/ssh.rs`），看得到兩個請求的順序；打的字原樣送出，不做 telnet 的 IAC 處理。
+- **解碼**：跟 Big5-UAO 同一套狀態機（ADR 0001），只換「怎麼把幾個位元組湊成一個字」。寬度用 `unicode-width` 0.2 的 `width_cjk()`。
+- **寬度模糊的字**：符號（`★☆─“±`）佔 2 格。**希臘字母和有重音的拉丁字母（`α`、`é`）佔 1 格**，因為 `width_cjk()` 0.2 把「寬度模糊但屬於字母」的字當成窄的（它的文件「Rules for determining width」第 6 條）。Big5-UAO 路線上這些字佔 2 格，所以同一個**頁面**在兩條路線上，有希臘字母的那一行可能會差一格。真人連線時注意看。
+- **打字和貼上**：UTF-8 **站台**的每個字都送得出去，不會跳「有些字貼不上去」。貼上的切塊不會切在一個字的中間。
+- **測試**：`crates/bbs-codec/tests/utf8_bytes_to_snapshot.rs`（文字快照、封包在每一個位置切開、包含切在多位元組字中間）、`crates/bbs-app/tests/session/over_ssh.rs`（假 SSH 伺服器送 UTF-8 的**頁面**、打字和貼上送出 UTF-8）。
+- **主機金鑰**：第一次連記住，之後變了就拒絕；沒有地方記就不連。PTT 的金鑰指紋找不到站方公開的來源，所以沒有寫死，要真人第一次連的時候核對。
+
+### 要真人試的（還沒做）
+
+agent 不能連正式**站台**，這一段要自己來。等這個改動進 `main`、CI 全綠之後，在有 Windows 11 的電腦上做，要先裝好 `gh` 並用 `gh auth login` 登入。打開開始功能表的「Windows PowerShell」，整段貼上：
+
+```powershell
+cd $env:TEMP
+$run = gh run list -R crytropy/ptt-gpui --branch main --event push --workflow ci.yml --status success -L 1 --json databaseId -q '.[0].databaseId'
+$folder = "ptt-gpui-ssh-$run"
+if (-not (Test-Path "$folder\bbs-app.exe")) { gh run download $run -R crytropy/ptt-gpui -n bbs-app-windows -D $folder }
+gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
+ssh-keyscan -t ed25519,ecdsa,rsa ptt.cc 2>$null | ssh-keygen -lf -
+& ".\$folder\bbs-app.exe"
+```
+
+成功的樣子：PowerShell 印出一串 40 個字的 commit（記下來，寫進這份報告），再印出 PTT 的 SSH 金鑰指紋（`SHA256:` 開頭，一種金鑰一行），然後跳出 `ptt-gpui` 的視窗。
+
+1. 打開設定，到「連線」，清單裡有 `ssh://bbsu@ptt.cc`，下面寫「SSH・UTF-8」。按它的「連線」。成功：狀態列變成已連線，出現 PTT 的登入頁，中文沒有亂碼，框線對齊。
+2. 在 PowerShell 整段貼上，看程式記下的指紋：
+
+   ```powershell
+   Select-String -Path "$env:LOCALAPPDATA\ptt-gpui\bbs-app.log" -Pattern 'remembered its SSH host key' | Select-Object -Last 1
+   Get-Content "$env:APPDATA\ptt-gpui\known_hosts"
+   ```
+
+   成功：記錄檔那一行的 `SHA256:...`，跟一開始 `ssh-keygen` 印出的其中一行一樣。不一樣就是第一次連的時候被攔了：關掉程式，刪掉 `%APPDATA%\ptt-gpui\known_hosts`，不要登入，把兩個指紋告訴 agent。
+3. 登入，進看板列表、一個看板、一篇文章。成功：每一**頁**都對齊，跟 WebSocket 那一筆看起來一樣（雙色字只會是單色，這是 UTF-8 的限制）。有希臘字母（`α`）的地方若差一格，**截圖**（Win+Shift+S）。
+4. 打幾個中文字（例如在搜尋看板時打「八卦」），貼一段有 emoji 的字。成功：打的字正確出現；emoji 不會跳「有些字貼不上去」。
+5. 登出，關掉程式。
+
+做完把 commit、日期、第 2 步的指紋、每一步成不成功寫進這一段，把標題的「還沒做」拿掉。
