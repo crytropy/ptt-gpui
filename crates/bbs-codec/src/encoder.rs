@@ -1,6 +1,13 @@
 use std::fmt;
 
-use crate::big5_uao;
+use crate::{Encoding, big5_uao};
+
+pub fn encode_in(encoding: Encoding, text: &str) -> Result<Vec<u8>, EncodeError> {
+    match encoding {
+        Encoding::Big5Uao => encode(text),
+        Encoding::Utf8 => Ok(text.as_bytes().to_vec()),
+    }
+}
 
 pub fn encode(text: &str) -> Result<Vec<u8>, EncodeError> {
     let mut bytes = Vec::with_capacity(text.len());

@@ -12,4 +12,4 @@ pub enum Encoding {
 }
 
 pub use decoder::Decoder;
-pub use encoder::{EncodeError, encode};
+pub use encoder::{EncodeError, encode, encode_in};
