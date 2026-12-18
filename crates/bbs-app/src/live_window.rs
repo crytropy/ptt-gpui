@@ -59,13 +59,12 @@ impl LiveWindow {
                 .unwrap_or(true)
         });
         let model = session.read(cx).model().clone();
-        let encoding = session.read(cx).site().encoding();
         let grid = cx.new(|cx| {
-            let session = session.clone();
-            let mut grid = GridView::new(model, cx)
-                .on_typed(move |bytes, cx| session.update(cx, |session, _| session.send(bytes)));
-            grid.set_encoding(encoding);
-            grid
+            let typed_to = session.clone();
+            let asked = session.clone();
+            GridView::new(model, cx)
+                .on_typed(move |bytes, cx| typed_to.update(cx, |session, _| session.send(bytes)))
+                .encoding_from(move |cx| asked.read(cx).site().encoding())
         });
         cx.observe(&grid, |_, _, cx| cx.notify()).detach();
         window.focus(&grid.focus_handle(cx), cx);
@@ -112,10 +111,7 @@ impl LiveWindow {
         }
         window.close_all_dialogs(cx);
         self.password_notice = None;
-        self.grid.update(cx, |grid, cx| {
-            grid.set_encoding(site.encoding());
-            grid.start_over(window, cx);
-        });
+        self.grid.update(cx, |grid, cx| grid.start_over(window, cx));
         self.session
             .update(cx, |session, cx| session.connect_to(site, cx));
         window.focus(&self.grid.focus_handle(cx), cx);
