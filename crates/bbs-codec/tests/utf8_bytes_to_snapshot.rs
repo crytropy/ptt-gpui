@@ -1,0 +1,114 @@
+use bbs_codec::{Decoder, Encoding};
+use bbs_screen::ScreenModel;
+
+fn snapshot_of_packets(packets: &[&[u8]]) -> String {
+    let mut decoder = Decoder::for_encoding(Encoding::Utf8);
+    let mut model = ScreenModel::new();
+    for packet in packets {
+        for event in decoder.decode(packet) {
+            model.apply(event);
+        }
+    }
+    model.snapshot()
+}
+
+#[track_caller]
+fn assert_snapshot(bytes: &[u8], expected: &[&str]) {
+    assert_eq!(snapshot_of_packets(&[bytes]), expected.join("\n") + "\n");
+}
+
+#[test]
+fn ascii_text_is_the_same_as_in_big5_uao() {
+    assert_snapshot(b"Hello, PTT", &["cursor 0,10", "00 text    |Hello, PTT|"]);
+}
+
+#[test]
+fn a_chinese_character_takes_two_cells() {
+    assert_snapshot(
+        "a中文b".as_bytes(),
+        &["cursor 0,6", "00 text    |a中文b|"],
+    );
+}
+
+#[test]
+fn ambiguous_width_symbols_take_two_cells() {
+    assert_snapshot("★☆─“±".as_bytes(), &["cursor 0,10", "00 text    |★☆─“±|"]);
+}
+
+#[test]
+fn ambiguous_width_letters_take_one_cell_as_width_cjk_says() {
+    assert_snapshot("αé".as_bytes(), &["cursor 0,2", "00 text    |αé|"]);
+}
+
+#[test]
+fn narrow_letters_beyond_ascii_take_one_cell() {
+    assert_snapshot("ｱŝ".as_bytes(), &["cursor 0,2", "00 text    |ｱŝ|"]);
+}
+
+#[test]
+fn a_four_byte_character_takes_two_cells() {
+    assert_snapshot("😀x".as_bytes(), &["cursor 0,3", "00 text    |😀x|"]);
+}
+
+#[test]
+fn bytes_that_are_not_utf8_show_a_replacement_each() {
+    assert_snapshot(
+        b"\xff\x80a\xe4\xb8b\xc0\xafc",
+        &[
+            "cursor 0,8",
+            "00 text    |\u{fffd}\u{fffd}a\u{fffd}b\u{fffd}\u{fffd}c|",
+        ],
+    );
+}
+
+#[test]
+fn an_escape_sequence_inside_a_character_breaks_it() {
+    assert_snapshot(
+        b"\xe4\x1b[1;3Hx",
+        &["cursor 0,3", "00 text    |\u{fffd} x|"],
+    );
+}
+
+#[test]
+fn colors_apply_to_both_halves_of_a_wide_character() {
+    assert_snapshot(
+        "\x1b[31m中".as_bytes(),
+        &["cursor 0,2", "00 text    |中|", "00 fg      |rr|"],
+    );
+}
+
+#[test]
+fn splitting_the_bytes_into_packets_anywhere_changes_nothing() {
+    let page = "\x1b[1;33m【看板】\x1b[m 中文 ★😀ŝ─\r\n\x1b[2;5H測試".as_bytes();
+    let whole = snapshot_of_packets(&[page]);
+
+    for split in 0..=page.len() {
+        let (first, second) = page.split_at(split);
+        assert_eq!(
+            snapshot_of_packets(&[first, second]),
+            whole,
+            "split after {split} bytes"
+        );
+    }
+    let single_bytes: Vec<&[u8]> = page.chunks(1).collect();
+    assert_eq!(snapshot_of_packets(&single_bytes), whole);
+}
+
+#[test]
+fn a_whole_page_matches_its_snapshot() {
+    assert_snapshot(
+        "\x1b[1;33m【看板】\x1b[m 中文 ★😀ŝ─\r\n\x1b[2;5H測試".as_bytes(),
+        &[
+            "cursor 1,8",
+            "00 text    |【看板】 中文 ★😀ŝ─|",
+            "00 fg      |yyyyyyyywwwwwwwwwwwww|",
+            "00 bold    |xxxxxxxx.............|",
+            "01 text    |    測試|",
+        ],
+    );
+}
+
+#[test]
+fn a_character_without_width_leaves_no_trace() {
+    assert_snapshot("e\u{301}x\u{200b}y".as_bytes(), &["cursor 0,3", "00 text    |exy|"]);
+}

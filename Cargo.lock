@@ -756,6 +756,7 @@ version = "0.1.0"
 dependencies = [
  "bbs-screen",
  "uao-rs",
+ "unicode-width",
 ]
 
 [[package]]
