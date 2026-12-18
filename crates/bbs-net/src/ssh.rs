@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use russh::client::{self, KeyboardInteractiveAuthResponse, Msg};
 use russh::keys::known_hosts::{check_known_hosts_path, learn_known_hosts_path};
-use russh::keys::{PublicKey, PublicKeyOrCertificate};
+use russh::keys::{HashAlg, PublicKey, PublicKeyOrCertificate};
 use russh::{Channel, ChannelMsg, Disconnect};
 
 use crate::connection::{Lines, NetError, collect_until_hang_up, start_recording};
@@ -31,6 +31,7 @@ pub(crate) async fn run(
     if started_by_agent_or_ci() && !is_this_machine(endpoint.host()) {
         return Err(NetError::OnlyAPersonMayConnect);
     }
+    let known_hosts = known_hosts.ok_or(NetError::NoKnownHostsFile)?;
     let mut sent_early = Vec::new();
     let opening = open_shell(endpoint, known_hosts);
     let opened = tokio::select! {
@@ -91,11 +92,11 @@ struct Shell {
     downstream_so_far: Vec<u8>,
 }
 
-async fn open_shell(endpoint: &SshEndpoint, known_hosts: Option<&Path>) -> Result<Shell, NetError> {
+async fn open_shell(endpoint: &SshEndpoint, known_hosts: &Path) -> Result<Shell, NetError> {
     let checker = Checker {
         host: endpoint.host().to_owned(),
         port: endpoint.port(),
-        known_hosts: known_hosts.map(Path::to_owned),
+        known_hosts: known_hosts.to_owned(),
     };
     let config = Arc::new(client::Config::default());
     let mut session = client::connect(config, (endpoint.host(), endpoint.port()), checker).await?;
@@ -157,24 +158,30 @@ async fn wait_for_success(
 struct Checker {
     host: String,
     port: u16,
-    known_hosts: Option<PathBuf>,
+    known_hosts: PathBuf,
 }
 
 impl Checker {
     fn trust(&self, key: &PublicKey) -> Result<bool, NetError> {
-        let Some(path) = &self.known_hosts else {
-            return Ok(true);
-        };
-        let is_known = path.exists()
-            && check_known_hosts_path(&self.host, self.port, key, path).map_err(
-                |error| match error {
-                    russh::keys::Error::KeyChanged { .. } => NetError::HostKeyChanged,
-                    error => NetError::KnownHosts(error),
+        let path = &self.known_hosts;
+        let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
+        let is_known = check_known_hosts_path(&self.host, self.port, key, path).map_err(
+            |error| match error {
+                russh::keys::Error::KeyChanged { .. } => NetError::HostKeyChanged {
+                    fingerprint: fingerprint.clone(),
                 },
-            )?;
+                error => NetError::KnownHosts(error),
+            },
+        )?;
         if !is_known {
             learn_known_hosts_path(&self.host, self.port, key, path)
                 .map_err(NetError::KnownHosts)?;
+            tracing::warn!(
+                "first time at {}:{}; remembered its SSH host key {fingerprint} in {}",
+                self.host,
+                self.port,
+                path.display()
+            );
         }
         Ok(true)
     }

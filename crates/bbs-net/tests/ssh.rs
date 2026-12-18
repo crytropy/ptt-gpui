@@ -15,6 +15,24 @@ fn known_hosts_file(name: &str) -> PathBuf {
     path
 }
 
+fn trusting_first_key(endpoint: SshEndpoint, name: &str) -> ConnectOptions {
+    ConnectOptions::new(endpoint).known_hosts(known_hosts_file(name))
+}
+
+#[test]
+fn without_a_known_hosts_file_no_site_is_trusted() {
+    let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"never");
+    let connection = connect(ConnectOptions::new(server.endpoint("bbsu")));
+
+    let outcome = connection.worker.join().unwrap();
+
+    assert!(
+        matches!(outcome, Err(NetError::NoKnownHostsFile)),
+        "{outcome:?}"
+    );
+    assert!(server.requests().is_empty(), "{:?}", server.requests());
+}
+
 #[test]
 fn ptt_over_ssh_logs_in_as_bbsu_on_port_22() {
     let ptt = SshEndpoint::ptt();
@@ -24,7 +42,7 @@ fn ptt_over_ssh_logs_in_as_bbsu_on_port_22() {
 #[test]
 fn asks_for_an_80_by_24_vt100_pty_before_the_shell() {
     let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"welcome");
-    let mut connection = connect(ConnectOptions::new(server.endpoint("bbsu")));
+    let mut connection = connect(trusting_first_key(server.endpoint("bbsu"), "pty"));
 
     let received = receive_until(
         &mut connection.incoming,
@@ -47,7 +65,7 @@ fn asks_for_an_80_by_24_vt100_pty_before_the_shell() {
 #[test]
 fn logs_in_with_empty_answers_when_the_site_asks_questions() {
     let server = FakeSshServer::start(HostKey::First, LogIn::WithKeyboardInteractive, b"hi");
-    let mut connection = connect(ConnectOptions::new(server.endpoint("bbs")));
+    let mut connection = connect(trusting_first_key(server.endpoint("bbs"), "questions"));
 
     receive_until(&mut connection.incoming, |bytes| bytes == b"hi", TIMEOUT);
 
@@ -60,7 +78,7 @@ fn logs_in_with_empty_answers_when_the_site_asks_questions() {
 #[test]
 fn typed_bytes_reach_the_site_unchanged() {
     let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"ready");
-    let mut connection = connect(ConnectOptions::new(server.endpoint("bbsu")));
+    let mut connection = connect(trusting_first_key(server.endpoint("bbsu"), "typed"));
     receive_until(&mut connection.incoming, |bytes| bytes == b"ready", TIMEOUT);
 
     let typed = "a中\u{ff}\r"
@@ -80,7 +98,7 @@ fn typed_bytes_reach_the_site_unchanged() {
 #[test]
 fn bytes_typed_while_connecting_are_sent_once_the_shell_is_open() {
     let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"");
-    let connection = connect(ConnectOptions::new(server.endpoint("bbsu")));
+    let connection = connect(trusting_first_key(server.endpoint("bbsu"), "early"));
     connection.outgoing.send(b"early".to_vec()).unwrap();
 
     assert_eq!(
@@ -92,7 +110,7 @@ fn bytes_typed_while_connecting_are_sent_once_the_shell_is_open() {
 #[test]
 fn the_connection_ends_when_the_site_hangs_up() {
     let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"bye");
-    let mut connection = connect(ConnectOptions::new(server.endpoint("bbsu")));
+    let mut connection = connect(trusting_first_key(server.endpoint("bbsu"), "site-hangs-up"));
     receive_until(&mut connection.incoming, |bytes| bytes == b"bye", TIMEOUT);
 
     server.hang_up();
@@ -103,7 +121,7 @@ fn the_connection_ends_when_the_site_hangs_up() {
 #[test]
 fn hanging_up_closes_the_shell() {
     let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"x");
-    let mut connection = connect(ConnectOptions::new(server.endpoint("bbsu")));
+    let mut connection = connect(trusting_first_key(server.endpoint("bbsu"), "we-hang-up"));
     receive_until(&mut connection.incoming, |bytes| bytes == b"x", TIMEOUT);
 
     drop(connection.outgoing);
@@ -135,10 +153,12 @@ fn the_first_host_key_is_remembered_and_a_changed_one_is_refused() {
     let refused = connect(ConnectOptions::new(second.endpoint("bbsu")).known_hosts(&known_hosts));
     let outcome = refused.worker.join().unwrap();
 
-    assert!(
-        matches!(outcome, Err(NetError::HostKeyChanged)),
-        "{outcome:?}"
-    );
+    match outcome {
+        Err(error @ NetError::HostKeyChanged { .. }) => {
+            assert!(error.to_string().contains("SHA256:"), "{error}");
+        }
+        outcome => panic!("{outcome:?}"),
+    }
     assert!(!second.requests().iter().any(|request| request == "shell"));
 }
 

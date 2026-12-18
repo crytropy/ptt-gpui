@@ -244,7 +244,8 @@ pub enum NetError {
     WebSocket(tungstenite::Error),
     Ssh(russh::Error),
     KnownHosts(russh::keys::Error),
-    HostKeyChanged,
+    NoKnownHostsFile,
+    HostKeyChanged { fingerprint: String },
     SshRefused(&'static str),
     BadOrigin,
     ConnectTimedOut,
@@ -258,9 +259,13 @@ impl fmt::Display for NetError {
             Self::WebSocket(error) => write!(f, "WebSocket error: {error}"),
             Self::Ssh(error) => write!(f, "SSH error: {error}"),
             Self::KnownHosts(error) => write!(f, "could not use the known hosts file: {error}"),
-            Self::HostKeyChanged => write!(
+            Self::NoKnownHostsFile => write!(
                 f,
-                "the site's SSH host key is not the one seen before; someone may be in the middle"
+                "there is no file to remember SSH host keys in, so no SSH site can be trusted"
+            ),
+            Self::HostKeyChanged { fingerprint } => write!(
+                f,
+                "the site's SSH host key is now {fingerprint}, not the one seen before; someone may be in the middle, so the connection was refused"
             ),
             Self::SshRefused(what) => write!(f, "the site refused {what}"),
             Self::BadOrigin => write!(f, "Origin header value is not valid"),

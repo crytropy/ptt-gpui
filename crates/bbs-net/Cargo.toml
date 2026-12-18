@@ -15,6 +15,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["sink
 russh = { version = "0.66.2", default-features = false, features = ["ring", "cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "key-ecdsa", "key-rsa", "hash-sha1"] }
 tokio = { version = "1.54.2", features = ["rt", "net", "sync", "time", "macros", "io-util"] }
 tokio-tungstenite = { version = "0.30.0", features = ["native-tls"] }
+tracing = "0.1"
 
 [features]
 test-support = []
