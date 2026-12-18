@@ -4,8 +4,6 @@ use serde::{Deserialize, Serialize};
 const LONGEST_PASSWORD_NAME: usize = 512;
 pub(crate) const SCHEME: &str = "wss://";
 const SSH_SCHEME: &str = "ssh://";
-const SSH_PORT: u16 = 22;
-const PTT_OVER_SSH: &str = "ssh://bbsu@ptt.cc";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -61,6 +59,7 @@ pub enum SiteError {
     NotSsh,
     NoAccount,
     NoHost,
+    BadPort,
     HasLogin,
     TooLong,
 }
@@ -72,6 +71,7 @@ impl SiteError {
             Self::NotSsh => "SSH 的位址要用 ssh:// 開頭",
             Self::NoAccount => "SSH 的位址要寫帳號，例如 ssh://bbsu@ptt.cc",
             Self::NoHost => "位址裡沒有主機名稱，或主機名稱有空白",
+            Self::BadPort => "埠號要是 1 到 65535 的數字",
             Self::HasLogin => "位址裡不能放帳號和密碼",
             Self::TooLong => "位址太長",
         }
@@ -80,7 +80,11 @@ impl SiteError {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "Fields", into = "Fields")]
-pub struct Site(Fields);
+pub struct Site {
+    fields: Fields,
+    host: String,
+    target: Target,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -102,15 +106,16 @@ impl Default for Fields {
 
 impl Site {
     pub fn ptt() -> Self {
-        Self(Fields::default())
+        let fields = Fields::default();
+        Self::new(fields.connection, fields.encoding, &fields.address)
+            .expect("PTT's address is valid")
     }
 
     pub fn ptt_ssh() -> Self {
-        Self(Fields {
-            connection: ConnectionKind::Ssh,
-            address: PTT_OVER_SSH.to_owned(),
-            encoding: Encoding::Utf8,
-        })
+        let ptt = SshEndpoint::ptt();
+        let address = format!("{SSH_SCHEME}{}@{}", ptt.user(), ptt.host());
+        Self::new(ConnectionKind::Ssh, Encoding::Utf8, &address)
+            .expect("PTT's SSH address is valid")
     }
 
     pub fn websocket(address: &str) -> Result<Self, SiteError> {
@@ -123,17 +128,27 @@ impl Site {
         address: &str,
     ) -> Result<Self, SiteError> {
         let address = address.trim();
-        match connection {
-            ConnectionKind::Websocket => check(host_and_port(address)?)?,
-            ConnectionKind::Ssh => {
-                ssh_parts(address)?;
+        let (host, target) = match connection {
+            ConnectionKind::Websocket => {
+                let host = host_and_port(address)?;
+                check(host)?;
+                let endpoint = websocket_endpoint(address, host)?;
+                (host.to_owned(), Target::WebSocket(endpoint))
             }
-        }
-        let site = Self(Fields {
-            connection,
-            address: address.to_owned(),
-            encoding,
-        });
+            ConnectionKind::Ssh => {
+                let endpoint = ssh_endpoint(address)?;
+                (endpoint.host().to_owned(), Target::Ssh(endpoint))
+            }
+        };
+        let site = Self {
+            fields: Fields {
+                connection,
+                address: address.to_owned(),
+                encoding,
+            },
+            host,
+            target,
+        };
         if site.password_name().len() > LONGEST_PASSWORD_NAME {
             return Err(SiteError::TooLong);
         }
@@ -141,19 +156,15 @@ impl Site {
     }
 
     pub fn connection(&self) -> ConnectionKind {
-        self.0.connection
+        self.fields.connection
     }
 
     pub fn encoding(&self) -> Encoding {
-        self.0.encoding
+        self.fields.encoding
     }
 
     pub fn host(&self) -> &str {
-        match self.connection() {
-            ConnectionKind::Websocket => host_and_port(self.address()),
-            ConnectionKind::Ssh => ssh_parts(self.address()).map(|parts| parts.host),
-        }
-        .expect("the address was checked")
+        &self.host
     }
 
     pub fn password_name(&self) -> String {
@@ -161,30 +172,22 @@ impl Site {
     }
 
     pub fn address(&self) -> &str {
-        &self.0.address
+        &self.fields.address
     }
 
     pub fn target(&self) -> Target {
-        match self.connection() {
-            ConnectionKind::Websocket => Target::WebSocket(self.websocket_endpoint()),
-            ConnectionKind::Ssh => {
-                let parts = ssh_parts(self.address()).expect("the address was checked");
-                let host = parts.host.trim_start_matches('[').trim_end_matches(']');
-                Target::Ssh(SshEndpoint::new(host, parts.port, parts.account))
-            }
-        }
+        self.target.clone()
     }
+}
 
-    fn websocket_endpoint(&self) -> Endpoint {
-        let ptt = Endpoint::ptt();
-        let host = self.host();
-        let origin = if host_and_port(ptt.url()).is_ok_and(|ptt| ptt.eq_ignore_ascii_case(host)) {
-            ptt.origin().to_owned()
-        } else {
-            format!("https://{host}")
-        };
-        Endpoint::secure(self.address(), &origin).expect("the address was checked")
-    }
+fn websocket_endpoint(address: &str, host: &str) -> Result<Endpoint, SiteError> {
+    let ptt = Endpoint::ptt();
+    let origin = if host_and_port(ptt.url()).is_ok_and(|ptt| ptt.eq_ignore_ascii_case(host)) {
+        ptt.origin().to_owned()
+    } else {
+        format!("https://{host}")
+    };
+    Endpoint::secure(address, &origin).map_err(|_| SiteError::NotEncrypted)
 }
 
 fn host_and_port(address: &str) -> Result<&str, SiteError> {
@@ -196,13 +199,7 @@ fn host_and_port(address: &str) -> Result<&str, SiteError> {
     Ok(rest.split(['/', '?', '#']).next().unwrap_or_default())
 }
 
-struct SshParts<'a> {
-    account: &'a str,
-    host: &'a str,
-    port: u16,
-}
-
-fn ssh_parts(address: &str) -> Result<SshParts<'_>, SiteError> {
+fn ssh_endpoint(address: &str) -> Result<SshEndpoint, SiteError> {
     let rest = address
         .split_at_checked(SSH_SCHEME.len())
         .filter(|(scheme, _)| scheme.eq_ignore_ascii_case(SSH_SCHEME))
@@ -224,19 +221,16 @@ fn ssh_parts(address: &str) -> Result<SshParts<'_>, SiteError> {
             port.parse()
                 .ok()
                 .filter(|port| *port > 0)
-                .ok_or(SiteError::NoHost)?,
+                .ok_or(SiteError::BadPort)?,
         ),
-        None => (host_and_port, SSH_PORT),
+        None => (host_and_port, SshEndpoint::DEFAULT_PORT),
     };
     let is_not_a_name = |character: char| is_not_a_host(character) || "/?#@".contains(character);
     if host.is_empty() || host.contains(is_not_a_name) {
         return Err(SiteError::NoHost);
     }
-    Ok(SshParts {
-        account,
-        host,
-        port,
-    })
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    Ok(SshEndpoint::new(host, port, account))
 }
 
 fn is_not_a_host(character: char) -> bool {
@@ -264,6 +258,6 @@ impl TryFrom<Fields> for Site {
 
 impl From<Site> for Fields {
     fn from(site: Site) -> Self {
-        site.0
+        site.fields
     }
 }
