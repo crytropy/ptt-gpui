@@ -19,6 +19,16 @@ pub enum LaunchMode {
     TypingTrial,
 }
 
+impl LaunchMode {
+    pub fn instance_name(self) -> &'static str {
+        match self {
+            Self::Connected => "ptt-gpui",
+            Self::FakePage => "ptt-gpui-fake-page",
+            Self::TypingTrial => "ptt-gpui-try-typing",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Launch {
     pub mode: LaunchMode,
