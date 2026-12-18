@@ -1,0 +1,58 @@
+Probe for #51 (2026-12-18). One process, hidden windows, the system display scale is never changed.
+Each window draws the fake page with its title bar. 100% is 884 x 632, 150% is 1328 x 949.
+
+== CI runner, software rendering, GPUI 0.3.0 as published (linear filter). CI run 50212540729
+PROBE sprites recorded per picture: 484
+PROBE fresh vs another fresh window: 0 pixels differ, largest channel difference 0
+PROBE fresh vs first picture of the window with a history: 0 pixels differ, largest channel difference 0
+PROBE fresh vs 150% first then 100%: 208 pixels differ, largest channel difference 2
+PROBE 100% -> 150% -> 100% vs 150% -> 100%: 0 pixels differ, largest channel difference 0
+PROBE SYMPTOM fresh vs 100% -> 150% -> 100%: 208 pixels differ, largest channel difference 2
+PROBE RED: the picture depends on the scale history
+
+Sprites under the differing pixels (count of pixels, sprite in the fresh window || sprite in the 100% -> 150% -> 100% window):
+  38 subpixel texture 0 screen [255, 93, 22, 20] tile [55, 48, 22, 20] || subpixel texture 0 screen [255, 93, 22, 20] tile [595, 0, 22, 20]
+  22 subpixel texture 0 screen [46, 45, 22, 20] tile [513, 24, 22, 20] || subpixel texture 0 screen [46, 45, 22, 20] tile [30, 0, 22, 20]
+(the log prints the first 60 of the 208 pixels)
+
+First differing pixels (x,y fresh vs with history):
+PROBE   66,45 [84, 31, 128] vs [85, 31, 128]
+PROBE   66,46 [178, 80, 128] vs [178, 81, 128]
+PROBE   67,46 [0, 0, 128] vs [1, 0, 128]
+PROBE   65,49 [0, 0, 128] vs [2, 1, 128]
+PROBE   65,50 [0, 0, 128] vs [2, 1, 128]
+PROBE   65,51 [0, 0, 128] vs [2, 1, 128]
+PROBE   65,52 [0, 0, 128] vs [2, 1, 128]
+PROBE   65,53 [0, 0, 128] vs [2, 1, 128]
+PROBE   65,54 [0, 0, 128] vs [2, 1, 128]
+PROBE   65,55 [0, 0, 128] vs [2, 1, 128]
+PROBE   65,56 [0, 0, 128] vs [2, 1, 128]
+PROBE   65,57 [0, 0, 128] vs [2, 1, 128]
+PROBE   65,58 [0, 0, 128] vs [2, 1, 128]
+PROBE   65,59 [0, 0, 128] vs [2, 1, 128]
+PROBE   64,60 [127, 84, 123] vs [127, 85, 123]
+PROBE   65,60 [0, 0, 128] vs [1, 0, 128]
+PROBE   64,62 [208, 168, 107] vs [208, 169, 107]
+PROBE   65,62 [58, 19, 128] vs [59, 20, 128]
+PROBE   66,63 [224, 187, 106] vs [225, 187, 106]
+PROBE   67,63 [42, 0, 128] vs [43, 1, 128]
+PROBE   64,64 [58, 121, 89] vs [58, 120, 89]
+PROBE   66,64 [93, 19, 128] vs [94, 20, 128]
+
+== CI runner, software rendering, D3D11_FILTER_MIN_MAG_MIP_POINT in gpui_renderer_d3d11. CI run 50213858420
+PROBE sprites recorded per picture: 484
+PROBE fresh vs another fresh window: 0 pixels differ, largest channel difference 0
+PROBE fresh vs first picture of the window with a history: 0 pixels differ, largest channel difference 0
+PROBE fresh vs 150% first then 100%: 0 pixels differ, largest channel difference 0
+PROBE 100% -> 150% -> 100% vs 150% -> 100%: 0 pixels differ, largest channel difference 0
+PROBE SYMPTOM fresh vs 100% -> 150% -> 100%: 0 pixels differ, largest channel difference 0
+PROBE GREEN: the picture does not depend on the scale history
+
+== Parallels VM, Parallels Display Adapter (WDDM), GPUI 0.3.0 as published (linear filter)
+PROBE sprites recorded per picture: 484
+PROBE fresh vs another fresh window: 0 pixels differ, largest channel difference 0
+PROBE fresh vs first picture of the window with a history: 0 pixels differ, largest channel difference 0
+PROBE fresh vs 150% first then 100%: 0 pixels differ, largest channel difference 0
+PROBE 100% -> 150% -> 100% vs 150% -> 100%: 0 pixels differ, largest channel difference 0
+PROBE SYMPTOM fresh vs 100% -> 150% -> 100%: 0 pixels differ, largest channel difference 0
+PROBE GREEN: the picture does not depend on the scale history
