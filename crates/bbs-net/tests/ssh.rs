@@ -40,6 +40,14 @@ fn ptt_over_ssh_logs_in_as_bbsu_on_port_22() {
 }
 
 #[test]
+fn a_host_name_is_the_same_host_in_any_case() {
+    assert_eq!(
+        SshEndpoint::new("PTT.cc", 22, "bbsu"),
+        SshEndpoint::new("ptt.cc", 22, "bbsu")
+    );
+}
+
+#[test]
 fn asks_for_an_80_by_24_vt100_pty_before_the_shell() {
     let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"welcome");
     let mut connection = connect(trusting_first_key(server.endpoint("bbsu"), "pty"));

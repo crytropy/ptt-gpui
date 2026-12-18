@@ -1,5 +1,4 @@
 const PTT_HOST: &str = "ptt.cc";
-const SSH_PORT: u16 = 22;
 const PTT_UTF8_USER: &str = "bbsu";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -10,13 +9,15 @@ pub struct SshEndpoint {
 }
 
 impl SshEndpoint {
+    pub const DEFAULT_PORT: u16 = 22;
+
     pub fn ptt() -> Self {
-        Self::new(PTT_HOST, SSH_PORT, PTT_UTF8_USER)
+        Self::new(PTT_HOST, Self::DEFAULT_PORT, PTT_UTF8_USER)
     }
 
     pub fn new(host: &str, port: u16, user: &str) -> Self {
         Self {
-            host: host.to_owned(),
+            host: host.to_ascii_lowercase(),
             port,
             user: user.to_owned(),
         }
