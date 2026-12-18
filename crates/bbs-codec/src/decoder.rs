@@ -1,6 +1,6 @@
 use bbs_screen::{EraseRange, Position, ROWS, ScreenEvent, Style};
 
-use crate::{Encoding, big5_uao, style, utf8};
+use crate::{Encoding, encoding::Assembled, style};
 
 const ESCAPE_BYTE: u8 = 0x1B;
 const CANCEL_BYTE: u8 = 0x18;
@@ -91,7 +91,7 @@ impl Decoder {
         match byte {
             0x20..=0x7E => events.push(self.narrow(char::from(byte))),
             0x00..=0x1F | 0x7F => events.push(control_character(byte)),
-            lead if self.is_lead(lead) => {
+            lead if self.encoding.is_lead(lead) => {
                 self.held_lead = Some(HeldLead {
                     bytes: vec![lead],
                     style: self.style,
@@ -101,57 +101,39 @@ impl Decoder {
         }
     }
 
-    fn is_lead(&self, byte: u8) -> bool {
-        match self.encoding {
-            Encoding::Big5Uao => big5_uao::is_lead(byte),
-            Encoding::Utf8 => utf8::length_from_lead(byte).is_some(),
-        }
-    }
-
     fn continue_held_lead(&mut self, byte: u8) -> Continued {
         let Some(lead) = self.held_lead.as_mut() else {
             return Continued::NotPart;
         };
-        let character = match self.encoding {
-            Encoding::Big5Uao => match big5_uao::decode(lead.bytes[0], byte) {
-                Some(character) => Ok(character),
-                None => return Continued::NotPart,
-            },
-            Encoding::Utf8 => {
-                if !utf8::is_continuation(byte) {
-                    return Continued::NotPart;
-                }
-                lead.bytes.push(byte);
-                if Some(lead.bytes.len()) != utf8::length_from_lead(lead.bytes[0]) {
-                    return Continued::Waiting;
-                }
-                utf8::decode(&lead.bytes).ok_or(char::REPLACEMENT_CHARACTER)
-            }
+        let character = match self.encoding.assemble(&mut lead.bytes, byte) {
+            Assembled::NotPart => return Continued::NotPart,
+            Assembled::Waiting => return Continued::Waiting,
+            Assembled::Character(character) => Some(character),
+            Assembled::Broken => None,
         };
         let lead = self.held_lead.take().expect("a lead byte is held");
-        Continued::Printed(match (character, self.encoding) {
-            (Ok(character), Encoding::Big5Uao) => ScreenEvent::PrintWide {
+        Continued::Printed(self.print(character, lead.style))
+    }
+
+    fn print(&self, character: Option<char>, lead_style: Style) -> ScreenEvent {
+        let Some(character) = character else {
+            return ScreenEvent::PrintNarrow {
+                character: char::REPLACEMENT_CHARACTER,
+                style: lead_style,
+            };
+        };
+        match self.encoding.cells(character) {
+            Some(2) => ScreenEvent::PrintWide {
                 character,
-                left_style: lead.style,
+                left_style: lead_style,
                 right_style: self.style,
             },
-            (Ok(character), Encoding::Utf8) => match utf8::cells(character) {
-                Some(2) => ScreenEvent::PrintWide {
-                    character,
-                    left_style: lead.style,
-                    right_style: self.style,
-                },
-                Some(_) => ScreenEvent::PrintNarrow {
-                    character,
-                    style: lead.style,
-                },
-                None => ScreenEvent::Unsupported(format!("U+{:04X}", u32::from(character))),
+            Some(_) => ScreenEvent::PrintNarrow {
+                character,
+                style: lead_style,
             },
-            (Err(replacement), _) => ScreenEvent::PrintNarrow {
-                character: replacement,
-                style: lead.style,
-            },
-        })
+            None => ScreenEvent::Unsupported(format!("U+{:04X}", u32::from(character))),
+        }
     }
 
     fn decode_sequence(&mut self, sequence: Sequence, byte: u8, events: &mut Vec<ScreenEvent>) {

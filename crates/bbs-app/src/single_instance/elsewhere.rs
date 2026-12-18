@@ -9,7 +9,7 @@ pub fn claim(_name: &str) -> io::Result<Claim> {
 }
 
 impl Doorbell {
-    pub fn wait_for_ring(&self) -> io::Result<()> {
+    pub fn wait_for_ring(&self, _come_forward: impl FnOnce() -> bool) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
 }

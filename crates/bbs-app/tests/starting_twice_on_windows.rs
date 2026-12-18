@@ -113,7 +113,7 @@ fn squat_on_the_fake_page_door() -> Running {
     let pipe = names.pipe.strip_prefix(r"\\.\pipe\").unwrap();
     let script = format!(
         "$m = New-Object System.Threading.Mutex($false, '{}')\n\
-         $p = New-Object System.IO.Pipes.NamedPipeServerStream('{pipe}', 'In', 1)\n\
+         $p = New-Object System.IO.Pipes.NamedPipeServerStream('{pipe}', 'InOut', 1)\n\
          'ready'\n\
          $p.WaitForConnection()\n\
          Start-Sleep 60",

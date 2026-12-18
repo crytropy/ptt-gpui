@@ -9,6 +9,7 @@ default-run = "bbs-app"
 
 [dependencies]
 anyhow = { version = "1.0.86", optional = true }
+async-channel = "2.5.0"
 bbs-codec = { path = "../bbs-codec" }
 bbs-net = { path = "../bbs-net" }
 bbs-screen = { path = "../bbs-screen" }

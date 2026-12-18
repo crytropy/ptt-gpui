@@ -366,9 +366,10 @@ fn an_ssh_address_names_the_account_and_the_host() {
         ("ssh://bbsu:hunter2@ptt.cc", SiteError::HasLogin),
         ("ssh://bbsu@", SiteError::NoHost),
         ("ssh://bbsu@pt t.cc", SiteError::NoHost),
-        ("ssh://bbsu@ptt.cc:", SiteError::NoHost),
-        ("ssh://bbsu@ptt.cc:port", SiteError::NoHost),
-        ("ssh://bbsu@ptt.cc:99999", SiteError::NoHost),
+        ("ssh://bbsu@ptt.cc:", SiteError::BadPort),
+        ("ssh://bbsu@ptt.cc:port", SiteError::BadPort),
+        ("ssh://bbsu@ptt.cc:99999", SiteError::BadPort),
+        ("ssh://bbsu@ptt.cc:0", SiteError::BadPort),
         ("ssh://bbsu@ptt.cc/path", SiteError::NoHost),
     ];
     for (address, error) in refused {
@@ -396,11 +397,27 @@ fn an_ssh_site_connects_to_its_host_and_port_as_its_account() {
         Target::Ssh(SshEndpoint::new("example.invalid", 2222, "bbs"))
     );
     assert_eq!(target("ssh://bbsu@ptt.cc"), Target::Ssh(SshEndpoint::ptt()));
+    assert_eq!(
+        target("ssh://bbs@[::1]:2222"),
+        Target::Ssh(SshEndpoint::new("::1", 2222, "bbs"))
+    );
     assert_eq!(Site::ptt_ssh().target(), Target::Ssh(SshEndpoint::ptt()));
     assert_eq!(
         (Site::ptt_ssh().connection(), Site::ptt_ssh().encoding()),
         (ConnectionKind::Ssh, Encoding::Utf8)
     );
+}
+
+#[test]
+fn an_ssh_site_shows_the_host_it_connects_to() {
+    let host = |address| {
+        Site::new(ConnectionKind::Ssh, Encoding::Utf8, address)
+            .unwrap()
+            .host()
+            .to_owned()
+    };
+    assert_eq!(host("ssh://bbs@[::1]:2222"), "::1");
+    assert_eq!(host("ssh://bbsu@PTT.cc"), "ptt.cc");
 }
 
 #[test]

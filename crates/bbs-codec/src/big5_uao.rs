@@ -1,5 +1,7 @@
 use std::ops::RangeInclusive;
 
+use crate::encoding::Assembled;
+
 const LEADS: RangeInclusive<u8> = 0x81..=0xFE;
 const LOW_TRAILS: RangeInclusive<u8> = 0x40..=0x7E;
 const HIGH_TRAILS: RangeInclusive<u8> = 0xA1..=0xFE;
@@ -21,7 +23,14 @@ pub(crate) fn is_lead(byte: u8) -> bool {
     LEADS.contains(&byte)
 }
 
-pub(crate) fn decode(lead: u8, trail: u8) -> Option<char> {
+pub(crate) fn assemble(lead: u8, trail: u8) -> Assembled {
+    match decode(lead, trail) {
+        Some(character) => Assembled::Character(character),
+        None => Assembled::NotPart,
+    }
+}
+
+fn decode(lead: u8, trail: u8) -> Option<char> {
     let row = position(LEADS, lead)?;
     let column = position(LOW_TRAILS, trail)
         .or_else(|| position(HIGH_TRAILS, trail).map(|high| count(LOW_TRAILS) + high))?;

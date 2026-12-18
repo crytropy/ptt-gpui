@@ -33,8 +33,8 @@ fn ambiguous_width_symbols_take_two_cells() {
 }
 
 #[test]
-fn ambiguous_width_letters_take_one_cell_as_width_cjk_says() {
-    assert_snapshot("αé".as_bytes(), &["cursor 0,2", "00 text    |αé|"]);
+fn ambiguous_width_letters_take_two_cells_as_in_big5_uao() {
+    assert_snapshot("αéЖˇ".as_bytes(), &["cursor 0,8", "00 text    |αéЖˇ|"]);
 }
 
 #[test]

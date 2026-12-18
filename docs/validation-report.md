@@ -802,7 +802,7 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 
 ## V-09 單一執行個體做得到嗎？
 
-結論：**可以**（第一輪就過；在 Parallels 的 Windows 11 虛擬機上用自動測試驗的，還沒有真人在自己的 Windows 上試過）
+結論：**可以但要繞路**。GPUI 和 gpui-kit 都沒有單一執行個體的功能，要自己寫 Win32 的 mutex、管道、權限和「另一頭是不是自己」的檢查（做法和原因在 `docs/adr/0007-one-window-per-launch-mode-through-a-win32-mutex-and-pipe.md`）。在 Parallels 的 Windows 11 虛擬機上用自動測試驗過；下面「還沒驗到的」要真人在實體 Windows 上試。
 
 ### 第一輪（2026-12-18，#21）
 
@@ -837,8 +837,21 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 
 - 用正式版連上 PTT，按標題列的 ×、按 Alt+F4，看會不會跳「關閉視窗？」，按「關閉」後程式有沒有整個結束。自動測試沒有連真的站台，所以沒有在真的 Windows 視窗上看過這個對話框長什麼樣子，也沒有截圖。
 - 從開始功能表或捷徑再點一次，原本的視窗有沒有跳到最前面（虛擬機上是測試程式自己開的第二個，不是從檔案總管點的）。原本的視窗被別的視窗蓋住、在另一個虛擬桌面時也還沒試。
-- 第一個正在關（已經按了「關閉」、還沒結束）時再開，第二個可能按到正要結束的那個，結果什麼都沒出現。還沒遇到，也沒有處理。
+- 第一個正在關（已經按了「關閉」、還沒結束）時再開：第二輪改成第一個要回覆，沒回覆的話第二個自己開（見下方「第二輪」）。自動測試只模擬了「不回覆」，沒有在真的視窗正在關的時候試過。
 - 不同使用者在同一台電腦上同時開，只能靠程式碼和權限設定判斷，沒有實際試。
+
+### 第二輪（2026-12-18，code review）
+
+- **第一個正在關時再開**：第一個把視窗叫到前面以後才回一個位元組，第二個收到才結束。沒收到（第一個的視窗已經沒了，或管道斷了）就重新試著拿 mutex，拿到就自己開；5 秒內都拿不到也照樣開，寧可多一個視窗。
+- **門鈴不再佔住 GPUI 的背景執行緒**：改在自己的執行緒上等。
+- **連上管道卻不說話的程式**：一秒後斷開，之後的門鈴照樣聽得到。
+
+虛擬機上跑過的測試（`scripts/windows-vm.sh`）：
+
+| 測試 | 結果 |
+| --- | --- |
+| `tests/single_instance.rs`：第一輪的 7 個；第一個不回覆、然後結束時，第二個拿到名字；第一個一直不回覆時，第二個 `claim` 回錯誤（照樣開視窗）；有程式連上管道不說話時，第二個還是按得到門鈴 | 10 個都過（commit 7a84f17） |
+| `tests/starting_twice_on_windows.rs`：第一輪的 2 個（第二個按到門鈴、等到回覆才結束） | 都過（commit 7a84f17） |
 
 ## V-10 開發體驗如何？
 
@@ -1068,8 +1081,8 @@ Set-Clipboard -Value ((1..200 | ForEach-Object { '{0:000} 貼上測試，功能�
 2026-12-18。備援路線：SSH `bbsu@ptt.cc`，UTF-8。做法和原因在 `docs/adr/0006-ssh-trusts-the-first-host-key-and-nothing-without-a-file.md`。
 
 - **連線**：先要 80×24 的 `vt100` pty，成功了才開 shell。用 `russh` 寫的假伺服器測（`crates/bbs-net/tests/ssh.rs`），看得到兩個請求的順序；打的字原樣送出，不做 telnet 的 IAC 處理。
-- **解碼**：跟 Big5-UAO 同一套狀態機（ADR 0001），只換「怎麼把幾個位元組湊成一個字」。寬度用 `unicode-width` 0.2 的 `width_cjk()`。
-- **寬度模糊的字**：符號（`★☆─“±`）佔 2 格。**希臘字母和有重音的拉丁字母（`α`、`é`）佔 1 格**，因為 `width_cjk()` 0.2 把「寬度模糊但屬於字母」的字當成窄的（它的文件「Rules for determining width」第 6 條）。Big5-UAO 路線上這些字佔 2 格，所以同一個**頁面**在兩條路線上，有希臘字母的那一行可能會差一格。真人連線時注意看。
+- **解碼**：跟 Big5-UAO 同一套狀態機（ADR 0001），只換「怎麼把幾個位元組湊成一個字」。寬度用 `unicode-width` 0.2 的 `width_cjk()`，再加上 Unicode 16 `EastAsianWidth.txt` 裡標 `A` 的字一律 2 格。
+- **寬度模糊的字**：East Asian Width 是 `A` 的字一律佔 2 格，符號（`★☆─“±`）和字母（`α`、`é`、`Ж`、`ˇ`）都一樣，跟 Big5-UAO 路線相同。`width_cjk()` 0.2 把「寬度模糊但屬於字母」的字當成 1 格（它的文件「Rules for determining width」第 6 條），所以另外查 `A` 的表（`crates/bbs-codec/src/east_asian_ambiguous.rs`）。原因在 `docs/adr/0008-ambiguous-width-characters-take-two-cells.md`。
 - **打字和貼上**：UTF-8 **站台**的每個字都送得出去，不會跳「有些字貼不上去」。貼上的切塊不會切在一個字的中間。
 - **測試**：`crates/bbs-codec/tests/utf8_bytes_to_snapshot.rs`（文字快照、封包在每一個位置切開、包含切在多位元組字中間）、`crates/bbs-app/tests/session/over_ssh.rs`（假 SSH 伺服器送 UTF-8 的**頁面**、打字和貼上送出 UTF-8）。
 - **主機金鑰**：第一次連記住，之後變了就拒絕；沒有地方記就不連。PTT 的金鑰指紋找不到站方公開的來源，所以沒有寫死，要真人第一次連的時候核對。
@@ -1099,7 +1112,7 @@ ssh-keyscan -t ed25519,ecdsa,rsa ptt.cc 2>$null | ssh-keygen -lf -
    ```
 
    成功：記錄檔那一行的 `SHA256:...`，跟一開始 `ssh-keygen` 印出的其中一行一樣。不一樣就是第一次連的時候被攔了：關掉程式，刪掉 `%APPDATA%\ptt-gpui\known_hosts`，不要登入，把兩個指紋告訴 agent。
-3. 登入，進看板列表、一個看板、一篇文章。成功：每一**頁**都對齊，跟 WebSocket 那一筆看起來一樣（雙色字只會是單色，這是 UTF-8 的限制）。有希臘字母（`α`）的地方若差一格，**截圖**（Win+Shift+S）。
+3. 登入，進看板列表、一個看板、一篇文章。成功：每一**頁**都對齊，跟 WebSocket 那一筆看起來一樣（雙色字只會是單色，這是 UTF-8 的限制）。有希臘字母（`α`）的地方若沒對齊，**截圖**（Win+Shift+S）。
 4. 打幾個中文字（例如在搜尋看板時打「八卦」），貼一段有 emoji 的字。成功：打的字正確出現；emoji 不會跳「有些字貼不上去」。
 5. 登出，關掉程式。
 
