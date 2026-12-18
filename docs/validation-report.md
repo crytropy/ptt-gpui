@@ -802,7 +802,43 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 
 ## V-09 單一執行個體做得到嗎？
 
-結論：未驗
+結論：**可以**（第一輪就過；在 Parallels 的 Windows 11 虛擬機上用自動測試驗的，還沒有真人在自己的 Windows 上試過）
+
+### 第一輪（2026-12-18，#21）
+
+做法（`crates/bbs-app/src/single_instance/named_pipe.rs`）：
+
+- GPUI 0.3.0 和 gpui-kit 1.0.0 都沒有單一執行個體的功能，直接呼叫 Win32：具名 mutex 加具名管道，沒有用現成 crate。
+- 第一次開：建 mutex（`Local\<名字>-<使用者 SID>`），再開一個管道（`\\.\pipe\<名字>-<使用者 SID>-session-<工作階段>`）等人來按門鈴。
+- 第二次開：mutex 已經在了，就連上管道，送一個位元組，自己結束，不開視窗、不連線。第一個收到後呼叫 GPUI 的 `Window::activate_window()`：縮到最小的會還原，並搶到前景（GPUI 在 Windows 上會先模擬一次按鍵，才叫得動 `SetForegroundWindow`）。第二個在送之前先 `AllowSetForegroundWindow` 給第一個。
+- 三種開法各用一個名字（`ptt-gpui`、`ptt-gpui-fake-page`、`ptt-gpui-try-typing`），所以開著連線時還是可以另外開 `--fake-page` 來試。
+
+安全上的取捨（security review 提出的）：
+
+- 名字裡有使用者的 SID，mutex 和管道的權限都只給這個使用者，管道加 `FILE_FLAG_FIRST_PIPE_INSTANCE`、拒絕遠端連線。
+- 第二個在給前景權限之前，先查管道另一頭的程式：要是同一個使用者、同一個 exe 路徑才按門鈴。不是的話就不給、不送。
+- 名字被別的程式先佔走時（`claim` 失敗），照常開視窗，只是沒有門鈴，也就不保證只有一個。寧可多開一個，也不要使用者點了圖示什麼都沒出現。記在 log。
+
+關視窗前問一次：
+
+- 連線中（「連線中…」或「已連線」）按關閉，先跳 gpui-kit 的 alert dialog「關閉視窗？」，按「關閉」才關、按「取消」連線不受影響。連續按兩次關閉只會跳一個。已斷線、連不上站台時直接關。`--fake-page` 沒有連線，也直接關。
+- 用 GPUI 的 `on_window_should_close`。Windows 上標題列的關閉鈕是 `HTCLOSE`，GPUI 收到的是 `WM_CLOSE`，會先問這個 callback（`gpui_platform_windows` 0.3.0，`events.rs` 的 `handle_close_msg`）；Alt+F4 也是 `WM_CLOSE`。
+
+虛擬機上跑過的測試（`scripts/windows-vm.sh`，commit 949c8a0）：
+
+| 測試 | 結果 |
+| --- | --- |
+| `tests/single_instance.rs`：第一個拿到門鈴；第二個、第三個、第四個都會按到第一個的門鈴；別的名字不會；第一個放手後名字可以再用；PowerShell 先佔走 mutex 和管道時 `claim` 回錯誤、不按；只佔走管道時也回錯誤 | 7 個都過 |
+| `tests/starting_twice_on_windows.rs`：開 `bbs-app.exe --fake-page`、縮到最小，再開一次。第二個自己結束（exit 0），活著的時候一個看得見的視窗都沒有；第一個視窗還原、變成前景視窗，而且還是只有那一個 | 過 |
+| 同一個檔案：PowerShell 先佔走 `--fake-page` 的 mutex 和管道，`bbs-app.exe --fake-page` 還是開得出視窗 | 過 |
+| `tests/session/closing.rs`（GPUI 的測試平台，用 `simulate_close`）：連線中、連線中…都會問；按「關閉」視窗關掉；按「取消」視窗和連線都還在；按兩次只問一次；斷線、連不上時不問 | 7 個都過，macOS 也過 |
+
+還沒驗到的，要真人在實體 Windows 上試：
+
+- 用正式版連上 PTT，按標題列的 ×、按 Alt+F4，看會不會跳「關閉視窗？」，按「關閉」後程式有沒有整個結束。自動測試沒有連真的站台，所以沒有在真的 Windows 視窗上看過這個對話框長什麼樣子，也沒有截圖。
+- 從開始功能表或捷徑再點一次，原本的視窗有沒有跳到最前面（虛擬機上是測試程式自己開的第二個，不是從檔案總管點的）。原本的視窗被別的視窗蓋住、在另一個虛擬桌面時也還沒試。
+- 第一個正在關（已經按了「關閉」、還沒結束）時再開，第二個可能按到正要結束的那個，結果什麼都沒出現。還沒遇到，也沒有處理。
+- 不同使用者在同一台電腦上同時開，只能靠程式碼和權限設定判斷，沒有實際試。
 
 ## V-10 開發體驗如何？
 
