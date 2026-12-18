@@ -1,12 +1,13 @@
 use bbs_app::keys::TextToSend;
 use bbs_app::pasted_text::{BYTES_PER_PIECE, names_of, pieces, text_to_paste};
+use bbs_app::site::Encoding;
 
 fn sends(text: &str, bytes: &[u8]) {
     let expected = TextToSend {
         bytes: bytes.to_vec(),
         without_code: vec![],
     };
-    assert_eq!(text_to_paste(text), expected, "{text:?}");
+    assert_eq!(text_to_paste(text, Encoding::Big5Uao), expected, "{text:?}");
 }
 
 #[test]
@@ -38,7 +39,7 @@ fn a_tab_becomes_spaces() {
 #[test]
 fn characters_without_a_code_are_left_out_and_reported_once_each() {
     assert_eq!(
-        text_to_paste("好😀\r\n的👍😀\u{200b}"),
+        text_to_paste("好😀\r\n的👍😀\u{200b}", Encoding::Big5Uao),
         TextToSend {
             bytes: b"\xa6\x6e\r\xaa\xba".to_vec(),
             without_code: vec!['😀', '👍', '\u{200b}'],
@@ -58,8 +59,8 @@ fn characters_that_cannot_be_seen_are_named_by_their_number() {
 fn pieces_lose_nothing_and_never_cut_a_character() {
     for padding in ["", "a"] {
         let text = format!("{padding}{}\rend", "功".repeat(100));
-        let bytes = text_to_paste(&text).bytes;
-        let pieces = pieces(&bytes);
+        let bytes = text_to_paste(&text, Encoding::Big5Uao).bytes;
+        let pieces = pieces(&bytes, Encoding::Big5Uao);
         assert!(pieces.len() > 1);
         for piece in &pieces {
             assert!(piece.len() <= BYTES_PER_PIECE);
@@ -79,5 +80,39 @@ fn pieces_lose_nothing_and_never_cut_a_character() {
 
 #[test]
 fn nothing_to_paste_makes_no_pieces() {
-    assert!(pieces(&text_to_paste("\u{1b}").bytes).is_empty());
+    assert!(
+        pieces(
+            &text_to_paste("\u{1b}", Encoding::Big5Uao).bytes,
+            Encoding::Big5Uao
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn everything_is_pasted_to_a_utf8_site() {
+    let text = "好😀\r\n的👍\u{200b}";
+    let expected = "好😀\r的👍\u{200b}";
+    assert_eq!(
+        text_to_paste(text, Encoding::Utf8),
+        TextToSend {
+            bytes: expected.as_bytes().to_vec(),
+            without_code: vec![],
+        }
+    );
+}
+
+#[test]
+fn utf8_pieces_lose_nothing_and_never_cut_a_character() {
+    for padding in ["", "a", "ab", "abc"] {
+        let text = format!("{padding}{}é中end", "😀".repeat(40));
+        let bytes = text_to_paste(&text, Encoding::Utf8).bytes;
+        let pieces = pieces(&bytes, Encoding::Utf8);
+        assert!(pieces.len() > 1);
+        for piece in &pieces {
+            assert!(piece.len() <= BYTES_PER_PIECE);
+            assert!(std::str::from_utf8(piece).is_ok(), "{piece:?}");
+        }
+        assert_eq!(pieces.concat(), bytes);
+    }
 }

@@ -51,6 +51,15 @@ impl Encoding {
     }
 }
 
+impl From<Encoding> for bbs_codec::Encoding {
+    fn from(encoding: Encoding) -> Self {
+        match encoding {
+            Encoding::Big5Uao => Self::Big5Uao,
+            Encoding::Utf8 => Self::Utf8,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SiteError {
     NotEncrypted,

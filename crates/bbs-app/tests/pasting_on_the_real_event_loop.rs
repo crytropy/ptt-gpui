@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use bbs_app::destination::Destination;
 use bbs_app::pasted_text::{BYTES_PER_PIECE, text_to_paste};
 use bbs_app::session::{ConnectionStatus, Session};
-use bbs_app::site::Site;
+use bbs_app::site::{Encoding, Site};
 use bbs_app::upstream::PAUSE_BETWEEN_PIECES;
 use bbs_net::ConnectOptions;
 use bbs_net::recording::Recording;
@@ -55,7 +55,7 @@ async fn paste_thousands_of_bytes(cx: &mut AsyncApp) {
         expected.extend(b"\xa4\xa4\xa4\xe5\r");
     }
     session.update(cx, |session, cx| {
-        session.paste(&text_to_paste(&text).bytes, cx);
+        session.paste(&text_to_paste(&text, Encoding::Big5Uao).bytes, cx);
     });
     while site.upstream().len() < expected.len() {
         cx.background_executor().timer(TICK).await;
