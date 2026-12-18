@@ -15,7 +15,7 @@ use bbs_app::{
     settings::Settings,
     settings_page::{PROBLEM, SETTINGS_BUTTON, SITES_BUTTON},
     settings_store::SettingsStore,
-    site::Site,
+    site::{ConnectionKind, Encoding, Site},
     typing_trial::TypingTrial,
 };
 use bbs_net::ConnectOptions;

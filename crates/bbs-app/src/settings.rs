@@ -34,9 +34,13 @@ impl Default for Settings {
             cursor_blinks: true,
             palette: Palette::default(),
             font: FontSettings::default(),
-            sites: vec![Site::ptt()],
+            sites: default_sites(),
         }
     }
+}
+
+fn default_sites() -> Vec<Site> {
+    vec![Site::ptt(), Site::ptt_ssh()]
 }
 
 impl Default for FontSettings {
@@ -55,7 +59,7 @@ impl Settings {
 
     pub fn listed_sites(&self) -> Vec<Site> {
         if self.sites.is_empty() {
-            vec![Site::ptt()]
+            default_sites()
         } else {
             self.sites.clone()
         }

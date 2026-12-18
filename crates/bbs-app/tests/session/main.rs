@@ -1,5 +1,6 @@
 mod input_method;
 mod keyboard;
+mod over_ssh;
 mod pasting;
 mod saved_password;
 mod scrolling;
