@@ -1,3 +1,4 @@
+mod fake_ssh_server;
 mod recorded_page;
 
 use std::net::SocketAddr;
@@ -17,6 +18,7 @@ use crate::endpoint::Endpoint;
 use crate::recording::Recording;
 use crate::worker::{Frame, spawn_on_own_runtime};
 
+pub use fake_ssh_server::{FakeSshServer, HostKey, LogIn};
 pub use recorded_page::{RecordedPage, login_recording, login_recording_path};
 
 pub fn endpoint_at(address: SocketAddr) -> Endpoint {

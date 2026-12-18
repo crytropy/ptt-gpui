@@ -11,6 +11,7 @@ use gpui_kit::component::{
 };
 
 use crate::{
+    close_prompt::ask_to_close,
     grid_view::GridView,
     keys::TextToSend,
     passwords::{Passwords, SavedPassword, StoreFailed},
@@ -42,6 +43,7 @@ pub struct LiveWindow {
     saved_password: SavedPassword,
     password_notice: Option<&'static str>,
     paste_prompt: Option<DialogId>,
+    close_prompt: Option<DialogId>,
 }
 
 impl LiveWindow {
@@ -51,11 +53,18 @@ impl LiveWindow {
             this.follow_the_connection(window, cx);
         })
         .detach();
+        let this = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            this.update(cx, |this, cx| this.may_close(window, cx))
+                .unwrap_or(true)
+        });
         let model = session.read(cx).model().clone();
         let grid = cx.new(|cx| {
-            let session = session.clone();
+            let typed_to = session.clone();
+            let asked = session.clone();
             GridView::new(model, cx)
-                .on_typed(move |bytes, cx| session.update(cx, |session, _| session.send(bytes)))
+                .on_typed(move |bytes, cx| typed_to.update(cx, |session, _| session.send(bytes)))
+                .encoding_from(move |cx| asked.read(cx).site().encoding())
         });
         cx.observe(&grid, |_, _, cx| cx.notify()).detach();
         window.focus(&grid.focus_handle(cx), cx);
@@ -67,6 +76,7 @@ impl LiveWindow {
             saved_password: SavedPassword::Missing,
             password_notice: None,
             paste_prompt: None,
+            close_prompt: None,
         }
     }
 
@@ -105,6 +115,23 @@ impl LiveWindow {
         self.session
             .update(cx, |session, cx| session.connect_to(site, cx));
         window.focus(&self.grid.focus_handle(cx), cx);
+    }
+
+    fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.session.read(cx).status().is_over() {
+            return true;
+        }
+        if self.close_prompt.is_none() {
+            let this = cx.weak_entity();
+            self.close_prompt = Some(ask_to_close(
+                move |_, cx| {
+                    let _ = this.update(cx, |this, _| this.close_prompt = None);
+                },
+                window,
+                cx,
+            ));
+        }
+        false
     }
 
     fn can_send(&self, cx: &App) -> bool {
@@ -179,7 +206,7 @@ impl LiveWindow {
         let TextToSend {
             bytes,
             without_code,
-        } = text_to_paste(&text);
+        } = text_to_paste(&text, self.session.read(cx).site().encoding());
         let session = self.session.clone();
         let paste = move |cx: &mut App| {
             session.update(cx, |session, cx| session.paste(&bytes, cx));

@@ -802,7 +802,56 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 
 ## V-09 單一執行個體做得到嗎？
 
-結論：未驗
+結論：**可以但要繞路**。GPUI 和 gpui-kit 都沒有單一執行個體的功能，要自己寫 Win32 的 mutex、管道、權限和「另一頭是不是自己」的檢查（做法和原因在 `docs/adr/0007-one-window-per-launch-mode-through-a-win32-mutex-and-pipe.md`）。在 Parallels 的 Windows 11 虛擬機上用自動測試驗過；下面「還沒驗到的」要真人在實體 Windows 上試。
+
+### 第一輪（2026-12-18，#21）
+
+做法（`crates/bbs-app/src/single_instance/named_pipe.rs`）：
+
+- GPUI 0.3.0 和 gpui-kit 1.0.0 都沒有單一執行個體的功能，直接呼叫 Win32：具名 mutex 加具名管道，沒有用現成 crate。
+- 第一次開：建 mutex（`Local\<名字>-<使用者 SID>`），再開一個管道（`\\.\pipe\<名字>-<使用者 SID>-session-<工作階段>`）等人來按門鈴。
+- 第二次開：mutex 已經在了，就連上管道，送一個位元組，自己結束，不開視窗、不連線。第一個收到後呼叫 GPUI 的 `Window::activate_window()`：縮到最小的會還原，並搶到前景（GPUI 在 Windows 上會先模擬一次按鍵，才叫得動 `SetForegroundWindow`）。第二個在送之前先 `AllowSetForegroundWindow` 給第一個。
+- 三種開法各用一個名字（`ptt-gpui`、`ptt-gpui-fake-page`、`ptt-gpui-try-typing`），所以開著連線時還是可以另外開 `--fake-page` 來試。
+
+安全上的取捨（security review 提出的）：
+
+- 名字裡有使用者的 SID，mutex 和管道的權限都只給這個使用者，管道加 `FILE_FLAG_FIRST_PIPE_INSTANCE`、拒絕遠端連線。
+- 第二個在給前景權限之前，先查管道另一頭的程式：要是同一個使用者、同一個 exe 路徑才按門鈴。不是的話就不給、不送。
+- 名字被別的程式先佔走時（`claim` 失敗），照常開視窗，只是沒有門鈴，也就不保證只有一個。寧可多開一個，也不要使用者點了圖示什麼都沒出現。記在 log。
+
+關視窗前問一次：
+
+- 連線中（「連線中…」或「已連線」）按關閉，先跳 gpui-kit 的 alert dialog「關閉視窗？」，按「關閉」才關、按「取消」連線不受影響。連續按兩次關閉只會跳一個。已斷線、連不上站台時直接關。`--fake-page` 沒有連線，也直接關。
+- 用 GPUI 的 `on_window_should_close`。Windows 上標題列的關閉鈕是 `HTCLOSE`，GPUI 收到的是 `WM_CLOSE`，會先問這個 callback（`gpui_platform_windows` 0.3.0，`events.rs` 的 `handle_close_msg`）；Alt+F4 也是 `WM_CLOSE`。
+
+虛擬機上跑過的測試（`scripts/windows-vm.sh`，commit 949c8a0）：
+
+| 測試 | 結果 |
+| --- | --- |
+| `tests/single_instance.rs`：第一個拿到門鈴；第二個、第三個、第四個都會按到第一個的門鈴；別的名字不會；第一個放手後名字可以再用；PowerShell 先佔走 mutex 和管道時 `claim` 回錯誤、不按；只佔走管道時也回錯誤 | 7 個都過 |
+| `tests/starting_twice_on_windows.rs`：開 `bbs-app.exe --fake-page`、縮到最小，再開一次。第二個自己結束（exit 0），活著的時候一個看得見的視窗都沒有；第一個視窗還原、變成前景視窗，而且還是只有那一個 | 過 |
+| 同一個檔案：PowerShell 先佔走 `--fake-page` 的 mutex 和管道，`bbs-app.exe --fake-page` 還是開得出視窗 | 過 |
+| `tests/session/closing.rs`（GPUI 的測試平台，用 `simulate_close`）：連線中、連線中…都會問；按「關閉」視窗關掉；按「取消」視窗和連線都還在；按兩次只問一次；斷線、連不上時不問 | 7 個都過，macOS 也過 |
+
+還沒驗到的，要真人在實體 Windows 上試：
+
+- 用正式版連上 PTT，按標題列的 ×、按 Alt+F4，看會不會跳「關閉視窗？」，按「關閉」後程式有沒有整個結束。自動測試沒有連真的站台，所以沒有在真的 Windows 視窗上看過這個對話框長什麼樣子，也沒有截圖。
+- 從開始功能表或捷徑再點一次，原本的視窗有沒有跳到最前面（虛擬機上是測試程式自己開的第二個，不是從檔案總管點的）。原本的視窗被別的視窗蓋住、在另一個虛擬桌面時也還沒試。
+- 第一個正在關（已經按了「關閉」、還沒結束）時再開：第二輪改成第一個要回覆，沒回覆的話第二個自己開（見下方「第二輪」）。自動測試只模擬了「不回覆」，沒有在真的視窗正在關的時候試過。
+- 不同使用者在同一台電腦上同時開，只能靠程式碼和權限設定判斷，沒有實際試。
+
+### 第二輪（2026-12-18，code review）
+
+- **第一個正在關時再開**：第一個把視窗叫到前面以後才回一個位元組，第二個收到才結束。沒收到（第一個的視窗已經沒了，或管道斷了）就重新試著拿 mutex，拿到就自己開；5 秒內都拿不到也照樣開，寧可多一個視窗。
+- **門鈴不再佔住 GPUI 的背景執行緒**：改在自己的執行緒上等。
+- **連上管道卻不說話的程式**：一秒後斷開，之後的門鈴照樣聽得到。
+
+虛擬機上跑過的測試（`scripts/windows-vm.sh`）：
+
+| 測試 | 結果 |
+| --- | --- |
+| `tests/single_instance.rs`：第一輪的 7 個；第一個不回覆、然後結束時，第二個拿到名字；第一個一直不回覆時，第二個 `claim` 回錯誤（照樣開視窗）；有程式連上管道不說話時，第二個還是按得到門鈴 | 10 個都過（commit 7a84f17） |
+| `tests/starting_twice_on_windows.rs`：第一輪的 2 個（第二個按到門鈴、等到回覆才結束） | 都過（commit 7a84f17） |
 
 ## V-10 開發體驗如何？
 
@@ -1026,3 +1075,45 @@ Set-Clipboard -Value ((1..200 | ForEach-Object { '{0:000} 貼上測試，功能�
 6. 按 Ctrl+X，選放棄文章，不要真的發出去。
 
 第 2 步有少字就是 64 和 50 太快。把少的是哪幾行、commit 告訴 agent，由它改數字並記在這裡。
+
+## 附錄：SSH 加 UTF-8（#22）
+
+2026-12-18。備援路線：SSH `bbsu@ptt.cc`，UTF-8。做法和原因在 `docs/adr/0006-ssh-trusts-the-first-host-key-and-nothing-without-a-file.md`。
+
+- **連線**：先要 80×24 的 `vt100` pty，成功了才開 shell。用 `russh` 寫的假伺服器測（`crates/bbs-net/tests/ssh.rs`），看得到兩個請求的順序；打的字原樣送出，不做 telnet 的 IAC 處理。
+- **解碼**：跟 Big5-UAO 同一套狀態機（ADR 0001），只換「怎麼把幾個位元組湊成一個字」。寬度用 `unicode-width` 0.2 的 `width_cjk()`，再加上 Unicode 16 `EastAsianWidth.txt` 裡標 `A` 的字一律 2 格。
+- **寬度模糊的字**：East Asian Width 是 `A` 的字一律佔 2 格，符號（`★☆─“±`）和字母（`α`、`é`、`Ж`、`ˇ`）都一樣，跟 Big5-UAO 路線相同。`width_cjk()` 0.2 把「寬度模糊但屬於字母」的字當成 1 格（它的文件「Rules for determining width」第 6 條），所以另外查 `A` 的表（`crates/bbs-codec/src/east_asian_ambiguous.rs`）。原因在 `docs/adr/0008-ambiguous-width-characters-take-two-cells.md`。
+- **打字和貼上**：UTF-8 **站台**的每個字都送得出去，不會跳「有些字貼不上去」。貼上的切塊不會切在一個字的中間。
+- **測試**：`crates/bbs-codec/tests/utf8_bytes_to_snapshot.rs`（文字快照、封包在每一個位置切開、包含切在多位元組字中間）、`crates/bbs-app/tests/session/over_ssh.rs`（假 SSH 伺服器送 UTF-8 的**頁面**、打字和貼上送出 UTF-8）。
+- **主機金鑰**：第一次連記住，之後變了就拒絕；沒有地方記就不連。PTT 的金鑰指紋找不到站方公開的來源，所以沒有寫死，要真人第一次連的時候核對。
+
+### 要真人試的（還沒做）
+
+agent 不能連正式**站台**，這一段要自己來。等這個改動進 `main`、CI 全綠之後，在有 Windows 11 的電腦上做，要先裝好 `gh` 並用 `gh auth login` 登入。打開開始功能表的「Windows PowerShell」，整段貼上：
+
+```powershell
+cd $env:TEMP
+$run = gh run list -R crytropy/ptt-gpui --branch main --event push --workflow ci.yml --status success -L 1 --json databaseId -q '.[0].databaseId'
+$folder = "ptt-gpui-ssh-$run"
+if (-not (Test-Path "$folder\bbs-app.exe")) { gh run download $run -R crytropy/ptt-gpui -n bbs-app-windows -D $folder }
+gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
+ssh-keyscan -t ed25519,ecdsa,rsa ptt.cc 2>$null | ssh-keygen -lf -
+& ".\$folder\bbs-app.exe"
+```
+
+成功的樣子：PowerShell 印出一串 40 個字的 commit（記下來，寫進這份報告），再印出 PTT 的 SSH 金鑰指紋（`SHA256:` 開頭，一種金鑰一行），然後跳出 `ptt-gpui` 的視窗。
+
+1. 打開設定，到「連線」，清單裡有 `ssh://bbsu@ptt.cc`，下面寫「SSH・UTF-8」。按它的「連線」。成功：狀態列變成已連線，出現 PTT 的登入頁，中文沒有亂碼，框線對齊。
+2. 在 PowerShell 整段貼上，看程式記下的指紋：
+
+   ```powershell
+   Select-String -Path "$env:LOCALAPPDATA\ptt-gpui\bbs-app.log" -Pattern 'remembered its SSH host key' | Select-Object -Last 1
+   Get-Content "$env:APPDATA\ptt-gpui\known_hosts"
+   ```
+
+   成功：記錄檔那一行的 `SHA256:...`，跟一開始 `ssh-keygen` 印出的其中一行一樣。不一樣就是第一次連的時候被攔了：關掉程式，刪掉 `%APPDATA%\ptt-gpui\known_hosts`，不要登入，把兩個指紋告訴 agent。
+3. 登入，進看板列表、一個看板、一篇文章。成功：每一**頁**都對齊，跟 WebSocket 那一筆看起來一樣（雙色字只會是單色，這是 UTF-8 的限制）。有希臘字母（`α`）的地方若沒對齊，**截圖**（Win+Shift+S）。
+4. 打幾個中文字（例如在搜尋看板時打「八卦」），貼一段有 emoji 的字。成功：打的字正確出現；emoji 不會跳「有些字貼不上去」。
+5. 登出，關掉程式。
+
+做完把 commit、日期、第 2 步的指紋、每一步成不成功寫進這一段，把標題的「還沒做」拿掉。

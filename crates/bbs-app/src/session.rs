@@ -3,7 +3,12 @@ use bbs_net::{Connection, NetError, connect};
 use bbs_screen::ScreenModel;
 use gpui::{AppContext, AsyncApp, Context, Entity, Task, WeakEntity};
 
-use crate::{destination::Destination, passwords::Password, site::Site, upstream::Upstream};
+use crate::{
+    destination::Destination,
+    passwords::Password,
+    site::{Encoding, Site},
+    upstream::Upstream,
+};
 
 const BYTES_PER_TURN: usize = 4096;
 
@@ -50,7 +55,7 @@ impl LineThatHangsUpOnDrop {
             site: destination.site.clone(),
             upstream: Upstream::new(connection.outgoing.clone()),
             password_was_sent: false,
-            _incoming: follow(connection, model.clone(), cx),
+            _incoming: follow(connection, destination.site.encoding(), model.clone(), cx),
         }
     }
 }
@@ -113,7 +118,8 @@ impl Session {
 
     pub fn paste(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
         if self.status == ConnectionStatus::Connected {
-            self.line.upstream.paste(bytes, cx);
+            let encoding = self.line.site.encoding();
+            self.line.upstream.paste(bytes, encoding, cx);
             cx.notify();
         }
     }
@@ -159,17 +165,19 @@ impl Session {
 
 fn follow(
     connection: Connection,
+    encoding: Encoding,
     model: Entity<ScreenModel>,
     cx: &mut Context<Session>,
 ) -> Task<()> {
     cx.spawn(async move |session, cx| {
-        let last_status = show_until_closed(connection, &session, &model, cx).await;
+        let last_status = show_until_closed(connection, encoding, &session, &model, cx).await;
         set_status(&session, last_status, cx);
     })
 }
 
 async fn show_until_closed(
     mut connection: Connection,
+    encoding: Encoding,
     session: &WeakEntity<Session>,
     model: &Entity<ScreenModel>,
     cx: &mut AsyncApp,
@@ -178,7 +186,7 @@ async fn show_until_closed(
     if is_established {
         set_status(session, ConnectionStatus::Connected, cx);
     }
-    let mut decoder = Decoder::new();
+    let mut decoder = Decoder::for_encoding(encoding.into());
     while let Some(bytes) = connection.incoming.recv().await {
         for bytes in bytes.chunks(BYTES_PER_TURN) {
             model.update(cx, |model, cx| {

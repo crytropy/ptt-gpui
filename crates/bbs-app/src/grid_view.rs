@@ -17,6 +17,7 @@ use crate::{
     look::Look,
     mouse_selection::{CopySelection, KEY_CONTEXT, MouseSelection},
     paint_plan::{Visible, has_blinking_text},
+    site::Encoding,
 };
 
 pub const INITIAL_WIDTH: f32 = 960.0;
@@ -26,11 +27,13 @@ pub const GRID: &str = "grid";
 const ABOVE_EVERY_FIELD: usize = usize::MAX;
 
 type TypedListener = Box<dyn Fn(Vec<u8>, &mut App)>;
+type EncodingSource = Box<dyn Fn(&App) -> Encoding>;
 
 pub struct GridView {
     model: Entity<ScreenModel>,
     focus: FocusHandle,
     on_typed: Option<TypedListener>,
+    encoding: Option<EncodingSource>,
     text_input_is_busy: bool,
     composition: Option<Composition>,
     is_resetting_the_input_method: bool,
@@ -52,6 +55,7 @@ impl GridView {
             look: Look::default(),
             focus: cx.focus_handle(),
             on_typed: None,
+            encoding: None,
             text_input_is_busy: false,
             composition: None,
             is_resetting_the_input_method: false,
@@ -142,6 +146,18 @@ impl GridView {
         });
     }
 
+    pub fn encoding_from(mut self, source: impl Fn(&App) -> Encoding + 'static) -> Self {
+        self.encoding = Some(Box::new(source));
+        self
+    }
+
+    fn encoding(&self, cx: &App) -> Encoding {
+        self.encoding
+            .as_ref()
+            .map(|source| source(cx))
+            .unwrap_or_default()
+    }
+
     pub fn on_typed(mut self, listener: impl Fn(Vec<u8>, &mut App) + 'static) -> Self {
         self.on_typed = Some(Box::new(listener));
         self
@@ -172,7 +188,8 @@ impl GridView {
             Some(CharacterKey::Typed(_)) if self.composition.is_some() => cx.stop_propagation(),
             Some(CharacterKey::Typed(text)) if !self.text_input_is_busy => {
                 cx.stop_propagation();
-                self.send(keys::text_to_send(&text), cx);
+                let encoding = self.encoding(cx);
+                self.send(keys::text_to_send(&text, encoding), cx);
             }
             Some(CharacterKey::LeftToTextInput) => self.text_input_is_busy = true,
             Some(CharacterKey::Reserved) => cx.stop_propagation(),
@@ -272,7 +289,8 @@ impl EntityInputHandler for GridView {
         self.text_input_is_busy = false;
         self.set_composition(None, cx);
         if !self.is_resetting_the_input_method {
-            self.send(keys::text_to_send(text), cx);
+            let encoding = self.encoding(cx);
+            self.send(keys::text_to_send(text, encoding), cx);
         }
     }
 

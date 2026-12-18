@@ -1,5 +1,7 @@
-use bbs_codec::encode;
+use bbs_codec::encode_in;
 use gpui::{KeyDownEvent, Keystroke, Modifiers};
+
+use crate::site::Encoding;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum CharacterKey {
@@ -56,12 +58,13 @@ impl TextToSend {
     }
 }
 
-pub fn text_to_send(text: &str) -> TextToSend {
+pub fn text_to_send(text: &str, encoding: Encoding) -> TextToSend {
     let printable: String = text.chars().filter(|c| !c.is_control()).collect();
-    encode_what_has_a_code(&printable)
+    encode_what_has_a_code(&printable, encoding)
 }
 
-pub(crate) fn encode_what_has_a_code(text: &str) -> TextToSend {
+pub(crate) fn encode_what_has_a_code(text: &str, encoding: Encoding) -> TextToSend {
+    let encode = |text: &str| encode_in(encoding.into(), text);
     match encode(text) {
         Ok(bytes) => TextToSend::all(bytes),
         Err(error) => {

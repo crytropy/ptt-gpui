@@ -56,3 +56,16 @@ fn a_misspelled_or_unknown_argument_never_falls_back_to_connecting() {
         assert_eq!(parsed(arguments), Err(USAGE), "{arguments:?}");
     }
 }
+
+#[test]
+fn each_way_of_starting_has_its_own_single_window() {
+    let names = [
+        LaunchMode::Connected,
+        LaunchMode::FakePage,
+        LaunchMode::TypingTrial,
+    ]
+    .map(LaunchMode::instance_name);
+
+    assert_eq!(names[0], "ptt-gpui");
+    assert!(names[0] != names[1] && names[1] != names[2] && names[0] != names[2]);
+}

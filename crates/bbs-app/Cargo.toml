@@ -9,6 +9,7 @@ default-run = "bbs-app"
 
 [dependencies]
 anyhow = { version = "1.0.86", optional = true }
+async-channel = "2.5.0"
 bbs-codec = { path = "../bbs-codec" }
 bbs-net = { path = "../bbs-net" }
 bbs-screen = { path = "../bbs-screen" }
@@ -24,9 +25,15 @@ tracing-subscriber = "0.3"
 [target.'cfg(windows)'.dependencies]
 keyring = "4.2.0"
 raw-window-handle = { version = "0.6", optional = true }
-windows = { version = "0.62", optional = true, features = [
+windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_RemoteDesktop",
     "Win32_System_Threading",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
@@ -37,7 +44,6 @@ performance = [
     "bbs-net/replay",
     "dep:anyhow",
     "dep:raw-window-handle",
-    "dep:windows",
 ]
 screenshot = [
     "bbs-net/replay",
@@ -45,7 +51,6 @@ screenshot = [
     "dep:gpui_platform",
     "dep:image",
     "dep:raw-window-handle",
-    "dep:windows",
     "gpui/test-support",
     "gpui-kit/test-support",
     "gpui_platform/test-support",

@@ -20,7 +20,8 @@ Windows 11 上的 PTT BBS 客戶端，使用 Rust 與 [GPUI](https://www.gpui.rs
 
 - **完整 80×24 格子畫面**：支援 16 色前景／背景、粗體轉亮色、反白、閃爍、雙色字左右半格獨立著色，以及無縫接合的框線字元。
 - **字型與色盤**：內附更紗等寬黑體 TC，可切換系統中全形剛好為半形兩倍寬的字型；字級支援隨視窗自動縮放或固定大小，內建 PCMan、VGA、Campbell 三套色盤。
-- **加密連線與節制設計**：透過 WebSocket（`wss://`）與 Big5-UAO 連線；不自動重連、不自動登入、不防閒置。
+- **加密連線與節制設計**：透過 WebSocket（`wss://`）與 Big5-UAO 連線，或透過 SSH 與 UTF-8 連線；不自動重連、不自動登入、不防閒置。
+- **只開一個視窗**：已經開著時再開一次，原本的視窗會跳到最前面，不會多開一個；連線中按關閉會先問一次（見 [ADR-0007](docs/adr/0007-one-window-per-launch-mode-through-a-win32-mutex-and-pipe.md)）。
 - **原生輸入與剪貼簿**：支援 Windows 中文輸入法（IME）游標處組字、滑鼠拖曳選取複製，以及分段節流貼上。
 - **多站台與密碼管理**：可管理多個**站台**設定，密碼選擇性存於 Windows 認證管理員，不寫入設定檔或紀錄檔。
 - **自繪標題列**：使用 `gpui-kit` 的 `TitleBar` 繪製，拖曳、雙擊、視窗按鈕、`Win + 方向鍵` 與貼齊版面配置皆交由 Windows 處理（驗證進度見 [`docs/validation-report.md`](docs/validation-report.md) 的 V-06）。
@@ -75,23 +76,30 @@ size = 22
 connection = "websocket"
 address = "wss://ws.ptt.cc/bbs"
 encoding = "big5-uao"
+
+[[sites]]
+connection = "ssh"
+address = "ssh://bbsu@ptt.cc"
+encoding = "utf-8"
 ```
 
 - 未填寫的欄位使用預設值；未寫 `size` 即表示隨視窗自動縮放。
 - `[[sites]]` 可設定多筆，啟動時連線至第一筆。
 - **檔案不存在**：全部採用預設值。
 - **整份檔案無法解析**：全部採用預設值，設定頁會標示出錯行號；下次變更設定時，原檔會更名為 `settings.broken.toml` 保留。
-- **單筆 `[[sites]]` 無效**（例如填了 `ssh`、`utf-8` 或 `ws://`）：其餘設定照常套用，該筆不會出現在清單中，設定頁會標示行號；下次存檔時該筆內容仍會保留在檔案末尾。
+- **單筆 `[[sites]]` 無效**（例如 WebSocket 填了 `ws://`、SSH 沒寫帳號）：其餘設定照常套用，該筆不會出現在清單中，設定頁會標示行號；下次存檔時該筆內容仍會保留在檔案末尾。
 
 ## 站台與密碼
 
 點擊狀態列右側的「站台」可開啟站台清單，進行新增、編輯、刪除，或按「連線」切換過去：
 
 - 按「連線」會立即離開目前的連線，尚未貼完的文字也會丟棄；連過的**站台**會自動移到清單最前面，下次啟動即連向該**站台**。
-- 位址僅接受 `wss://`，不可包含帳號密碼，且不可與清單內其他**站台**重複。
-- 目前連線方式僅支援 WebSocket、編碼僅支援 Big5-UAO（介面看得到 SSH 與 UTF-8 但尚不可選）。
+- 連線方式可選 WebSocket 或 SSH，編碼可選 Big5-UAO 或 UTF-8，兩者可任意搭配。
+- WebSocket 位址僅接受 `wss://`，不可包含帳號密碼。SSH 位址寫成 `ssh://帳號@主機[:埠]`（例如 `ssh://bbsu@ptt.cc`，埠預設 22），帳號後面不可加密碼。位址不可與清單內其他**站台**重複。
+- SSH 第一次連到某個主機時，會把它的主機金鑰記在 `%APPDATA%\ptt-gpui\known_hosts`；之後金鑰不同就拒絕連線，原因寫在記錄檔（見 [ADR-0006](docs/adr/0006-ssh-trusts-the-first-host-key-and-nothing-without-a-file.md)）。
+- UTF-8 **站台**上，寬度模糊的字（如 `α`、`★`、`─`）一律佔 2 格，跟 Big5-UAO 相同（見 [ADR-0008](docs/adr/0008-ambiguous-width-characters-take-two-cells.md)）。
 - 編輯或刪除目前正在連線的**站台**時，現有連線不會中斷，狀態列會顯示目前實際連線位置；之後按「重新連線」才會連向清單第一筆。
-- 刪除最後一個**站台**時，清單會自動補回預設的 PTT。
+- 刪除最後一個**站台**時，清單會自動補回預設的兩筆：PTT（WebSocket、Big5-UAO）和 PTT 的 SSH（`ssh://bbsu@ptt.cc`、UTF-8）。已經存過站台清單的設定檔不會自動加上 SSH 那一筆。
 
 ### 密碼管理
 
@@ -114,8 +122,8 @@ encoding = "big5-uao"
 
 ### 中文輸入法
 
-- 使用 Windows 系統輸入法輸入中文。組字中的文字會以藍底白字顯示於游標處，確認後才轉成 Big5-UAO 送出。
-- Big5-UAO 無法表示的字元（如 emoji）不會送出，同段其他字元照常送出，狀態列會列出被略過的字，按下一個鍵後提示即消失。
+- 使用 Windows 系統輸入法輸入中文。組字中的文字會以藍底白字顯示於游標處，確認後才轉成該**站台**的編碼送出。
+- Big5-UAO **站台**上，Big5-UAO 無法表示的字元（如 emoji）不會送出，同段其他字元照常送出，狀態列會列出被略過的字，按下一個鍵後提示即消失。
 - 未連線時確認的字不會送出；按「重新連線」、開啟對話框或點到其他輸入框時，組到一半的字會直接捨棄。
 - **格子畫面**取得焦點時輸入法預設為開啟狀態，使用微軟注音輸入帳號、密碼或單鍵指令前，請先按 `Shift` 切回英文。組字期間方向鍵、`Enter`、`Esc` 由輸入法處理，非組字期間則送往**站台**（已由真人以微軟注音驗證，未驗證項目見 [`docs/validation-report.md`](docs/validation-report.md) 的 V-03）。
 
@@ -124,7 +132,7 @@ encoding = "big5-uao"
 - **選取與複製**：以滑鼠在**格子畫面**拖曳即可選取文字（選到全形字任一半即選取整字），按 `Ctrl+Shift+C` 或 `Ctrl+Insert` 複製；多行之間保留換行並去除行尾空白。點擊畫面或選取區內容被新**頁面**覆寫時選取即取消。滑鼠操作不會送出任何資料給**站台**。
 - **貼上**：按 `Ctrl+Shift+V` 或 `Shift+Insert` 貼上。換行會轉為 `Enter`，`Tab` 轉為 4 個空白，並移除 `ESC` 等控制字元。
   - 長文會分段節流送出（每秒約五、六百個中文字），狀態列顯示「貼上中」，期間打字會排隊等待貼完再送；按「停止貼上」、重新連線或斷線時，剩餘內容會立即丟棄，不會流入新連線（原因見 [ADR-0003](docs/adr/0003-a-paste-belongs-to-its-connection.md)）。
-  - 若內容含 Big5-UAO 缺少的字元，會先彈窗列出缺字並詢問是否移除後再貼，確認前不會送出任何內容。
+  - Big5-UAO **站台**上，若內容含 Big5-UAO 缺少的字元，會先彈窗列出缺字並詢問是否移除後再貼，確認前不會送出任何內容。
   - 在文章編輯器以外的**頁面**貼上多行文字，效果等同連續按下多次 `Enter`，請留意操作位置。
 
 ### 保留鍵清單
@@ -152,8 +160,8 @@ Workspace 由四個 crate 組成，核心層（`bbs-screen`、`bbs-codec`、`bbs
 | Crate | 職責 |
 | --- | --- |
 | [`crates/bbs-screen`](crates/bbs-screen) | 80×24 **畫面模型**與格線資料結構 |
-| [`crates/bbs-codec`](crates/bbs-codec) | 手寫 Big5-UAO 與 ANSI 控制碼解碼／編碼器（見 [ADR-0001](docs/adr/0001-single-hand-written-parser-big5-first.md)） |
-| [`crates/bbs-net`](crates/bbs-net) | WebSocket / Telnet 連線管理、錄製與重播工具（`ptt-record`、`ptt-replay`） |
+| [`crates/bbs-codec`](crates/bbs-codec) | 手寫 Big5-UAO、UTF-8 與 ANSI 控制碼解碼／編碼器（見 [ADR-0001](docs/adr/0001-single-hand-written-parser-big5-first.md)） |
+| [`crates/bbs-net`](crates/bbs-net) | WebSocket / Telnet 與 SSH 連線管理、錄製與重播工具（`ptt-record`、`ptt-replay`） |
 | [`crates/bbs-app`](crates/bbs-app) | GPUI 視窗、自訂格子繪製元件、輸入法、設定頁、站台管理與背景截圖／效能工具 |
 
 ### 開發檢查與測試
@@ -177,6 +185,9 @@ cargo test --locked --workspace
 - [0003 - 貼上屬於一條連線，一段一段送，其他要送的排在後面](docs/adr/0003-a-paste-belongs-to-its-connection.md)
 - [0004 - 換字型不換格子：格子一直照內附字型量](docs/adr/0004-chosen-fonts-are-drawn-in-the-bundled-grid.md)
 - [0005 - 存的密碼跟著位址，按了才送，每次連線只送一次，而且不帶 Enter](docs/adr/0005-a-saved-password-belongs-to-an-address.md)
+- [0006 - SSH 記住第一次看到的主機金鑰，沒有地方記就不連](docs/adr/0006-ssh-trusts-the-first-host-key-and-nothing-without-a-file.md)
+- [0007 - 每種開法只開一個視窗，用 Win32 的 mutex 和管道](docs/adr/0007-one-window-per-launch-mode-through-a-win32-mutex-and-pipe.md)
+- [0008 - UTF-8 裡寬度模糊的字一律佔 2 格](docs/adr/0008-ambiguous-width-characters-take-two-cells.md)
 
 ## 紀錄檔、字型與授權
 

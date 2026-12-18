@@ -15,25 +15,52 @@ use tokio_tungstenite::tungstenite::{self, Message};
 use crate::endpoint::Endpoint;
 use crate::person_only::{is_this_machine, started_by_agent_or_ci};
 use crate::recording::Recorder;
+use crate::ssh;
+use crate::ssh_endpoint::SshEndpoint;
 use crate::telnet::{TelnetFilter, escape_upstream};
 use crate::worker::{Frame, spawn_on_own_runtime};
 
 const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    WebSocket(Endpoint),
+    Ssh(SshEndpoint),
+}
+
+impl From<Endpoint> for Target {
+    fn from(endpoint: Endpoint) -> Self {
+        Self::WebSocket(endpoint)
+    }
+}
+
+impl From<SshEndpoint> for Target {
+    fn from(endpoint: SshEndpoint) -> Self {
+        Self::Ssh(endpoint)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ConnectOptions {
-    endpoint: Endpoint,
-    record_to: Option<PathBuf>,
-    connect_timeout: Duration,
+    target: Target,
+    pub(crate) record_to: Option<PathBuf>,
+    pub(crate) known_hosts: Option<PathBuf>,
+    pub(crate) connect_timeout: Duration,
 }
 
 impl ConnectOptions {
-    pub fn new(endpoint: Endpoint) -> Self {
+    pub fn new(target: impl Into<Target>) -> Self {
         Self {
-            endpoint,
+            target: target.into(),
             record_to: None,
+            known_hosts: None,
             connect_timeout: DEFAULT_CONNECT_TIMEOUT,
         }
+    }
+
+    pub fn known_hosts(mut self, path: impl AsRef<Path>) -> Self {
+        self.known_hosts = Some(path.as_ref().to_owned());
+        self
     }
 
     #[cfg(feature = "test-support")]
@@ -81,15 +108,51 @@ async fn run(
     options: ConnectOptions,
     established_tx: oneshot::Sender<()>,
     incoming_tx: UnboundedSender<Vec<u8>>,
-    mut outgoing_rx: UnboundedReceiver<Vec<u8>>,
+    outgoing_rx: UnboundedReceiver<Vec<u8>>,
 ) -> Result<(), NetError> {
-    let mut request = options
-        .endpoint
+    let lines = Lines {
+        established_tx,
+        incoming_tx,
+        outgoing_rx,
+    };
+    match &options.target {
+        Target::WebSocket(endpoint) => run_websocket(endpoint, &options, lines).await,
+        Target::Ssh(endpoint) => ssh::run(endpoint, &options, lines).await,
+    }
+}
+
+pub(crate) struct Lines {
+    pub established_tx: oneshot::Sender<()>,
+    pub incoming_tx: UnboundedSender<Vec<u8>>,
+    pub outgoing_rx: UnboundedReceiver<Vec<u8>>,
+}
+
+pub(crate) fn start_recording(
+    record_to: Option<&Path>,
+) -> Result<Option<Recorder<BufWriter<File>>>, NetError> {
+    record_to
+        .map(|path| {
+            Recorder::start(BufWriter::new(File::create(path).map_err(NetError::Io)?))
+                .map_err(NetError::Io)
+        })
+        .transpose()
+}
+
+async fn run_websocket(
+    endpoint: &Endpoint,
+    options: &ConnectOptions,
+    lines: Lines,
+) -> Result<(), NetError> {
+    let Lines {
+        established_tx,
+        incoming_tx,
+        mut outgoing_rx,
+    } = lines;
+    let mut request = endpoint
         .url()
         .into_client_request()
         .map_err(NetError::WebSocket)?;
-    let origin =
-        HeaderValue::from_str(options.endpoint.origin()).map_err(|_| NetError::BadOrigin)?;
+    let origin = HeaderValue::from_str(endpoint.origin()).map_err(|_| NetError::BadOrigin)?;
     request.headers_mut().insert("Origin", origin);
     if started_by_agent_or_ci() && !request.uri().host().is_some_and(is_this_machine) {
         return Err(NetError::OnlyAPersonMayConnect);
@@ -105,13 +168,7 @@ async fn run(
         .map_err(|_| NetError::ConnectTimedOut)?
         .map_err(NetError::WebSocket)?;
     let _ = established_tx.send(());
-    let mut recorder = match &options.record_to {
-        Some(path) => Some(
-            Recorder::start(BufWriter::new(File::create(path).map_err(NetError::Io)?))
-                .map_err(NetError::Io)?,
-        ),
-        None => None,
-    };
+    let mut recorder = start_recording(options.record_to.as_deref())?;
     let (mut sink, mut source) = socket.split();
     let mut filter = TelnetFilter::new();
     if !sent_early.is_empty() {
@@ -163,7 +220,7 @@ async fn run(
     }
 }
 
-async fn collect_until_hang_up(
+pub(crate) async fn collect_until_hang_up(
     outgoing_rx: &mut UnboundedReceiver<Vec<u8>>,
     sent_early: &mut Vec<u8>,
 ) {
@@ -176,6 +233,11 @@ async fn collect_until_hang_up(
 pub enum NetError {
     Io(io::Error),
     WebSocket(tungstenite::Error),
+    Ssh(russh::Error),
+    KnownHosts(russh::keys::Error),
+    NoKnownHostsFile,
+    HostKeyChanged { fingerprint: String },
+    SshRefused(SshStep),
     BadOrigin,
     ConnectTimedOut,
     OnlyAPersonMayConnect,
@@ -186,6 +248,17 @@ impl fmt::Display for NetError {
         match self {
             Self::Io(error) => write!(f, "I/O error: {error}"),
             Self::WebSocket(error) => write!(f, "WebSocket error: {error}"),
+            Self::Ssh(error) => write!(f, "SSH error: {error}"),
+            Self::KnownHosts(error) => write!(f, "could not use the known hosts file: {error}"),
+            Self::NoKnownHostsFile => write!(
+                f,
+                "there is no file to remember SSH host keys in, so no SSH site can be trusted"
+            ),
+            Self::HostKeyChanged { fingerprint } => write!(
+                f,
+                "the site's SSH host key is now {fingerprint}, not the one seen before; someone may be in the middle, so the connection was refused"
+            ),
+            Self::SshRefused(step) => write!(f, "the site refused {}", step.name()),
             Self::BadOrigin => write!(f, "Origin header value is not valid"),
             Self::ConnectTimedOut => write!(f, "the site did not answer in time"),
             Self::OnlyAPersonMayConnect => write!(
@@ -197,3 +270,26 @@ impl fmt::Display for NetError {
 }
 
 impl std::error::Error for NetError {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SshStep {
+    LogIn,
+    Pty,
+    Shell,
+}
+
+impl SshStep {
+    fn name(self) -> &'static str {
+        match self {
+            Self::LogIn => "the login",
+            Self::Pty => "the pty",
+            Self::Shell => "the shell",
+        }
+    }
+}
+
+impl From<russh::Error> for NetError {
+    fn from(error: russh::Error) -> Self {
+        Self::Ssh(error)
+    }
+}
