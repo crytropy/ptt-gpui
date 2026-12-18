@@ -125,7 +125,9 @@ impl Site {
         let address = address.trim();
         match connection {
             ConnectionKind::Websocket => check(host_and_port(address)?)?,
-            ConnectionKind::Ssh => drop(ssh_parts(address)?),
+            ConnectionKind::Ssh => {
+                ssh_parts(address)?;
+            }
         }
         let site = Self(Fields {
             connection,
