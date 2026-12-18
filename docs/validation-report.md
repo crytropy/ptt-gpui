@@ -850,8 +850,8 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 
 | 測試 | 結果 |
 | --- | --- |
-| `tests/single_instance.rs`：第一輪的 7 個；第一個不回覆、然後結束時，第二個拿到名字；第一個一直不回覆時，第二個 `claim` 回錯誤（照樣開視窗）；有程式連上管道不說話時，第二個還是按得到門鈴 | （待填） |
-| `tests/starting_twice_on_windows.rs` | （待填） |
+| `tests/single_instance.rs`：第一輪的 7 個；第一個不回覆、然後結束時，第二個拿到名字；第一個一直不回覆時，第二個 `claim` 回錯誤（照樣開視窗）；有程式連上管道不說話時，第二個還是按得到門鈴 | 10 個都過（commit 7a84f17） |
+| `tests/starting_twice_on_windows.rs`：第一輪的 2 個（第二個按到門鈴、等到回覆才結束） | 都過（commit 7a84f17） |
 
 ## V-10 開發體驗如何？
 
