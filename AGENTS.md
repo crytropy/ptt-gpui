@@ -2,12 +2,13 @@
 
 ## Platforms
 
-Development happens on macOS; the product targets Windows 11.
+Development happens on a Mac, where agents may run in a Linux Docker container; the product targets Windows 11.
 
-- Input method, custom title bar, screenshots and performance count as verified only on real Windows. A result from macOS does not settle a `V-xx` question in `docs/validation-report.md`.
-- Run `scripts/check.sh` before every push, from the tree being pushed. It is the whole CI `check` job, and on macOS it also lints `#[cfg(windows)]` code. Linking and running that code happens in CI and in the VM below.
+- Input method, custom title bar, screenshots and performance count as verified only on real Windows. A result from macOS or Linux does not settle a `V-xx` question in `docs/validation-report.md`.
+- Run `scripts/check.sh` before every push, from the tree being pushed. It is the whole CI `check` job, and off Windows it also lints `#[cfg(windows)]` code. Linking and running that code happens in CI and in the VM below.
 - When a change could behave differently on Windows, push the branch and run `scripts/windows-vm.sh`. It runs the tests in the Parallels VM on this Mac; pass a PowerShell command to run that instead. Runs from different sessions share one clone there and queue by themselves. The VM has a virtual GPU, so it settles no performance question.
 - To look at a picture drawn on Windows, push the branch and run `scripts/windows-screenshot.sh OUT.png`, followed by any options of `ptt-screenshot` (`docs/recording.md`, 「重播成 PNG」).
+- Inside the Docker container `windows-vm.sh` and `windows-screenshot.sh` cannot run (no `prlctl`): reach the VM through the Parallels MCP as `docs/agents/windows-vm-from-container.md` describes.
 - When a change affects how something is drawn, run CI on the branch before writing up the result: only the CI `screenshots` job compares the pictures with `bbs-app.exe` on a desktop at several display scales.
 - Before merging a change to keys or the input method, run `scripts/windows-vm.sh`: the CI runner cannot open Microsoft Bopomofo, so CI stays green with those tests skipped.
 - To run CI on a branch that has no PR: `gh workflow run ci.yml --ref <branch>`.
