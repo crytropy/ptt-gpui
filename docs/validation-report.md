@@ -971,7 +971,7 @@ Windows 11 虛擬機（Parallels，Apple Silicon 上 4 個虛擬核心，用模�
 
 ### 真人量的（2026-12-18，實體電腦）
 
-使用者的實體 Windows 11 電腦，CI run 50340437532 編的正式版（commit 7efb361），照下面「要真人試的」跑 `measure-start-up.ps1 -Runs 3 -IdleSeconds 30`，連的是設定裡第一個**站台**（PTT），停在登入頁。使用者只貼回三行結果，沒有貼 commit 那一行；commit 是照那時 `main` 最新一次全綠的 CI 推的。
+使用者的實體 Windows 11 電腦，CI run 50340437532 編的正式版（commit 7efb361），照下面「要真人試的」跑 `measure-start-up.ps1 -Runs 3 -IdleSeconds 30`，連的是設定裡第一個**站台**（PTT），停在登入頁。腳本印出的 commit 是 `7efb36165a9da3e5cad0b7569fc990ca3ffa8f8b`。
 
 | 次 | 視窗出現 | working set | private | 最高 working set |
 | --- | --- | --- | --- | --- |
