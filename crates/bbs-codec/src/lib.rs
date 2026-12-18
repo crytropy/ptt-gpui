@@ -1,5 +1,6 @@
 mod big5_uao;
 mod decoder;
+mod east_asian_ambiguous;
 mod encoder;
 mod style;
 mod utf8;

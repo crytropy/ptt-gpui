@@ -1,5 +1,7 @@
 use unicode_width::UnicodeWidthChar;
 
+use crate::east_asian_ambiguous::AMBIGUOUS;
+
 pub(crate) fn length_from_lead(byte: u8) -> Option<usize> {
     match byte {
         0xC2..=0xDF => Some(2),
@@ -18,5 +20,17 @@ pub(crate) fn decode(bytes: &[u8]) -> Option<char> {
 }
 
 pub(crate) fn cells(character: char) -> Option<usize> {
-    character.width_cjk().filter(|width| *width > 0)
+    match character.width_cjk()? {
+        0 => None,
+        1 if is_ambiguous(character) => Some(2),
+        width => Some(width),
+    }
+}
+
+fn is_ambiguous(character: char) -> bool {
+    let code = u32::from(character);
+    let after_earlier_ranges = AMBIGUOUS.partition_point(|&(_, last)| last < code);
+    AMBIGUOUS
+        .get(after_earlier_ranges)
+        .is_some_and(|&(first, _)| first <= code)
 }
