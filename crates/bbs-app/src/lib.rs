@@ -1,5 +1,6 @@
 pub mod blinking;
 pub mod bundled_font;
+pub mod close_prompt;
 pub mod composition;
 #[cfg(windows)]
 pub mod credential_manager;
