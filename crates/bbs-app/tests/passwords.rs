@@ -5,28 +5,53 @@ use bbs_app::{
 
 const NAME: &str = "wss://example.invalid/bbs";
 const OTHER_NAME: &str = "wss://other.invalid/bbs";
+const FAKE_PASSWORDS: [&str; 2] = ["hunter2", "a longer one: ~!@ #"];
 
 fn password(text: &str) -> Password {
     Password::new(text).unwrap()
 }
 
-fn each_name_keeps_one_password_until_it_is_deleted(store: &dyn PasswordStore) {
-    assert_eq!(store.read(NAME), Ok(None));
-    assert_eq!(store.delete(NAME), Ok(()));
-    for text in ["hunter2", "a longer one: ~!@ #"] {
-        assert_eq!(store.write(NAME, &password(text)), Ok(()));
-        assert_eq!(store.read(NAME), Ok(Some(password(text))));
+fn shown_without_real_passwords(read: Result<Option<Password>, StoreFailed>) -> String {
+    match read {
+        Ok(Some(found)) if FAKE_PASSWORDS.contains(&found.reveal()) => {
+            format!("Ok(Some({:?}))", found.reveal())
+        }
+        other => format!("{other:?}"),
     }
-    assert_eq!(store.read(OTHER_NAME), Ok(None));
+}
+
+fn each_name_keeps_one_password_until_it_is_deleted(store: &dyn PasswordStore) {
+    assert_eq!(
+        shown_without_real_passwords(store.read(NAME)),
+        shown_without_real_passwords(Ok(None))
+    );
     assert_eq!(store.delete(NAME), Ok(()));
-    assert_eq!(store.read(NAME), Ok(None));
+    for text in FAKE_PASSWORDS {
+        assert_eq!(store.write(NAME, &password(text)), Ok(()));
+        assert_eq!(
+            shown_without_real_passwords(store.read(NAME)),
+            shown_without_real_passwords(Ok(Some(password(text))))
+        );
+    }
+    assert_eq!(
+        shown_without_real_passwords(store.read(OTHER_NAME)),
+        shown_without_real_passwords(Ok(None))
+    );
+    assert_eq!(store.delete(NAME), Ok(()));
+    assert_eq!(
+        shown_without_real_passwords(store.read(NAME)),
+        shown_without_real_passwords(Ok(None))
+    );
 }
 
 fn what_does_not_fit_is_refused_and_nothing_is_kept(store: &dyn PasswordStore) {
     let longest = password(&"x".repeat(1280));
     let too_long = password(&"x".repeat(1281));
     assert_eq!(store.write(NAME, &too_long), Err(StoreFailed));
-    assert_eq!(store.read(NAME), Ok(None));
+    assert_eq!(
+        shown_without_real_passwords(store.read(NAME)),
+        shown_without_real_passwords(Ok(None))
+    );
     assert_eq!(store.write(NAME, &longest), Ok(()));
     assert_eq!(store.write(NAME, &too_long), Err(StoreFailed));
     assert_eq!(store.read(NAME), Ok(Some(longest)));
@@ -59,51 +84,73 @@ fn passwords_in_memory_behave_like_a_store() {
 
 #[cfg(windows)]
 mod in_the_real_credential_manager {
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+
     use bbs_app::credential_manager::CredentialManager;
 
     use super::*;
 
-    struct RemovedAfterwards(CredentialManager, String);
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
-    impl RemovedAfterwards {
+    struct RemovedBeforeAndAfter {
+        store: CredentialManager,
+        service: String,
+        _turn: MutexGuard<'static, ()>,
+    }
+
+    impl RemovedBeforeAndAfter {
         fn new(test: &str) -> Self {
+            let turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
             let service = format!("ptt-gpui-test-{test}-{}", std::process::id());
-            Self(CredentialManager::new(&service), service)
+            let this = Self {
+                store: CredentialManager::new(&service),
+                service,
+                _turn: turn,
+            };
+            this.remove_what_the_tests_write();
+            this
         }
 
         fn service(&self) -> &str {
-            &self.1
+            &self.service
+        }
+
+        fn remove_what_the_tests_write(&self) {
+            for name in [NAME, OTHER_NAME, &"n".repeat(512)] {
+                let _ = self.store.delete(name);
+            }
         }
     }
 
-    impl Drop for RemovedAfterwards {
+    impl Drop for RemovedBeforeAndAfter {
         fn drop(&mut self) {
-            let _ = self.0.delete(NAME);
-            let _ = self.0.delete(OTHER_NAME);
+            self.remove_what_the_tests_write();
         }
     }
 
     #[test]
     fn it_behaves_like_a_store() {
-        each_name_keeps_one_password_until_it_is_deleted(&RemovedAfterwards::new("store").0);
+        each_name_keeps_one_password_until_it_is_deleted(
+            &RemovedBeforeAndAfter::new("store").store,
+        );
     }
 
     #[test]
     fn it_refuses_what_passwords_in_memory_refuse() {
-        what_does_not_fit_is_refused_and_nothing_is_kept(&RemovedAfterwards::new("long").0);
+        what_does_not_fit_is_refused_and_nothing_is_kept(&RemovedBeforeAndAfter::new("long").store);
     }
 
     #[test]
     fn a_password_this_program_could_not_have_saved_is_an_error_and_can_be_deleted() {
-        let store = RemovedAfterwards::new("unreadable");
+        let store = RemovedBeforeAndAfter::new("unreadable");
         let service = store.service();
         keyring::Entry::new(service, NAME)
             .unwrap()
             .set_password("密碼")
             .unwrap();
-        assert_eq!(store.0.read(NAME), Err(StoreFailed));
-        assert_eq!(store.0.delete(NAME), Ok(()));
-        assert_eq!(store.0.read(NAME), Ok(None));
+        assert_eq!(store.store.read(NAME), Err(StoreFailed));
+        assert_eq!(store.store.delete(NAME), Ok(()));
+        assert_eq!(store.store.read(NAME), Ok(None));
     }
 }
 
