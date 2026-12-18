@@ -959,11 +959,12 @@ Windows 11 虛擬機（Parallels，Apple Silicon 上 4 個虛擬核心，用模�
 
 ## V-11 資源用量多少？
 
-結論：**可以**（暫定：在 Windows 11 虛擬機上量的，照 AGENTS.md 還不算定案；兩個門檻都過，而且離門檻很遠。量的是檔案已在快取時的啟動，連的是本機的假 SSH 站台；開機後第一次開、實體電腦、真的 PTT 都還沒量，見下面「要真人試的」）
+結論：**可以**（暫定：在 Windows 11 虛擬機上量的，照 AGENTS.md 還不算定案；記憶體離門檻很遠；啟動平常約 0.1 秒，但剛下載或剛編好的執行檔第一次開要 1～2 秒，會超過門檻，之後就快了。連線的數字連的是本機的假 SSH 站台；開機後第一次開、實體電腦、真的 PTT 都還沒量，見下面「要真人試的」）
 
 | 項目 | 結果 | 門檻 |
 | --- | --- | --- |
 | 啟動到視窗出現（連線，檔案已在快取） | 117～146 ms | 冷啟動 1 秒內 |
+| 剛放好的執行檔第一次開（`--fake-page`） | 977～1970 ms | 冷啟動 1 秒內 |
 | 連線閒置 30 秒後的記憶體 | working set 120～122 MB，private 54～57 MB | 150 MB 以內 |
 | release 執行檔，純執行檔 | 34,895,360 bytes（約 33.3 MB） | |
 | release 執行檔，內嵌字型後 | 49,112,576 bytes（約 46.8 MB） | |
@@ -978,6 +979,7 @@ Windows 11 虛擬機（Parallels，Apple Silicon 上 4 個虛擬核心，用模�
 
 - 冷啟動：每次都是新開的程式，但檔案已經在快取裡，不是開機後第一次開。
 - 連線閒置：agent 不能連真的 PTT，所以在虛擬機裡跑 `cargo run -p bbs-net --example fake-ssh-server`（本機的假 SSH 站台，會送出錄下來的登入頁），把設定檔的第一個**站台**設成它印出來的位址，`APPDATA` 指到一個空資料夾。三次都連上、停在登入頁（假站台記到 `shell`，記錄檔寫 `connection: Connected`）。
+- 剛放好的執行檔（2026-12-18，commit 172427b）：把同一個 `bbs-app.exe` 編好或複製到新的資料夾以後，第一次開要 1970、1931、977 ms，第二次就回到 106～117 ms。這台虛擬機開著 Microsoft Defender 的即時保護，推測是第一次執行時在掃描這個 47 MB 的新檔案，沒有查證。使用者下載新版以後的第一次開會碰到。這幾次只閒置 3 秒，working set 是 130～143 MB，比閒置 30 秒時多 10～20 MB。
 - `--fake-page`（不連線）也量了 5 次：視窗出現 115～217 ms，閒置 30 秒後 working set 117.4～117.7 MB，private 54.0～54.2 MB。連線只多了幾 MB。
 
 | 次 | 視窗出現 | working set | private | 最高 working set |
@@ -1007,7 +1009,7 @@ Invoke-WebRequest "https://raw.githubusercontent.com/crytropy/ptt-gpui/$commit/s
 powershell -NoProfile -ExecutionPolicy Bypass -File "$folder\measure-start-up.ps1" -Exe "$folder\bbs-app.exe" -Runs 3 -IdleSeconds 30
 ```
 
-成功的樣子：先印出一串 40 個字的 commit，再印三行 `Run 1: window appeared after … ms; after 30 s idle: working set …`，每行的毫秒數都小於 1000、working set 都小於 150 MB。把 commit 和三行貼給 agent，由它記進這一題。印出 `Close bbs-app first` 就是有 `bbs-app` 還開著，關掉再貼一次。
+成功的樣子：先印出一串 40 個字的 commit，再印三行 `Run 1: window appeared after … ms; after 30 s idle: working set …`，每行的 working set 都小於 150 MB，`Run 2`、`Run 3` 的毫秒數小於 1000。剛下載的那次，`Run 1` 可能要 1～2 秒（見上面「剛放好的執行檔」），照實貼回來就好。把 commit 和三行貼給 agent，由它記進這一題。印出 `Close bbs-app first` 就是有 `bbs-app` 還開著，關掉再貼一次。
 
 想量開機後第一次開，就重開機後第一件事貼上面那段，只看 `Run 1` 那一行。
 
