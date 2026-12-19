@@ -6,7 +6,8 @@ use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN,
-    MOUSEEVENTF_LEFTUP, MOUSEINPUT, SendInput, VIRTUAL_KEY, VK_LWIN,
+    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEINPUT, SendInput,
+    VIRTUAL_KEY, VK_LWIN,
 };
 use windows::Win32::UI::WindowsAndMessaging::SetCursorPos;
 
@@ -20,6 +21,8 @@ enum Step {
     MoveTo(i32, i32),
     Press,
     Release,
+    PressRight,
+    ReleaseRight,
 }
 
 fn send(event: INPUT) {
@@ -62,6 +65,8 @@ async fn perform(steps: Vec<Step>, cx: &mut AsyncApp) {
                 Step::MoveTo(x, y) => unsafe { SetCursorPos(x, y).unwrap() },
                 Step::Press => send(mouse(MOUSEEVENTF_LEFTDOWN)),
                 Step::Release => send(mouse(MOUSEEVENTF_LEFTUP)),
+                Step::PressRight => send(mouse(MOUSEEVENTF_RIGHTDOWN)),
+                Step::ReleaseRight => send(mouse(MOUSEEVENTF_RIGHTUP)),
             }
             thread::sleep(BETWEEN_STEPS);
         }
@@ -77,6 +82,12 @@ fn approach(at: POINT) -> Vec<Step> {
 pub async fn click(at: POINT, cx: &mut AsyncApp) {
     let mut steps = approach(at);
     steps.extend([Step::Press, Step::Release]);
+    perform(steps, cx).await;
+}
+
+pub async fn right_click(at: POINT, cx: &mut AsyncApp) {
+    let mut steps = approach(at);
+    steps.extend([Step::PressRight, Step::ReleaseRight]);
     perform(steps, cx).await;
 }
 

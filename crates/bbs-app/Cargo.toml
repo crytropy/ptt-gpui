@@ -24,7 +24,7 @@ tracing-subscriber = "0.3"
 
 [target.'cfg(windows)'.dependencies]
 keyring = "4.2.0"
-raw-window-handle = { version = "0.6", optional = true }
+raw-window-handle = "0.6"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
@@ -43,14 +43,12 @@ windows = { version = "0.62", features = [
 performance = [
     "bbs-net/replay",
     "dep:anyhow",
-    "dep:raw-window-handle",
 ]
 screenshot = [
     "bbs-net/replay",
     "dep:anyhow",
     "dep:gpui_platform",
     "dep:image",
-    "dep:raw-window-handle",
     "gpui/test-support",
     "gpui-kit/test-support",
     "gpui_platform/test-support",
