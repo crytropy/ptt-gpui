@@ -18,18 +18,30 @@ pub fn win32_handle(window: &Window) -> Result<HWND> {
     }
 }
 
-pub fn set_client_size(handle: HWND, (width, height): (i32, i32)) -> Result<()> {
+pub fn outer_size(handle: HWND, (width, height): (i32, i32)) -> Result<(i32, i32)> {
     let (mut outer, mut client) = (RECT::default(), RECT::default());
     unsafe {
         GetWindowRect(handle, &mut outer)?;
         GetClientRect(handle, &mut client)?;
+    }
+    Ok((
+        width + (outer.right - outer.left) - client.right,
+        height + (outer.bottom - outer.top) - client.bottom,
+    ))
+}
+
+pub fn set_client_size(handle: HWND, client: (i32, i32)) -> Result<()> {
+    let (width, height) = outer_size(handle, client)?;
+    let mut outer = RECT::default();
+    unsafe {
+        GetWindowRect(handle, &mut outer)?;
         SetWindowPos(
             handle,
             None,
             outer.left,
             outer.top,
-            width + (outer.right - outer.left) - client.right,
-            height + (outer.bottom - outer.top) - client.bottom,
+            width,
+            height,
             SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSENDCHANGING,
         )?;
     }

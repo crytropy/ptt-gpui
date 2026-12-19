@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use bbs_app::paint_plan::has_blinking_text;
 use bbs_app::performance::frame_times::{Frame, FrameTimes};
+use bbs_app::performance::placement::{Area, off_every_screen};
 use bbs_app::performance::scenario::{Scenario, Stage};
 use bbs_net::replay::{replay, replay_until};
 use bbs_net::test_support::{RecordedPage, login_recording};
@@ -200,4 +201,121 @@ fn new_characters_never_come_back_in_the_same_run() {
     }
     assert_eq!(scenario.passes, 1);
     assert!(seen.len() > 10_000);
+}
+
+const LARGEST_WINDOW: (i32, i32) = (2600, 2000);
+
+fn window_at((left, top): (i32, i32), (width, height): (i32, i32)) -> Area {
+    Area {
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
+    }
+}
+
+fn overlaps(one: Area, other: Area) -> bool {
+    one.left < other.right
+        && other.left < one.right
+        && one.top < other.bottom
+        && other.top < one.bottom
+}
+
+fn distance(one: Area, other: Area) -> f64 {
+    let dx = (other.left - one.right).max(one.left - other.right).max(0);
+    let dy = (other.top - one.bottom).max(one.top - other.bottom).max(0);
+    f64::from(dx).hypot(f64::from(dy))
+}
+
+fn placed_off(primary: Area, others: &[Area]) -> Area {
+    let window = window_at(
+        off_every_screen(primary, others, LARGEST_WINDOW),
+        LARGEST_WINDOW,
+    );
+    for screen in std::iter::once(&primary).chain(others) {
+        assert!(!overlaps(window, *screen), "{window:?} covers {screen:?}");
+    }
+    window
+}
+
+fn assert_nearest_is(primary: Area, others: &[Area], window: Area) {
+    for other in others {
+        assert!(
+            distance(window, primary) < distance(window, *other),
+            "{window:?} is nearer {other:?} than the primary screen"
+        );
+    }
+}
+
+fn screen(left: i32, top: i32, width: i32, height: i32) -> Area {
+    window_at((left, top), (width, height))
+}
+
+#[test]
+fn the_window_goes_next_to_a_single_screen_without_covering_it() {
+    let primary = screen(0, 0, 3840, 2160);
+    let window = placed_off(primary, &[]);
+    assert!(distance(window, primary) < 1000.0);
+}
+
+#[test]
+fn the_window_stays_off_two_screens_side_by_side_and_nearest_the_primary() {
+    let primary = screen(0, 0, 2560, 1440);
+    for other in [screen(2560, 0, 1920, 1080), screen(-1920, 0, 1920, 1080)] {
+        let window = placed_off(primary, &[other]);
+        assert_nearest_is(primary, &[other], window);
+    }
+}
+
+#[test]
+fn the_window_stays_off_two_screens_one_above_the_other_and_nearest_the_primary() {
+    let primary = screen(0, 0, 2560, 1440);
+    for other in [screen(0, 1440, 2560, 1440), screen(320, -1080, 1920, 1080)] {
+        let window = placed_off(primary, &[other]);
+        assert_nearest_is(primary, &[other], window);
+    }
+}
+
+#[test]
+fn the_window_stays_off_screens_at_negative_positions_left_of_and_above_the_primary() {
+    let primary = screen(0, 0, 1920, 1080);
+    let others = [
+        screen(-2560, -360, 2560, 1440),
+        screen(0, -1080, 1920, 1080),
+        screen(-2560, -1800, 2560, 1440),
+    ];
+    let window = placed_off(primary, &others);
+    assert_nearest_is(primary, &others, window);
+}
+
+#[test]
+fn the_window_stays_off_a_primary_screen_surrounded_on_every_side() {
+    let primary = screen(0, 0, 1920, 1080);
+    placed_off(
+        primary,
+        &[
+            screen(-1920, 0, 1920, 1080),
+            screen(1920, 0, 1920, 1080),
+            screen(0, -1080, 1920, 1080),
+            screen(0, 1080, 1920, 1080),
+        ],
+    );
+}
+
+#[test]
+fn the_largest_window_size_is_the_widest_zoom() {
+    assert_eq!(
+        Scenario::largest_window_size(&Scenario::all()),
+        (1280.0, 960.0)
+    );
+}
+
+#[test]
+fn the_window_at_its_largest_on_a_200_percent_screen_stays_off_it() {
+    let (width, height) = Scenario::largest_window_size(&Scenario::all());
+    let frame = (16, 39);
+    let largest = (2 * width as i32 + frame.0, 2 * height as i32 + frame.1);
+    let primary = screen(0, 0, 3840, 2160);
+    let window = window_at(off_every_screen(primary, &[], largest), largest);
+    assert!(!overlaps(window, primary), "{window:?}");
 }

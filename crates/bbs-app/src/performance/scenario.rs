@@ -67,6 +67,16 @@ impl Scenario {
         ]
     }
 
+    pub fn largest_window_size(scenarios: &[Self]) -> (f32, f32) {
+        let sizes = scenarios
+            .iter()
+            .flat_map(|scenario| &scenario.steps)
+            .filter_map(|step| step.window_size);
+        sizes.fold((INITIAL_WIDTH, INITIAL_HEIGHT), |largest, size| {
+            (largest.0.max(size.0), largest.1.max(size.1))
+        })
+    }
+
     fn repeated(name: &'static str, steps: Vec<Step>) -> Self {
         Self {
             name,
