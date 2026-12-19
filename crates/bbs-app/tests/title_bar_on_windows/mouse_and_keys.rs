@@ -4,7 +4,7 @@ use bbs_app::titled_window::{self, TITLE_BAR_HEIGHT};
 use gpui::{AsyncApp, TitlebarOptions, WindowOptions};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VIRTUAL_KEY, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RIGHT, VK_UP,
+    VIRTUAL_KEY, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowExW, HTCAPTION, HTCLOSE, HTMAXBUTTON, HTMINBUTTON, IsIconic, IsWindow,
@@ -21,6 +21,7 @@ const LONG_ENOUGH_TO_SNAP: Duration = Duration::from_millis(1200);
 const LEFT_PADDING_OF_THE_TITLE: f32 = 12.0;
 const MAXIMIZE_IN_THE_SYSTEM_MENU: VIRTUAL_KEY = VIRTUAL_KEY(b'X' as u16);
 const RESTORE_IN_THE_SYSTEM_MENU: VIRTUAL_KEY = VIRTUAL_KEY(b'R' as u16);
+const MOVE_IN_THE_SYSTEM_MENU: VIRTUAL_KEY = VIRTUAL_KEY(b'M' as u16);
 const CLOSE_IN_THE_SYSTEM_MENU: VIRTUAL_KEY = VIRTUAL_KEY(b'C' as u16);
 
 async fn open_in_front(cx: &mut AsyncApp) -> TestWindow {
@@ -101,7 +102,7 @@ pub async fn right_clicking_the_title_bar_shows_the_system_menu(
     println!("right clicking the title bar showed the system menu, dialog: {dialog:?}");
 }
 
-pub async fn the_system_menu_maximizes_restores_and_closes(cx: &mut AsyncApp) {
+pub async fn the_system_menu_maximizes_restores_moves_and_closes(cx: &mut AsyncApp) {
     let window = open_in_front(cx).await;
     let before = window.outer();
     choose_from_the_system_menu(&window, MAXIMIZE_IN_THE_SYSTEM_MENU, cx).await;
@@ -116,12 +117,27 @@ pub async fn the_system_menu_maximizes_restores_and_closes(cx: &mut AsyncApp) {
     })
     .await;
 
+    choose_from_the_system_menu(&window, MOVE_IN_THE_SYSTEM_MENU, cx).await;
+    press(VK_RIGHT);
+    press(VK_RETURN);
+    wait_until(
+        "window moved with the keyboard from the system menu",
+        cx,
+        || {
+            let after = window.outer();
+            after.left > before.left
+                && after.top == before.top
+                && after.right - after.left == before.right - before.left
+        },
+    )
+    .await;
+
     choose_from_the_system_menu(&window, CLOSE_IN_THE_SYSTEM_MENU, cx).await;
     wait_until("window closed from the system menu", cx, || {
         !unsafe { IsWindow(Some(window.win32)) }.as_bool()
     })
     .await;
-    println!("the system menu maximized, restored and closed the window");
+    println!("the system menu maximized, restored, moved and closed the window");
 }
 
 pub async fn dragging_the_title_bar_moves_the_window(cx: &mut AsyncApp) {

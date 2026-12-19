@@ -1,6 +1,6 @@
 use gpui::{App, Window};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnableMenuItem, GetMessagePos, GetSystemMenu, IsZoomed, MF_BYCOMMAND, MF_ENABLED, MF_GRAYED,
     PostMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE, TPM_RETURNCMD,
@@ -11,8 +11,16 @@ pub fn show_where_the_mouse_was_released(window: &Window, cx: &mut App) {
     let Some(handle) = win32_handle(window) else {
         return;
     };
-    let released_at = unsafe { GetMessagePos() };
+    let released_at = where_the_last_message_happened();
     cx.spawn(async move |_| show(handle, released_at)).detach();
+}
+
+fn where_the_last_message_happened() -> POINT {
+    let packed = unsafe { GetMessagePos() };
+    POINT {
+        x: i32::from(packed as u16 as i16),
+        y: i32::from((packed >> 16) as u16 as i16),
+    }
 }
 
 fn win32_handle(window: &Window) -> Option<HWND> {
@@ -22,9 +30,7 @@ fn win32_handle(window: &Window) -> Option<HWND> {
     }
 }
 
-fn show(handle: HWND, released_at: u32) {
-    let x = i32::from(released_at as u16 as i16);
-    let y = i32::from((released_at >> 16) as u16 as i16);
+fn show(handle: HWND, at: POINT) {
     unsafe {
         let menu = GetSystemMenu(handle, false);
         let maximized = IsZoomed(handle).as_bool();
@@ -42,8 +48,8 @@ fn show(handle: HWND, released_at: u32) {
         let chosen = TrackPopupMenu(
             menu,
             TPM_RETURNCMD | TPM_RIGHTBUTTON,
-            x,
-            y,
+            at.x,
+            at.y,
             None,
             handle,
             None,
@@ -53,7 +59,7 @@ fn show(handle: HWND, released_at: u32) {
                 Some(handle),
                 WM_SYSCOMMAND,
                 WPARAM(chosen.0 as usize),
-                LPARAM(released_at as isize),
+                LPARAM(0),
             );
         }
     }
