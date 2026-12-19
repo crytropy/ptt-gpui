@@ -7,8 +7,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, HTCAPTION, HTCLOSE, HTMAXBUTTON, HTMINBUTTON, IsIconic, IsWindow,
-    IsWindowVisible, IsZoomed, SW_RESTORE, ShowWindow,
+    FindWindowExW, GUI_INMOVESIZE, GUITHREADINFO, GetGUIThreadInfo, HTCAPTION, HTCLOSE,
+    HTMAXBUTTON, HTMINBUTTON, IsIconic, IsWindow, IsWindowVisible, IsZoomed, SW_RESTORE,
+    ShowWindow,
 };
 use windows::core::{PCWSTR, w};
 
@@ -43,6 +44,14 @@ fn middle_of(window: &TestWindow, part: u32) -> POINT {
         .filter(|x| window.part_under_the_mouse(window.on_screen(*x, y)) == part)
         .collect();
     window.on_screen(columns[columns.len() / 2], y)
+}
+
+fn a_window_is_moving() -> bool {
+    let mut info = GUITHREADINFO {
+        cbSize: size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe { GetGUIThreadInfo(0, &mut info) }.is_ok() && info.flags.contains(GUI_INMOVESIZE)
 }
 
 fn a_menu_is_open() -> bool {
@@ -118,6 +127,7 @@ pub async fn the_system_menu_maximizes_restores_moves_and_closes(cx: &mut AsyncA
     .await;
 
     choose_from_the_system_menu(&window, MOVE_IN_THE_SYSTEM_MENU, cx).await;
+    wait_until("keyboard move started", cx, a_window_is_moving).await;
     press(VK_RIGHT);
     press(VK_RETURN);
     wait_until(
