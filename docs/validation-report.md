@@ -853,6 +853,12 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 | `tests/single_instance.rs`：第一輪的 7 個；第一個不回覆、然後結束時，第二個拿到名字；第一個一直不回覆時，第二個 `claim` 回錯誤（照樣開視窗）；有程式連上管道不說話時，第二個還是按得到門鈴 | 10 個都過（commit 7a84f17） |
 | `tests/starting_twice_on_windows.rs`：第一輪的 2 個（第二個按到門鈴、等到回覆才結束） | 都過（commit 7a84f17） |
 
+### 第三輪（2026-12-19，#24 真人找到的）
+
+- **按「取消」以後就再也不問**：真人在實體 Windows 11 上連著 PTT，按 × 跳出「關閉視窗？」，按「取消」；再按 Alt+F4，什麼都沒有發生，視窗也沒關（commit e1a85c4）。沒連線時 Alt+F4 照常關掉，記事本也關得掉，所以不是鍵盤。
+- 原因：「取消」按鈕用 `window.close_dialog` 關掉對話框，gpui-component 1.0.0 這樣關的時候不會呼叫對話框的 `on_close`，「已經在問了」的記號就一直留著，之後每次關閉都被當成「已經在問」而擋下。第一輪的測試只檢查按「取消」後對話框消失，沒有再關一次。
+- 修法：「取消」按鈕自己清掉記號。新測試 `closing_again_after_keeping_the_window_open_asks_again`（`tests/session/closing.rs`）在改之前是紅的。
+
 ## V-10 開發體驗如何？
 
 結論：**可以但要繞路**。全量編譯快：在 Mac 的容器裡 dev 版 44.5 秒、release 61 秒。增量編譯在容器裡 10.8～11.8 秒，比門檻 10 秒多約 1 秒，多半花在連結；Windows 實體電腦上的約 4 秒是 2026-12-14 只有空視窗時量的，現在的程式還沒在實體電腦上重量。GPUI 和 gpui-kit 用起來最大的成本是 API 的缺口：下面列了 31 個，每個都繞得過去，但很多要讀 GPUI 的原始碼才知道怎麼繞。agent 寫 GPUI 程式時，CI 看得到的錯誤不多（9 個 PR 裡 2 個因為用錯 GPUI 而紅），但用錯 GPUI 的地方大多在本機或 code review 就修掉了，所以真正的錯誤率比這個高。

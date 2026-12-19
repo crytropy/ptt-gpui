@@ -66,6 +66,19 @@ fn keeping_the_window_open_keeps_the_connection(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn closing_again_after_keeping_the_window_open_asks_again(cx: &mut TestAppContext) {
+    let site = site_sending(&[(0, b"hello")]);
+    let mut client = Client::open(ConnectOptions::new(site.endpoint()), cx);
+    client.wait_for_status(ConnectionStatus::Connected);
+    client.close_the_window();
+    client.click(KEEP_OPEN_BUTTON);
+
+    assert!(!client.close_the_window());
+
+    assert!(client.shows(PROMPT));
+}
+
+#[gpui::test]
 fn closing_twice_asks_once(cx: &mut TestAppContext) {
     let site = site_sending(&[(0, b"hello")]);
     let mut client = Client::open(ConnectOptions::new(site.endpoint()), cx);
