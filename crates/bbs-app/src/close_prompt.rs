@@ -21,6 +21,7 @@ pub fn ask_to_close(
     let_enter_press_the_focused_one(cx);
     let on_answered = Rc::new(on_answered);
     window.open_alert_dialog(cx, move |dialog, _, _| {
+        let on_kept_open = on_answered.clone();
         let on_answered = on_answered.clone();
         dialog
             .title("關閉視窗？")
@@ -36,7 +37,10 @@ pub fn ask_to_close(
                             Button::new(KEEP_OPEN_BUTTON)
                                 .label("取消")
                                 .debug_selector(|| KEEP_OPEN_BUTTON.to_owned())
-                                .on_click(|_, window, cx| window.close_dialog(cx)),
+                                .on_click(move |_, window, cx| {
+                                    window.close_dialog(cx);
+                                    on_kept_open(window, cx);
+                                }),
                         )
                         .child(
                             Button::new(CLOSE_BUTTON)
