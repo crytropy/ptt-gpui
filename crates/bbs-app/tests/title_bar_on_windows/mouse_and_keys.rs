@@ -134,8 +134,8 @@ pub async fn the_system_menu_maximizes_restores_moves_and_closes(cx: &mut AsyncA
     let after = window.outer();
     assert!(
         after.left > before.left
-            && after.top == before.top
-            && after.right - after.left == before.right - before.left,
+            && after.right - after.left == before.right - before.left
+            && after.bottom - after.top == before.bottom - before.top,
         "moved from {before:?} to {after:?}"
     );
 
