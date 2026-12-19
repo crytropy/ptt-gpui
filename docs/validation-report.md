@@ -621,14 +621,14 @@ CI 的 `screenshots` 工作另外把正式版 `bbs-app.exe` 開在桌面上，�
 - 選單在 GPUI 處理完這次滑鼠事件以後才跳出來（另外排一個工作），不在事件裡面跑選單自己的訊息迴圈。
 - 那一層沒有擋住滑鼠，Windows 問到的還是標題、最小化、最大化、關閉，按鈕上按右鍵跟以前一樣。
 
-自動測試（`crates/bbs-app/tests/title_bar_on_windows/`，Parallels 的 Windows 11 虛擬機，縮放 200%，commit 3257885，「移動」那一行是 commit fd9c0c1）：
+自動測試（`crates/bbs-app/tests/title_bar_on_windows/`，Parallels 的 Windows 11 虛擬機，縮放 200%，commit 3257885，「移動」那一行是 commit c79f5b3）：
 
 | 測什麼 | 結果 |
 | --- | --- |
 | 在標題列正中間、在左上角的「ptt-gpui」上各按一次右鍵 | 都跳出選單（類別 `#32768` 的視窗看得見）；按 Esc 收起，視窗的位置、大小、狀態都沒變；再按 Esc，**格子畫面**收得到 |
 | 同上，設定頁開著 | 一樣跳出選單、Esc 收起 |
 | 從右鍵選單按 X、R、M（再按 → 和 Enter）、C | 最大化、還原到原本的位置和大小、往右移、關掉視窗 |
-| 同一組的其他測試（每個像素問一次 `WM_NCHITTEST`、拖曳、雙擊、按鈕、Win+方向鍵） | 都還是過 |
+| 同一組的其他測試（每個像素問一次 `WM_NCHITTEST`、拖曳、雙擊、按鈕、Win+方向鍵） | 都還是過。commit c79f5b3 跑了兩次，第一次 Win+← 有一次沒貼過去，第二次全過 |
 
 修正前（commit d8500d9）同一個測試是紅的：按右鍵以後等不到選單（`no system menu`）。
 
