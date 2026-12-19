@@ -10,7 +10,7 @@ SSH 用 `russh`（crates.io，Apache-2.0，純 Rust，有 tokio 的 client 和 s
 ## Considered Options
 
 - **每次都相信**：最簡單，但 SSH 這條路之後要在**頁面**上打 PTT 密碼，中間人攔得到。
-- **寫死 PTT 的金鑰指紋**：最安全，但找不到站方公開的指紋，agent 又不能連正式站台去看。留給真人連線那一步核對（`docs/validation-report.md`「附錄：SSH 加 UTF-8」）。
+- **寫死 PTT 的金鑰指紋**：最安全，但找不到站方公開的指紋，agent 又不能連正式站台去看。留給真人連線那一步核對（`docs/validation-report/04-runtime-and-performance.md`「附錄：SSH 加 UTF-8（#22）」）。
 - **第一次連時跳視窗問使用者**：最完整，但這條路只是備援，先只寫記錄檔。
 - **`ssh2`（libssh2）**：要編 C 的 libssh2 和 OpenSSL，Windows 上更麻煩。
 - **`russh` 的預設 `aws-lc-rs`**：要 CMake 和 NASM。`ring` 在 Windows 只要 MSVC。
