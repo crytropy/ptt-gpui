@@ -130,17 +130,14 @@ pub async fn the_system_menu_maximizes_restores_moves_and_closes(cx: &mut AsyncA
     wait_until("keyboard move started", cx, a_window_is_moving).await;
     press(VK_RIGHT);
     press(VK_RETURN);
-    wait_until(
-        "window moved with the keyboard from the system menu",
-        cx,
-        || {
-            let after = window.outer();
-            after.left > before.left
-                && after.top == before.top
-                && after.right - after.left == before.right - before.left
-        },
-    )
-    .await;
+    wait_until("keyboard move ended", cx, || !a_window_is_moving()).await;
+    let after = window.outer();
+    assert!(
+        after.left > before.left
+            && after.top == before.top
+            && after.right - after.left == before.right - before.left,
+        "moved from {before:?} to {after:?}"
+    );
 
     choose_from_the_system_menu(&window, CLOSE_IN_THE_SYSTEM_MENU, cx).await;
     wait_until("window closed from the system menu", cx, || {
