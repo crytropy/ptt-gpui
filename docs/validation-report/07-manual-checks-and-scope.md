@@ -35,7 +35,7 @@
 - `gpui` 的 manifest 宣告支援 Windows 10。
 - `gpui_platform_windows` 0.3.0 用的 `IDWriteInMemoryFontFileLoader` 要 Windows 10 1703 以後，所以文字系統在更舊的版本會起不來。
 - Windows 11 才有的功能都先看系統版本：視窗外框顏色（22000 以後）、背景材質（22621 以後）、視窗合成屬性（17763 以後）。版本不夠就跳過，不會出錯。
-- 我們自己呼叫的 Win32（具名 mutex 和管道、DWM cloak、認證管理員）Windows 10 都有。
+- 我們自己呼叫的 Win32（具名 mutex 和管道、列出螢幕、認證管理員）Windows 10 都有。
 
 ### 待驗證項目
 

@@ -53,7 +53,7 @@ V-10 的一部分。整理自本報告、`docs/adr/` 與合併的 PR，僅列 GP
 | 3 | `gpui_platform_windows` | 藏起來的視窗不套用 `window_bounds`；沒有 API 可以指定縮放 | **繞了**｜自己 `SetWindowPos`，自己送 `WM_DPICHANGED` | 已修（只在 main）：[gpui#350](https://github.com/zed-industries/gpui/pull/350) 建視窗時就用 `window_bounds`；[gpui#551](https://github.com/zed-industries/gpui/pull/551) 加了 `Window::set_bounds`。縮放可以用 0.3.0 就有的 `simulate_window_scale_factor_change`，但要等 #1 的離屏算圖器才拍得到 | [V-01](01-rendering-and-testing.md#v-01-能不能不搶焦點地測試和截圖) |
 | 4 | `gpui` | 在 `WindowHandle<V>::update` 裡畫，根 view 已被借走，會 panic | **繞了**｜改用 `AsyncApp::update_window` | 沒找到：上游的測試也用 `update_window`，跟我們一樣 | [V-01](01-rendering-and-testing.md#v-01-能不能不搶焦點地測試和截圖)；#34 |
 | 17 | `gpui` | 沒有焦點的視窗預設限在約 30 FPS | **沒繞（未處理）**｜量效能的程式關掉了這個限制，`bbs-app` 沒有關 | 官方寫法：`WindowOptions::inactive_frame_interval` 設成 `None` 就不限（[zed#62628](https://github.com/zed-industries/zed/pull/62628)，0.3.0 就有） | [V-04](04-runtime-and-performance.md#v-04-自訂-element-的效能和彈性夠嗎) |
-| 18 | `gpui_platform_windows` | `show: false` 的視窗不會被叫去畫 | **繞了**｜量效能時改用 DWM cloak 把視窗隱形 | 有 issue：上游定成設計如此。[gpui#358](https://github.com/zed-industries/gpui/pull/358)（只在 main）連被 cloak 的視窗也不畫，**升版後我們的繞法會失效** | [V-04](04-runtime-and-performance.md#v-04-自訂-element-的效能和彈性夠嗎) |
+| 18 | `gpui_platform_windows` | `show: false` 的視窗不會被叫去畫 | **繞了**｜量效能時把視窗顯示在所有螢幕外面（#78） | 有 issue：上游定成設計如此。[gpui#358](https://github.com/zed-industries/gpui/pull/358)（只在 main）讓 cloak 失效：只畫「看得見、沒最小化、沒被 cloak」的視窗。螢幕外的視窗三項都過，不受影響 | [V-04](04-runtime-and-performance.md#v-04-自訂-element-的效能和彈性夠嗎) |
 | 29 | `gpui-kit` | `TitleBar` 預設高 34，125% 時不是整數像素；內距和底框線的地方拖不動 | **繞了**｜高度改成 32，內距移到文字上，拿掉框線 | 沒找到：main 上還是高 34、有內距和底框線 | [V-06](03-windows-shell-and-ui.md#v-06-自繪標題列正常嗎)；#46 |
 | 30 | `gpui-kit` | `Dialog` 的遮罩算成拖曳區，對話框開著時標題列三個按鈕失效 | **繞了**｜用 `deferred` 畫標題列 | 沒找到：遮罩算成拖曳區是 [gpui-kit#1865](https://github.com/longbridge/gpui-kit/pull/1865) 刻意加的，沒有人回報按鈕失效 | [V-06](03-windows-shell-and-ui.md#v-06-自繪標題列正常嗎)；#46 |
 | 31 | `gpui`、`gpui-kit` | 沒有單一執行個體的功能 | **繞了**｜自己寫 Win32 mutex 加管道 | 沒找到 | [V-09](03-windows-shell-and-ui.md#v-09-單一執行個體做得到嗎)、[ADR 0007](../adr/0007-one-window-per-launch-mode-through-a-win32-mutex-and-pipe.md)；#57 |
@@ -123,7 +123,7 @@ V-10 的一部分。整理自本報告、`docs/adr/` 與合併的 PR，僅列 GP
   所以攔截器分得出 dead key 和 AltGr。字還是沒有改走攔截器，因為保留鍵和輸入法重設那一格還是要靠 `on_key_down`，見 [ADR 0002](../adr/0002-site-keys-first-characters-at-key-down.md)。鍵盤測試的 `interceptors_tell_keys_still_becoming_characters` 會在 GPUI 升版改了這個行為時變紅。
 - **升版前要知道的。** gpui-kit 的 main 還鎖 `gpui = "=0.3.0"`，所以 GPUI 的修正要等兩個 crate 都發新版。升上去之後：
   - #1、#3、#32 的繞法可以拿掉。
-  - #18 的繞法會失效：被 DWM cloak 的視窗不再畫，量效能要改用離屏算圖器（量不到送上螢幕那段）。
+  - #18 的繞法不受影響：#78 已經從 DWM cloak 改成把視窗放在螢幕外面，#358 只停掉被 cloak 的視窗。升版後跑一次 `cargo measure-performance`，每段都有數字就在第 18 件的「上游」欄記下「升到 x.y.z 後確認過」；印出「Windows drew no frames」就是上游連螢幕外的視窗也不畫了，那時再考慮離屏算圖器。
   - #25 的 `NoAction` 可以拿掉；位址欄靠 `on_ok` 回 `false` 擋 Enter 的那段要留。
   - #2 的截圖型別、#9 的字型功能要改寫法。
 - **#17 有現成的開關。** `bbs-app` 開視窗時把 `inactive_frame_interval` 設成 `None` 就不限 30 FPS。要不要關是另一個問題：沒焦點時少畫是省電的。
