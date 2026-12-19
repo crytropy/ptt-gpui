@@ -42,6 +42,8 @@ pub mod site_list;
 pub mod site_removal;
 pub mod start_up;
 mod status_bar;
+#[cfg(windows)]
+mod system_menu;
 pub mod titled_window;
 pub mod typing_trial;
 pub mod upstream;

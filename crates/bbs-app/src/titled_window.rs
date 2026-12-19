@@ -49,6 +49,23 @@ pub fn root<V: Render>(content: Entity<V>, window: &mut Window, cx: &mut App) ->
     cx.new(|cx| Root::new(titled, window, cx))
 }
 
+#[cfg(windows)]
+fn with_the_system_menu(bar: TitleBar) -> TitleBar {
+    bar.child(
+        div()
+            .absolute()
+            .size_full()
+            .on_mouse_up(gpui::MouseButton::Right, |_, window, cx| {
+                crate::system_menu::show_where_the_mouse_was_released(window, cx)
+            }),
+    )
+}
+
+#[cfg(not(windows))]
+fn with_the_system_menu(bar: TitleBar) -> TitleBar {
+    bar
+}
+
 impl Render for TitledWindow {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
@@ -62,7 +79,8 @@ impl Render for TitledWindow {
                             .h(px(TITLE_BAR_HEIGHT))
                             .border_b_0()
                             .when(cfg!(windows), |bar| bar.pl_0())
-                            .child(div().pl_3().child(TITLE)),
+                            .child(div().pl_3().child(TITLE))
+                            .map(with_the_system_menu),
                     ),
                 )
                 .with_priority(ABOVE_EVERY_DIALOG),
