@@ -60,7 +60,7 @@ done
 
 step 'Dependencies come only from crates.io'
 if grep -n 'source = "git+' Cargo.lock; then
-  fail 'Cargo.lock has git dependencies; record the reason in docs/validation-report.md (V-07)'
+  fail 'Cargo.lock has git dependencies; record the reason in docs/validation-report/05-dev-and-ai-experience.md (V-07)'
 fi
 
 step 'Core crates do not depend on GPUI'

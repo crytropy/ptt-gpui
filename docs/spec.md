@@ -174,7 +174,7 @@ V-01、V-02、V-03 是生死題：任何一題三**輪**後仍「不行」，就
 
 **量測**：量 V-04、V-10 時把 `gpui`、`gpui_platform`、`gpui_renderer_wgpu`、`ttf-parser` 在 dev profile 設成 `opt-level = 3`，避免誤判幀率。
 
-**驗證報告**：放 `docs/validation-report.md`，一題一段；截圖放 `docs/validation/`。
+**驗證報告**：總覽放 `docs/validation-report.md`，各題依主題分章放 `docs/validation-report/`；截圖放 `docs/validation/`。
 
 **順序與停損點**
 

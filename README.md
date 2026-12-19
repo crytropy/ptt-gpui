@@ -24,7 +24,7 @@ Windows 11 上的 PTT BBS 客戶端，使用 Rust 與 [GPUI](https://www.gpui.rs
 - **只開一個視窗**：已經開著時再開一次，原本的視窗會跳到最前面，不會多開一個；連線中按關閉會先問一次（見 [ADR-0007](docs/adr/0007-one-window-per-launch-mode-through-a-win32-mutex-and-pipe.md)）。
 - **原生輸入與剪貼簿**：支援 Windows 中文輸入法（IME）游標處組字、滑鼠拖曳選取複製，以及分段節流貼上。
 - **多站台與密碼管理**：可管理多個**站台**設定，密碼選擇性存於 Windows 認證管理員，不寫入設定檔或紀錄檔。
-- **自繪標題列**：使用 `gpui-kit` 的 `TitleBar` 繪製，拖曳、雙擊、視窗按鈕、`Win + 方向鍵` 與貼齊版面配置皆交由 Windows 處理（驗證進度見 [`docs/validation-report.md`](docs/validation-report.md) 的 V-06）。
+- **自繪標題列**：使用 `gpui-kit` 的 `TitleBar` 繪製，拖曳、雙擊、視窗按鈕、`Win + 方向鍵` 與貼齊版面配置皆交由 Windows 處理（驗證進度見 [`docs/validation-report/03-windows-shell-and-ui.md`](docs/validation-report/03-windows-shell-and-ui.md#v-06-自繪標題列正常嗎) 的 V-06）。
 
 ## 快速開始
 
@@ -125,7 +125,7 @@ encoding = "utf-8"
 - 使用 Windows 系統輸入法輸入中文。組字中的文字會以藍底白字顯示於游標處，確認後才轉成該**站台**的編碼送出。
 - Big5-UAO **站台**上，Big5-UAO 無法表示的字元（如 emoji）不會送出，同段其他字元照常送出，狀態列會列出被略過的字，按下一個鍵後提示即消失。
 - 未連線時確認的字不會送出；按「重新連線」、開啟對話框或點到其他輸入框時，組到一半的字會直接捨棄。
-- **格子畫面**取得焦點時輸入法預設為開啟狀態，使用微軟注音輸入帳號、密碼或單鍵指令前，請先按 `Shift` 切回英文。組字期間方向鍵、`Enter`、`Esc` 由輸入法處理，非組字期間則送往**站台**（已由真人以微軟注音驗證，未驗證項目見 [`docs/validation-report.md`](docs/validation-report.md) 的 V-03）。
+- **格子畫面**取得焦點時輸入法預設為開啟狀態，使用微軟注音輸入帳號、密碼或單鍵指令前，請先按 `Shift` 切回英文。組字期間方向鍵、`Enter`、`Esc` 由輸入法處理，非組字期間則送往**站台**（已由真人以微軟注音驗證，未驗證項目見 [`docs/validation-report/02-input-and-interaction.md`](docs/validation-report/02-input-and-interaction.md#v-03-中文輸入法能用嗎) 的 V-03）。
 
 ### 選取、複製與貼上
 

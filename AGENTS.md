@@ -4,7 +4,8 @@
 
 Development happens on a Mac, where agents may run in a Linux Docker container; the product targets Windows 11.
 
-- Input method, custom title bar, screenshots and performance count as verified only on real Windows. A result from macOS or Linux does not settle a `V-xx` question in `docs/validation-report.md`.
+- Input method, custom title bar, screenshots and performance count as verified only on real Windows. A result from macOS or Linux does not settle a `V-xx` question in the validation report.
+- The validation report starts at `docs/validation-report.md`: the summary and the table of results. Each `V-xx` goes in its chapter under `docs/validation-report/`; a changed conclusion also goes in that table.
 - Run `scripts/check.sh` before every push, from the tree being pushed. It is the whole CI `check` job, and off Windows it also lints `#[cfg(windows)]` code. Linking and running that code happens in CI and in the VM below.
 - When a change could behave differently on Windows, push the branch and run `scripts/windows-vm.sh`. It runs the tests in the Parallels VM on this Mac; pass a PowerShell command to run that instead. Runs from different sessions share one clone there and queue by themselves. The VM has a virtual GPU, so it settles no performance question.
 - To look at a picture drawn on Windows, push the branch and run `scripts/windows-screenshot.sh OUT.png`, followed by any options of `ptt-screenshot` (`docs/recording.md`, 「重播成 PNG」).

@@ -21,4 +21,4 @@ GPUI 0.3.0 和 gpui-kit 1.0.0 都沒有單一執行個體的功能，所以直�
 
 - 只有 Windows 有這個功能；其他平台每次都開新視窗（`single_instance/elsewhere.rs`）。
 - 第一個卡住、不回覆也不結束時，第二個要等 5 秒才開，而且會變成兩個視窗。
-- 不同使用者在同一台電腦上各自有自己的名字，互不影響，但只靠權限設定判斷，沒有實際試過（`docs/validation-report.md` V-09）。
+- 不同使用者在同一台電腦上各自有自己的名字，互不影響，但只靠權限設定判斷，沒有實際試過（`docs/validation-report/03-windows-shell-and-ui.md` V-09）。
