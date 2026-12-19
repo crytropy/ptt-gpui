@@ -118,7 +118,8 @@ FPS 和掉幀是整段的。「第一次」是字還沒畫過的那一輪，錄�
 - [V-02](01-rendering-and-testing.md#v-02-中文字型和格子對得齊嗎) 看過的截圖。
 - 上面「ANSI 圖（最密）」那一列：整頁 920 個都是雙色字，虛擬機裡的中位數是 4～8 毫秒，安靜時沒有掉幀。
 
-### 要真人試的
+<details>
+<summary>要真人試的（已驗證，2026-12-17、#15）</summary>
 
 2026-12-17 做過一次，結果在上面「實體電腦」。換一台電腦量時照同樣的步驟。
 
@@ -154,6 +155,8 @@ notepad $result
 - 前四段的 `other programs` 超過 10% 就不算，關掉別的程式再跑一次。`zooming` 和 `new characters only` 在安靜的虛擬機裡也有 15～20%，不用管。
 
 把記事本的內容交給 agent，由它寫進這一題。
+
+</details>
 
 ## V-05 tokio 和 GPUI 能共存嗎？
 
@@ -243,6 +246,8 @@ working set 包含 D3D11、字型這些和別的程式共用的 DLL，所以比 
 
 ### 要真人試的
 
+**還沒做的**：最後一段「開機後第一次開」。前面那段 2026-12-18（#59）做完，結果在上面「真人量的」。
+
 照 AGENTS.md，虛擬機的數字不能定案效能的題目，所以要真人在實體電腦上連 PTT 量。2026-12-18 量過一次，結果在上面「真人量的」。要再量就用下面這段。
 
 等這些改動合進 `main` 之後，在有 Windows 11 的實體電腦上做（不是 Mac 裡的 Parallels），要先裝好 `gh` 並用 `gh auth login` 登入。先把開著的 `bbs-app` 都關掉。打開開始功能表的「Windows PowerShell」，整段貼上。它會下載 `main` 最新一次全綠的 CI 編的正式版和量測腳本，開三次 `bbs-app`，每次連上設定裡第一個**站台**，停在登入頁 30 秒，再自己關掉。不用打帳號：
@@ -273,7 +278,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$folder\measure-start-up.ps
 - **測試**：`crates/bbs-codec/tests/utf8_bytes_to_snapshot.rs`（文字快照、封包在每一個位置切開、包含切在多位元組字中間）、`crates/bbs-app/tests/session/over_ssh.rs`（假 SSH 伺服器送 UTF-8 的**頁面**、打字和貼上送出 UTF-8）。
 - **主機金鑰**：第一次連記住，之後變了就拒絕；沒有地方記就不連。PTT 的金鑰指紋找不到站方公開的來源，所以沒有寫死，要真人第一次連的時候核對。
 
-### 要真人試的
+<details>
+<summary>要真人試的（已驗證，2026-12-19、#24）</summary>
 
 agent 不能連正式**站台**，這一段要自己來。等這個改動進 `main`、CI 全綠之後，在有 Windows 11 的電腦上做，要先裝好 `gh` 並用 `gh auth login` 登入。打開開始功能表的「Windows PowerShell」，整段貼上：
 
@@ -301,6 +307,8 @@ ssh-keyscan -t ed25519,ecdsa,rsa ptt.cc 2>$null | ssh-keygen -lf -
 3. 登入，進看板列表、一個看板、一篇文章。成功：每一**頁**都對齊，跟 WebSocket 那一筆看起來一樣（雙色字只會是單色，這是 UTF-8 的限制）。有希臘字母（`α`）的地方若沒對齊，**截圖**（Win+Shift+S）。
 4. 打幾個中文字（例如在搜尋看板時打「八卦」），貼一段有 emoji 的字。成功：打的字正確出現；emoji 不會跳「有些字貼不上去」。
 5. 登出，關掉程式。
+
+</details>
 
 ### 真人試過的（2026-12-19，#24）
 

@@ -10,7 +10,7 @@
 
 GPUI 0.3.0 加 gpui-kit 1.0.0 做得出這個 PTT 客戶端。真人在實體 Windows 11 上連正式**站台**，走完登入 → 進看板 → 讀文章 → 推文 → 在 Test 板發文 → 登出（「[附錄：手動測試清單（#24）](validation-report/07-manual-checks-and-scope.md#附錄手動測試清單24)」）。11 題沒有一題「不行」。
 
-要繞路的地方，都是 GPUI 或 gpui-kit 沒做的功能：Windows 上沒有離屏算圖、周邊介面缺元件、沒有單一執行個體。[V-10](validation-report/05-dev-and-ai-experience.md#v-10-開發體驗如何) 的「[API 問題清單](validation-report/06-api-issues.md)」列了 32 個，每個都繞得過去，但很多要讀 GPUI 的原始碼才知道怎麼繞。
+要繞路的地方，都是 GPUI 或 gpui-kit 沒做的功能：Windows 上沒有離屏算圖、周邊介面缺元件、沒有單一執行個體。[V-10](validation-report/05-dev-and-ai-experience.md#v-10-開發體驗如何) 的「[API 問題清單](validation-report/06-api-issues.md)」列了 32 個：26 個繞了，很多要讀 GPUI 的原始碼才知道怎麼繞；6 個沒繞，接受現況，其中 1 個 app 改不到（字貼圖取樣讓顏色差 1～2），5 個可以繞但沒做（輸入法的游標和選字窗位置、輸入法只能全開或全關、沒有焦點時約 30 FPS、新字第一次畫比較慢）。
 
 | 題目 | 結論 | 依據 |
 | --- | --- | --- |
