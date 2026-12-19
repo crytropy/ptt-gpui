@@ -8,6 +8,21 @@ pub struct Area {
     pub bottom: i32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowSizes<T> {
+    pub smallest: (T, T),
+    pub largest: (T, T),
+}
+
+impl<T> WindowSizes<T> {
+    pub fn map<U>(self, mut convert: impl FnMut((T, T)) -> (U, U)) -> WindowSizes<U> {
+        WindowSizes {
+            smallest: convert(self.smallest),
+            largest: convert(self.largest),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Side {
     Left,
@@ -70,12 +85,16 @@ impl Area {
     }
 }
 
-pub fn off_every_screen(primary: Area, others: &[Area], window: (i32, i32)) -> (i32, i32) {
+pub fn off_every_screen(
+    primary: Area,
+    others: &[Area],
+    sizes: WindowSizes<i32>,
+) -> Option<(i32, i32)> {
     let screens: Vec<_> = std::iter::once(primary)
         .chain(others.iter().copied())
         .map(|screen| screen.grown_by(SPACE_AROUND_SCREENS))
         .collect();
-    let (width, height) = window;
+    let (width, height) = sizes.largest;
     let space = SPACE_AROUND_SCREENS;
     let left = primary.left - space - width;
     let right = primary.right + space;
@@ -91,28 +110,27 @@ pub fn off_every_screen(primary: Area, others: &[Area], window: (i32, i32)) -> (
         ((left, below), Side::Left),
         ((right, below), Side::Right),
     ];
-    let off_on = |(origin, side)| {
-        let mut placed = Area::at(origin, window);
-        while let Some(screen) = screens.iter().find(|screen| screen.overlaps(placed)) {
-            placed = placed.pushed_past(side, *screen);
+    let pushed_off_the_screens = |(origin, side)| {
+        let mut largest = Area::at(origin, sizes.largest);
+        while let Some(screen) = screens.iter().find(|screen| screen.overlaps(largest)) {
+            largest = largest.pushed_past(side, *screen);
         }
-        placed
+        largest.origin()
     };
-    let to_primary = |window: &Area| window.squared_distance_to(primary);
-    let is_nearest_the_primary = |window: &Area| {
+    let to_primary = |area: Area| area.squared_distance_to(primary);
+    let is_nearest_the_primary = |area: Area| {
         others
             .iter()
-            .all(|other| to_primary(window) < window.squared_distance_to(*other))
+            .all(|other| to_primary(area) < area.squared_distance_to(*other))
     };
-    let candidates = starts.map(off_on);
-    let nearest_the_primary = candidates
-        .iter()
-        .filter(|window| is_nearest_the_primary(window))
-        .min_by_key(|window| to_primary(window));
-    let nearest = || candidates.iter().min_by_key(|window| to_primary(window));
-    nearest_the_primary
-        .or_else(nearest)
-        .copied()
-        .unwrap_or(primary)
-        .origin()
+    let stays_nearest_the_primary = |origin: &(i32, i32)| {
+        [sizes.smallest, sizes.largest]
+            .into_iter()
+            .all(|size| is_nearest_the_primary(Area::at(*origin, size)))
+    };
+    starts
+        .map(pushed_off_the_screens)
+        .into_iter()
+        .filter(stays_nearest_the_primary)
+        .min_by_key(|origin| to_primary(Area::at(*origin, sizes.smallest)))
 }

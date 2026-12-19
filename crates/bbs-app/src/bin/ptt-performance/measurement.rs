@@ -10,7 +10,7 @@ use bbs_app::{
     grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
     performance::{
         frame_times::{Frame, FrameTimes, ONE_FRAME_AT_60_FPS},
-        placement::{Area, off_every_screen},
+        placement::{Area, WindowSizes, off_every_screen},
         scenario::{Scenario, Stage},
     },
     win32_window::{outer_size, set_client_size, win32_handle},
@@ -69,9 +69,9 @@ async fn measure_scenarios(is_shown: bool, cx: &mut AsyncApp) -> Result<()> {
     );
     machine::describe_processor();
     let scenarios = Scenario::all();
-    let largest = Scenario::largest_window_size(&scenarios);
+    let sizes = Scenario::window_sizes(&scenarios);
     for (index, scenario) in scenarios.into_iter().enumerate() {
-        let window = MeasuredWindow::open(is_shown, largest, cx).await?;
+        let window = MeasuredWindow::open(is_shown, sizes, cx).await?;
         if index == 0 {
             window.describe(is_shown, cx)?;
         }
@@ -131,8 +131,10 @@ fn play_from_the_next_frame(player: Rc<RefCell<Player>>, window: &Window) {
             });
         }
         if let Some((width, height)) = step.window_size {
-            let device = |length: f32| (length * window.scale_factor()).round() as i32;
-            let (win32, size) = (playing.win32, (device(width), device(height)));
+            let (win32, size) = (
+                playing.win32,
+                device_size(window.scale_factor(), (width, height)),
+            );
             cx.spawn(async move |_| {
                 if let Err(error) = set_client_size(win32, size) {
                     tracing::error!("could not resize the window: {error:#}");
@@ -147,7 +149,7 @@ fn play_from_the_next_frame(player: Rc<RefCell<Player>>, window: &Window) {
 }
 
 impl MeasuredWindow {
-    async fn open(is_shown: bool, largest: (f32, f32), cx: &mut AsyncApp) -> Result<Self> {
+    async fn open(is_shown: bool, sizes: WindowSizes<f32>, cx: &mut AsyncApp) -> Result<Self> {
         let model = cx.new(|_| ScreenModel::new());
         let options = WindowOptions {
             show: false,
@@ -168,19 +170,24 @@ impl MeasuredWindow {
             })
             .await?;
         let gpui = window.into();
-        let (win32, scale_factor) = cx.update_window(gpui, |_, window, _| {
+        let (win32, scale_on_the_primary) = cx.update_window(gpui, |_, window, _| {
             win32_handle(window).map(|handle| (handle, window.scale_factor()))
         })??;
         if !is_shown {
-            let device = |length: f32| (length * scale_factor).round() as i32;
-            let largest = outer_size(win32, (device(largest.0), device(largest.1)))?;
-            move_off_every_screen(win32, largest)?;
+            let frame = outer_size(win32, (0, 0))?;
+            let outer_sizes = sizes.map(|size| {
+                let (width, height) = device_size(scale_on_the_primary, size);
+                (width + frame.0, height + frame.1)
+            });
+            move_off_every_screen(win32, outer_sizes)?;
         }
         frame_clock::watch(win32)?;
         let _ = unsafe { ShowWindow(win32, SW_SHOWNOACTIVATE) };
-        let scale_factor = cx.update_window(gpui, |_, window, _| window.scale_factor())?;
-        let device = |length: f32| (length * scale_factor).round() as i32;
-        set_client_size(win32, (device(INITIAL_WIDTH), device(INITIAL_HEIGHT)))?;
+        let scale_where_shown = cx.update_window(gpui, |_, window, _| window.scale_factor())?;
+        set_client_size(
+            win32,
+            device_size(scale_where_shown, (INITIAL_WIDTH, INITIAL_HEIGHT)),
+        )?;
         cx.background_executor().timer(TIME_TO_SETTLE).await;
         Ok(Self { gpui, win32, model })
     }
@@ -261,9 +268,16 @@ fn describe_size(window: &Window) -> String {
     format!("{}x{} pixels", device(size.width), device(size.height))
 }
 
-fn move_off_every_screen(window: HWND, size: (i32, i32)) -> Result<()> {
+fn device_size(scale: f32, (width, height): (f32, f32)) -> (i32, i32) {
+    let device = |length: f32| (length * scale).round() as i32;
+    (device(width), device(height))
+}
+
+fn move_off_every_screen(window: HWND, sizes: WindowSizes<i32>) -> Result<()> {
     let (primary, others) = screens()?;
-    let (left, top) = off_every_screen(primary, &others, size);
+    let (left, top) = off_every_screen(primary, &others, sizes).context(
+        "no place off the screens is nearer the primary screen than the others; measure with --show",
+    )?;
     unsafe {
         SetWindowPos(
             window,

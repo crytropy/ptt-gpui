@@ -4,7 +4,10 @@ use bbs_codec::Decoder;
 use bbs_net::{recording::Recording, telnet::TelnetFilter};
 use bbs_screen::{COLUMNS, ROWS, ScreenEvent, ScreenModel};
 
-use crate::grid_view::{INITIAL_HEIGHT, INITIAL_WIDTH};
+use crate::{
+    grid_view::{INITIAL_HEIGHT, INITIAL_WIDTH},
+    performance::placement::WindowSizes,
+};
 
 const LOGIN_RECORDING: &str = include_str!("../../../../recordings/ptt-login.masked.rec");
 const ART_AT: [u64; 2] = [15336, 25788];
@@ -67,13 +70,19 @@ impl Scenario {
         ]
     }
 
-    pub fn largest_window_size(scenarios: &[Self]) -> (f32, f32) {
+    pub fn window_sizes(scenarios: &[Self]) -> WindowSizes<f32> {
+        let initial = (INITIAL_WIDTH, INITIAL_HEIGHT);
         let sizes = scenarios
             .iter()
             .flat_map(|scenario| &scenario.steps)
             .filter_map(|step| step.window_size);
-        sizes.fold((INITIAL_WIDTH, INITIAL_HEIGHT), |largest, size| {
-            (largest.0.max(size.0), largest.1.max(size.1))
+        let start = WindowSizes {
+            smallest: initial,
+            largest: initial,
+        };
+        sizes.fold(start, |sizes, (width, height)| WindowSizes {
+            smallest: (sizes.smallest.0.min(width), sizes.smallest.1.min(height)),
+            largest: (sizes.largest.0.max(width), sizes.largest.1.max(height)),
         })
     }
 
