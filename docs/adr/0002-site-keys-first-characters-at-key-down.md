@@ -9,7 +9,9 @@ PTT 用 Ctrl+字母和 Tab 當指令，而 gpui-kit 在整個視窗綁了 Tab、
 ## Considered Options
 
 - **全部用元件的 `on_key_down`**：排在快捷鍵後面，Tab 和 Ctrl+C 會先被 gpui-kit 拿走。
-- **字也用 `intercept_keystrokes`**：它拿不到 `prefer_character_input`，分不出 dead key，`^` 加空白鍵會送錯。
+- **字也用 `intercept_keystrokes`**：它分得出 dead key 和 AltGr，`KeystrokeEvent` 的 `input_preference` 是 `CharacterInput`（Windows 上實測，見 API 問題清單第 15 件）。但 `on_key_down` 還是省不掉，沒有比較簡單：
+  - 攔截器一停，GPUI 就不比對快捷鍵。保留鍵要等貼上、複製的快捷鍵跑完才停，只能在 `on_key_down`。
+  - 輸入法重設的那一格不收文字，`input_preference` 一律是 `KeyBindings`，dead key 看起來跟一般的字一樣。
 - **字全部等 `WM_CHAR`**：最簡單，也是原本的做法，但上面那個測試 40 次錯 40 次。
 - **有名字的鍵也排進 Windows 的訊息佇列**：順序全對，但要自己呼叫 Win32，還要借一個字元碼當記號。
 
