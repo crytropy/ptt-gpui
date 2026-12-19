@@ -3,6 +3,8 @@ mod fast_typing;
 #[cfg(windows)]
 mod input_method;
 #[cfg(windows)]
+mod input_preference;
+#[cfg(windows)]
 mod latency;
 #[cfg(windows)]
 mod posted_keys;
@@ -29,6 +31,7 @@ fn main() {
             posted_keys::paste_shortcuts_paste_and_send_no_key(cx).await;
             posted_keys::reserved_keys_send_nothing(cx).await;
             posted_keys::german_characters_reach_the_site(cx).await;
+            input_preference::interceptors_tell_keys_still_becoming_characters(cx).await;
             input_method::candidates_belong_next_to_the_cursor(cx).await;
             let is_fast_enough = latency::measure_latency(cx).await;
             input_method::use_the_plain_us_layout();

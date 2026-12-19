@@ -84,7 +84,7 @@ V-10 的一部分。整理自本報告、`docs/adr/` 與合併的 PR，僅列 GP
 | 12 | `gpui` | 沒有「取消組字」的 API | **繞了**｜多登記一個不收文字的輸入處理、維持一格時間，逼輸入法結束 | 有 issue：[gpui#218](https://github.com/zed-industries/gpui/issues/218) 提議加 `Window::cancel_ime`，還在談；[gpui-kit#4181](https://github.com/longbridge/gpui-kit/issues/4181) 在等它 | [V-03](02-input-and-interaction.md#v-03-中文輸入法能用嗎)；#46 |
 | 13 | `gpui` | `accepts_text_input` 只有全開或全關 | **沒繞（未處理）**｜一直開著，微軟注音停在中文模式時，登入前要自己按 Shift 切英文，程式不會幫忙切 | 沒找到 | [附錄：鍵盤](02-input-and-interaction.md#附錄鍵盤11) |
 | 14 | `gpui_platform_windows` | `run_foreground_task` 做滿 10 ms 會先處理鍵盤，`WM_CHAR` 落後 | **繞了**｜一般的字在 key down 時送 | 沒找到：main 改寫了這段，行為一樣 | [ADR 0002](../adr/0002-site-keys-first-characters-at-key-down.md)、[附錄：鍵盤](02-input-and-interaction.md#附錄鍵盤11)；#39 |
-| 15 | `gpui` | `intercept_keystrokes` 拿不到 `prefer_character_input`，分不出 dead key | **繞了**｜字不走 `intercept_keystrokes`，改在 `on_key_down` 送；dead key 走 `WM_CHAR` | 官方寫法：0.3.0 的 `KeystrokeEvent` 就有 `input_preference`（[zed#64859](https://github.com/zed-industries/zed/pull/64859)），所以「拿不到」不成立，見下面 | [ADR 0002](../adr/0002-site-keys-first-characters-at-key-down.md) |
+| 15 | `gpui` | `intercept_keystrokes` 停掉一個鍵，就連快捷鍵也不比對，沒辦法「快捷鍵照跑、只擋 `WM_CHAR`」 | **繞了**｜有名字的鍵在 `intercept_keystrokes` 送；字和保留鍵在 `on_key_down`（比對快捷鍵之後）送或停；dead key、AltGr 走 `WM_CHAR` | 官方寫法：0.3.0 的 `KeystrokeEvent` 有 `input_preference`（[zed#64859](https://github.com/zed-industries/zed/pull/64859)），攔截器分得出 dead key 和 AltGr，Windows 上實測過，見下面。改寫後的問題（停掉就不比對快捷鍵）沒查上游 | [ADR 0002](../adr/0002-site-keys-first-characters-at-key-down.md)；#77 |
 | 16 | `gpui-kit` | gpui-kit 在整個視窗綁了 Tab、Shift+Tab、Ctrl+C | **繞了**｜用 `intercept_keystrokes` 搶在前面 | 沒找到 issue。gpui 0.3.0 的 `keymap.rs` 文件寫了別的做法：在更深一層的 `key_context` 重綁，或用 `NoAction` 拿掉 | [ADR 0002](../adr/0002-site-keys-first-characters-at-key-down.md) |
 
 ---
@@ -115,7 +115,12 @@ V-10 的一部分。整理自本報告、`docs/adr/` 與合併的 PR，僅列 GP
 
 這幾件要另外開票處理，這一章只記下來。
 
-- **#15 的說法錯了。** 0.3.0 的 `KeystrokeEvent` 就有 `input_preference`：按鍵偏向打字、焦點又收文字時是 `CharacterInput`，dead key 也算。所以 `intercept_keystrokes` 分得出 dead key，[ADR 0002](../adr/0002-site-keys-first-characters-at-key-down.md) 不讓字走 `intercept_keystrokes` 的理由不成立。這是看原始碼推的，沒在 Windows 上試過；dead key 和 AltGr 要在 Windows 上實測才算數。
+- **第 15 件原本的說法錯了，#77 已改寫。** 原本寫「`intercept_keystrokes` 拿不到 `prefer_character_input`，分不出 dead key」。0.3.0 的 `KeystrokeEvent` 就有 `input_preference`，在 Windows 上實測（Parallels 的 Windows 11 VM，commit `7b02c9f`，德文鍵盤）：
+  - `^`（dead key）是 `CharacterInput`；接著按的空白鍵、`b` 是 `KeyBindings`（字是 `^`、`^b`）。
+  - `AltGr+Q`（`@`）、`AltGr+7`（`{`）是 `CharacterInput`。
+  - 一般的 `a` 是 `KeyBindings`。
+
+  所以攔截器分得出 dead key 和 AltGr。字還是沒有改走攔截器，因為保留鍵和輸入法重設那一格還是要靠 `on_key_down`，見 [ADR 0002](../adr/0002-site-keys-first-characters-at-key-down.md)。鍵盤測試的 `interceptors_tell_keys_still_becoming_characters` 會在 GPUI 升版改了這個行為時變紅。
 - **升版前要知道的。** gpui-kit 的 main 還鎖 `gpui = "=0.3.0"`，所以 GPUI 的修正要等兩個 crate 都發新版。升上去之後：
   - #1、#3、#32 的繞法可以拿掉。
   - #18 的繞法會失效：被 DWM cloak 的視窗不再畫，量效能要改用離屏算圖器（量不到送上螢幕那段）。

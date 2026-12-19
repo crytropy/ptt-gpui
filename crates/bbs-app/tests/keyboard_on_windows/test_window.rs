@@ -2,6 +2,7 @@ use std::time::{Duration, Instant};
 
 use bbs_app::destination::Destination;
 use bbs_app::grid_view::{INITIAL_HEIGHT, INITIAL_WIDTH};
+use bbs_app::live_window::LiveWindow;
 use bbs_app::session::{ConnectionStatus, Session};
 use bbs_app::site::Site;
 use bbs_net::ConnectOptions;
@@ -18,15 +19,17 @@ use windows::Win32::UI::Input::Ime::{
     ImmGetOpenStatus, ImmReleaseContext, ImmSetConversionStatus,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetFocus, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
-    KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput, SetKeyboardState, VIRTUAL_KEY,
-    VK_CAPITAL, VK_CONTROL, VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_MENU, VK_NEXT, VK_PRIOR,
-    VK_RIGHT, VK_UP,
+    ActivateKeyboardLayout, GetFocus, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD,
+    KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KLF_NOTELLSHELL,
+    KLF_SETFORPROCESS, LoadKeyboardLayoutW, MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput,
+    SetKeyboardState, UnloadKeyboardLayout, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_DOWN, VK_END,
+    VK_HOME, VK_LCONTROL, VK_LEFT, VK_MENU, VK_NEXT, VK_PRIOR, VK_RIGHT, VK_RMENU, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetForegroundWindow, PostMessageW, SetForegroundWindow, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN,
     WM_SYSKEYUP,
 };
+use windows::core::w;
 
 pub const BURSTS: usize = 40;
 const TASKS_QUEUED_PER_BURST: usize = 20;
@@ -37,6 +40,32 @@ const LONG_ENOUGH_TO_LOAD_AN_INPUT_METHOD: Duration = Duration::from_millis(1000
 const LONGEST_AN_INPUT_METHOD_TAKES_TO_OPEN: Duration = Duration::from_secs(5);
 const IS_DOWN: u8 = 0x80;
 const IS_TOGGLED_ON: u8 = 0x01;
+pub const ALTGR: [VIRTUAL_KEY; 4] = [VK_CONTROL, VK_LCONTROL, VK_MENU, VK_RMENU];
+
+pub struct GermanLayout {
+    usual: HKL,
+    german: HKL,
+}
+
+impl GermanLayout {
+    pub fn switch_to() -> Self {
+        unsafe {
+            let usual = GetKeyboardLayout(0);
+            let german = LoadKeyboardLayoutW(w!("00000407"), KLF_NOTELLSHELL).unwrap();
+            ActivateKeyboardLayout(german, KLF_SETFORPROCESS).unwrap();
+            Self { usual, german }
+        }
+    }
+}
+
+impl Drop for GermanLayout {
+    fn drop(&mut self) {
+        unsafe {
+            ActivateKeyboardLayout(self.usual, KLF_SETFORPROCESS).unwrap();
+            UnloadKeyboardLayout(self.german).unwrap();
+        }
+    }
+}
 
 pub struct TestWindow {
     pub win32: HWND,
@@ -281,6 +310,14 @@ pub async fn wait_until(what: &str, cx: &mut AsyncApp, done: impl Fn(&mut AsyncA
         assert!(Instant::now() < deadline, "no {what}");
         cx.background_executor().timer(TICK).await;
     }
+}
+
+pub async fn window_typing_into(site: &FakeServer, cx: &mut AsyncApp) -> TestWindow {
+    let session = connected_session(site, cx).await;
+    TestWindow::open_hidden(cx, |window, cx| {
+        cx.new(|cx| LiveWindow::new(session, window, cx))
+    })
+    .await
 }
 
 pub async fn connected_session(site: &FakeServer, cx: &mut AsyncApp) -> Entity<Session> {
