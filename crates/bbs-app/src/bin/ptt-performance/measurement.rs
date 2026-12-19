@@ -10,9 +10,10 @@ use bbs_app::{
     grid_view::{GridView, INITIAL_HEIGHT, INITIAL_WIDTH},
     performance::{
         frame_times::{Frame, FrameTimes, ONE_FRAME_AT_60_FPS},
+        placement::{Area, WindowSizes, off_every_screen},
         scenario::{Scenario, Stage},
     },
-    win32_window::{set_client_size, win32_handle},
+    win32_window::{outer_size, set_client_size, win32_handle},
 };
 use bbs_screen::ScreenModel;
 use gpui::{
@@ -21,9 +22,12 @@ use gpui::{
 };
 use windows::{
     Win32::{
-        Foundation::HWND,
-        Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute},
-        UI::WindowsAndMessaging::{SW_SHOWNOACTIVATE, ShowWindow},
+        Foundation::{HWND, LPARAM, RECT},
+        Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO},
+        UI::WindowsAndMessaging::{
+            MONITORINFOF_PRIMARY, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+            SetWindowPos, ShowWindow,
+        },
     },
     core::BOOL,
 };
@@ -64,8 +68,10 @@ async fn measure_scenarios(is_shown: bool, cx: &mut AsyncApp) -> Result<()> {
         }
     );
     machine::describe_processor();
-    for (index, scenario) in Scenario::all().into_iter().enumerate() {
-        let window = MeasuredWindow::open(is_shown, cx).await?;
+    let scenarios = Scenario::all();
+    let sizes = Scenario::window_sizes(&scenarios);
+    for (index, scenario) in scenarios.into_iter().enumerate() {
+        let window = MeasuredWindow::open(is_shown, sizes, cx).await?;
         if index == 0 {
             window.describe(is_shown, cx)?;
         }
@@ -125,8 +131,10 @@ fn play_from_the_next_frame(player: Rc<RefCell<Player>>, window: &Window) {
             });
         }
         if let Some((width, height)) = step.window_size {
-            let device = |length: f32| (length * window.scale_factor()).round() as i32;
-            let (win32, size) = (playing.win32, (device(width), device(height)));
+            let (win32, size) = (
+                playing.win32,
+                device_size(window.scale_factor(), (width, height)),
+            );
             cx.spawn(async move |_| {
                 if let Err(error) = set_client_size(win32, size) {
                     tracing::error!("could not resize the window: {error:#}");
@@ -141,7 +149,7 @@ fn play_from_the_next_frame(player: Rc<RefCell<Player>>, window: &Window) {
 }
 
 impl MeasuredWindow {
-    async fn open(is_shown: bool, cx: &mut AsyncApp) -> Result<Self> {
+    async fn open(is_shown: bool, sizes: WindowSizes<f32>, cx: &mut AsyncApp) -> Result<Self> {
         let model = cx.new(|_| ScreenModel::new());
         let options = WindowOptions {
             show: false,
@@ -162,16 +170,24 @@ impl MeasuredWindow {
             })
             .await?;
         let gpui = window.into();
-        let (win32, scale_factor) = cx.update_window(gpui, |_, window, _| {
+        let (win32, scale_on_the_primary) = cx.update_window(gpui, |_, window, _| {
             win32_handle(window).map(|handle| (handle, window.scale_factor()))
         })??;
         if !is_shown {
-            cloak(win32)?;
+            let frame = outer_size(win32, (0, 0))?;
+            let outer_sizes = sizes.map(|size| {
+                let (width, height) = device_size(scale_on_the_primary, size);
+                (width + frame.0, height + frame.1)
+            });
+            move_off_every_screen(win32, outer_sizes)?;
         }
         frame_clock::watch(win32)?;
         let _ = unsafe { ShowWindow(win32, SW_SHOWNOACTIVATE) };
-        let device = |length: f32| (length * scale_factor).round() as i32;
-        set_client_size(win32, (device(INITIAL_WIDTH), device(INITIAL_HEIGHT)))?;
+        let scale_where_shown = cx.update_window(gpui, |_, window, _| window.scale_factor())?;
+        set_client_size(
+            win32,
+            device_size(scale_where_shown, (INITIAL_WIDTH, INITIAL_HEIGHT)),
+        )?;
         cx.background_executor().timer(TIME_TO_SETTLE).await;
         Ok(Self { gpui, win32, model })
     }
@@ -192,7 +208,11 @@ impl MeasuredWindow {
                 "window: {} at scale {}, display refresh {refreshes}, {}",
                 describe_size(window),
                 window.scale_factor(),
-                if is_shown { "on the screen" } else { "cloaked" }
+                if is_shown {
+                    "on the screen"
+                } else {
+                    "off the screen"
+                }
             );
         })
     }
@@ -248,17 +268,56 @@ fn describe_size(window: &Window) -> String {
     format!("{}x{} pixels", device(size.width), device(size.height))
 }
 
-fn cloak(window: HWND) -> Result<()> {
-    let yes = BOOL::from(true);
+fn device_size(scale: f32, (width, height): (f32, f32)) -> (i32, i32) {
+    let device = |length: f32| (length * scale).round() as i32;
+    (device(width), device(height))
+}
+
+fn move_off_every_screen(window: HWND, sizes: WindowSizes<i32>) -> Result<()> {
+    let (primary, others) = screens()?;
+    let (left, top) = off_every_screen(primary, &others, sizes).context(
+        "no place off the screens is nearer the primary screen than the others; measure with --show",
+    )?;
     unsafe {
-        DwmSetWindowAttribute(
+        SetWindowPos(
             window,
-            DWMWA_CLOAK,
-            (&raw const yes).cast(),
-            size_of::<BOOL>() as u32,
+            None,
+            left,
+            top,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
         )?;
     }
     Ok(())
+}
+
+fn screens() -> Result<(Area, Vec<Area>)> {
+    unsafe extern "system" fn add(monitor: HMONITOR, _: HDC, _: *mut RECT, found: LPARAM) -> BOOL {
+        let found = unsafe { &mut *(found.0 as *mut Vec<MONITORINFO>) };
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
+            found.push(info);
+        }
+        BOOL::from(true)
+    }
+    let mut found: Vec<MONITORINFO> = Vec::new();
+    let enumerated =
+        unsafe { EnumDisplayMonitors(None, None, Some(add), LPARAM(&raw mut found as isize)) };
+    ensure!(enumerated.as_bool(), "could not list the screens");
+    let area = |info: &MONITORINFO| Area {
+        left: info.rcMonitor.left,
+        top: info.rcMonitor.top,
+        right: info.rcMonitor.right,
+        bottom: info.rcMonitor.bottom,
+    };
+    let is_primary = |info: &&MONITORINFO| info.dwFlags & MONITORINFOF_PRIMARY != 0;
+    let primary = found.iter().find(is_primary).context("no primary screen")?;
+    let others = found.iter().filter(|info| !is_primary(info)).map(area);
+    Ok((area(primary), others.collect()))
 }
 
 fn print_work(which: &str, frames: &[Frame]) {
