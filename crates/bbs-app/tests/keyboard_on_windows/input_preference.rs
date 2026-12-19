@@ -1,72 +1,69 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use bbs_app::live_window::LiveWindow;
 use bbs_net::recording::Recording;
 use bbs_net::test_support::FakeServer;
-use gpui::{AppContext, AsyncApp, InputPreference};
-use windows::Win32::UI::Input::KeyboardAndMouse::*;
-use windows::core::w;
+use gpui::AsyncApp;
+use gpui::InputPreference::{self, CharacterInput, KeyBindings};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    VIRTUAL_KEY, VK_7, VK_A, VK_B, VK_OEM_5, VK_Q, VK_SPACE,
+};
 
-use crate::test_window::{TestWindow, connected_session, wait_until};
+use crate::test_window::{ALTGR, GermanLayout, wait_until, window_typing_into};
 
-type Seen = (Option<String>, InputPreference);
+#[derive(Debug, PartialEq)]
+struct Seen {
+    key_char: Option<String>,
+    input_preference: InputPreference,
+}
 
 pub async fn interceptors_tell_keys_still_becoming_characters(cx: &mut AsyncApp) {
     let site = FakeServer::start(Recording::default());
-    let session = connected_session(&site, cx).await;
-    let window = TestWindow::open_hidden(cx, |window, cx| {
-        cx.new(|cx| LiveWindow::new(session, window, cx))
-    })
-    .await;
+    let window = window_typing_into(&site, cx).await;
     let seen: Rc<RefCell<Vec<Seen>>> = Rc::default();
-    let _sees = cx.update(|cx| {
+    let _records_what_the_interceptor_sees = cx.update(|cx| {
         let seen = seen.clone();
         cx.intercept_keystrokes(move |event, _, _| {
-            seen.borrow_mut()
-                .push((event.keystroke.key_char.clone(), event.input_preference));
+            seen.borrow_mut().push(Seen {
+                key_char: event.keystroke.key_char.clone(),
+                input_preference: event.input_preference,
+            });
         })
     });
-    let altgr = [VK_CONTROL, VK_LCONTROL, VK_MENU, VK_RMENU];
     let pressed: [(VIRTUAL_KEY, &[VIRTUAL_KEY]); 7] = [
         (VK_A, &[]),
         (VK_OEM_5, &[]),
         (VK_SPACE, &[]),
         (VK_OEM_5, &[]),
         (VK_B, &[]),
-        (VK_Q, &altgr),
-        (VK_7, &altgr),
+        (VK_Q, &ALTGR),
+        (VK_7, &ALTGR),
     ];
-    unsafe {
-        let usual = GetKeyboardLayout(0);
-        let german = LoadKeyboardLayoutW(w!("00000407"), KLF_NOTELLSHELL).unwrap();
-        ActivateKeyboardLayout(german, KLF_SETFORPROCESS).unwrap();
-        for (index, (key, held)) in pressed.iter().enumerate() {
-            window.post(*key, held);
-            wait_until(&format!("{key:?} at the interceptor"), cx, |_| {
-                seen.borrow().len() > index
-            })
-            .await;
-        }
-        ActivateKeyboardLayout(usual, KLF_SETFORPROCESS).unwrap();
-        UnloadKeyboardLayout(german).unwrap();
+    let german = GermanLayout::switch_to();
+    for (index, (key, held)) in pressed.iter().enumerate() {
+        window.post(*key, held);
+        wait_until(&format!("{key:?} at the interceptor"), cx, |_| {
+            seen.borrow().len() > index
+        })
+        .await;
     }
+    drop(german);
 
-    let seen = seen.borrow().clone();
+    let seen = seen.take();
     println!("the interceptor saw {seen:?}");
-    use InputPreference::{CharacterInput, KeyBindings};
-    let typed = |text: &str| Some(text.to_owned());
-    assert_eq!(
-        seen,
-        [
-            (typed("a"), KeyBindings),
-            (typed("^"), CharacterInput),
-            (typed("^"), KeyBindings),
-            (typed("^"), CharacterInput),
-            (typed("^b"), KeyBindings),
-            (typed("@"), CharacterInput),
-            (typed("{"), CharacterInput),
-        ]
-    );
+    let expected = [
+        ("a", KeyBindings),
+        ("^", CharacterInput),
+        ("^", KeyBindings),
+        ("^", CharacterInput),
+        ("^b", KeyBindings),
+        ("@", CharacterInput),
+        ("{", CharacterInput),
+    ]
+    .map(|(text, input_preference)| Seen {
+        key_char: Some(text.to_owned()),
+        input_preference,
+    });
+    assert_eq!(seen, expected);
     println!("the interceptor tells dead keys and AltGr from plain characters");
 }

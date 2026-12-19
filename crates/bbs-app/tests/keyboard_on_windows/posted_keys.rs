@@ -12,21 +12,14 @@ use gpui::{
 use windows::Win32::UI::Input::Ime::ImmGetContext;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_PAINT};
-use windows::core::w;
 
-use crate::test_window::{TestWindow, connected_session, wait_until};
+use crate::test_window::{
+    ALTGR, GermanLayout, TestWindow, connected_session, wait_until, window_typing_into,
+};
 
 const LONG_ENOUGH_TO_HANDLE_A_KEY: Duration = Duration::from_millis(50);
 
 type Press = (VIRTUAL_KEY, Vec<VIRTUAL_KEY>);
-
-async fn window_typing_into(site: &FakeServer, cx: &mut AsyncApp) -> TestWindow {
-    let session = connected_session(site, cx).await;
-    TestWindow::open_hidden(cx, |window, cx| {
-        cx.new(|cx| LiveWindow::new(session, window, cx))
-    })
-    .await
-}
 
 async fn assert_sent(
     window: &TestWindow,
@@ -234,29 +227,19 @@ pub async fn reserved_keys_send_nothing(cx: &mut AsyncApp) {
 pub async fn german_characters_reach_the_site(cx: &mut AsyncApp) {
     let site = FakeServer::start(Recording::default());
     let window = window_typing_into(&site, cx).await;
-    let altgr = || vec![VK_CONTROL, VK_LCONTROL, VK_MENU, VK_RMENU];
-    unsafe {
-        let usual = GetKeyboardLayout(0);
-        let german = LoadKeyboardLayoutW(w!("00000407"), KLF_NOTELLSHELL).unwrap();
-        ActivateKeyboardLayout(german, KLF_SETFORPROCESS).unwrap();
-        let keys: [(Press, &[u8]); 5] = [
-            ((VK_Q, altgr()), b"@"),
-            ((VK_7, altgr()), b"{"),
-            ((VK_A, vec![]), b"a"),
-            ((VK_Q, altgr()), b"@"),
-            ((VK_RETURN, vec![]), b"\r"),
-        ];
-        assert_sent(&window, &site, &keys, cx).await;
+    let altgr = || ALTGR.to_vec();
+    let _german = GermanLayout::switch_to();
+    let keys: [(Press, &[u8]); 5] = [
+        ((VK_Q, altgr()), b"@"),
+        ((VK_7, altgr()), b"{"),
+        ((VK_A, vec![]), b"a"),
+        ((VK_Q, altgr()), b"@"),
+        ((VK_RETURN, vec![]), b"\r"),
+    ];
+    assert_sent(&window, &site, &keys, cx).await;
+    for (after_the_dead_key, bytes) in [(VK_SPACE, b"^" as &[u8]), (VK_B, b"^b")] {
         window.post(VK_OEM_5, &[]);
-        assert_sent(
-            &window,
-            &site,
-            &[((VK_SPACE, vec![]), b"^"), ((VK_B, vec![]), b"b")],
-            cx,
-        )
-        .await;
-        ActivateKeyboardLayout(usual, KLF_SETFORPROCESS).unwrap();
-        UnloadKeyboardLayout(german).unwrap();
+        assert_sent(&window, &site, &[((after_the_dead_key, vec![]), bytes)], cx).await;
     }
     println!("AltGr and dead keys sent the right bytes");
 }
