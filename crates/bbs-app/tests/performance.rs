@@ -257,6 +257,16 @@ fn assert_placed_off_every_screen_nearest_the_primary(primary: Area, others: &[A
 }
 
 #[test]
+fn only_zooming_resizes_the_window() {
+    let resizing: Vec<_> = Scenario::all()
+        .into_iter()
+        .filter(Scenario::resizes_the_window)
+        .map(|scenario| scenario.name)
+        .collect();
+    assert_eq!(resizing, ["zooming"]);
+}
+
+#[test]
 fn the_window_sizes_go_from_the_narrowest_to_the_widest_zoom() {
     let sizes = Scenario::window_sizes(&Scenario::all());
     assert_eq!(sizes.smallest, (640.0, 480.0));

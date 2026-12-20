@@ -86,6 +86,10 @@ impl Scenario {
         })
     }
 
+    pub fn resizes_the_window(&self) -> bool {
+        self.steps.iter().any(|step| step.window_size.is_some())
+    }
+
     fn repeated(name: &'static str, steps: Vec<Step>) -> Self {
         Self {
             name,
