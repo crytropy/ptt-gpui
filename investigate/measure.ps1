@@ -22,6 +22,9 @@ foreach ($round in 1..$Rounds) {
       if ($mode -eq 'show') { $arguments += '--show' }
       if ($mode -eq 'offscreen-redrawn') { $arguments += '--redraw-after-resize' }
       if ($mode -eq 'show-not-redrawn') { $arguments += '--show', '--no-redraw-on-resize' }
+      if ($mode -eq 'offscreen-full-speed') { $arguments += '--full-speed' }
+      if ($mode -eq 'cloak-full-speed') { $arguments += '--cloak', '--full-speed' }
+      if ($mode -eq 'show-full-speed') { $arguments += '--show', '--full-speed' }
       if ($Only) { $arguments += '--only', $Only }
       if ($Trace) { $arguments += '--trace' }
       $others = (Get-Process | Where-Object { $_.Name -match '^(cargo|rustc|link|ptt-performance|bbs-app)$' } | ForEach-Object Name) -join ','

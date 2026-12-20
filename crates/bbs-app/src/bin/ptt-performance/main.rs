@@ -50,6 +50,10 @@ fn main() -> std::process::ExitCode {
                 options.resizing = measurement::Resizing::NeverRedrawn;
                 rest
             }
+            ["--full-speed", rest @ ..] => {
+                measurement::run_at_full_speed();
+                rest
+            }
             ["--trace", rest @ ..] => {
                 options.is_traced = true;
                 rest
