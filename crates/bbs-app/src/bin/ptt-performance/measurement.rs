@@ -23,10 +23,14 @@ use gpui::{
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, RECT},
-        Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO},
+        Graphics::Dwm::{DWMWA_CLOAK, DWMWA_CLOAKED, DwmGetWindowAttribute, DwmSetWindowAttribute},
+        Graphics::Gdi::{
+            EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONULL,
+            MONITORINFO, MonitorFromWindow,
+        },
         UI::WindowsAndMessaging::{
-            MONITORINFOF_PRIMARY, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
-            SetWindowPos, ShowWindow,
+            GetWindowRect, IsWindowVisible, MONITORINFOF_PRIMARY, SW_SHOWNOACTIVATE,
+            SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow,
         },
     },
     core::BOOL,
@@ -41,14 +45,38 @@ const TIME_TO_SETTLE: Duration = Duration::from_millis(500);
 const TICK: Duration = Duration::from_millis(50);
 const LONGEST_SCENARIO: Duration = Duration::from_secs(120);
 
-pub fn measure_everything(is_shown: bool) -> Result<()> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Placement {
+    OffEveryScreen,
+    OnTheScreen,
+    Cloaked,
+}
+
+impl Placement {
+    fn name(self) -> &'static str {
+        match self {
+            Self::OffEveryScreen => "off the screen",
+            Self::OnTheScreen => "on the screen",
+            Self::Cloaked => "cloaked",
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Options {
+    pub placement: Placement,
+    pub only: Option<String>,
+    pub is_traced: bool,
+}
+
+pub fn measure_everything(options: Options) -> Result<()> {
     let outcome = Rc::new(RefCell::new(None));
     let finished = outcome.clone();
     gpui_kit::application()
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             cx.spawn(async move |cx| {
-                let result = measure_scenarios(is_shown, cx).await;
+                let result = measure_scenarios(options, cx).await;
                 finished.replace(Some(result));
                 cx.update(|cx| cx.quit());
             })
@@ -57,7 +85,7 @@ pub fn measure_everything(is_shown: bool) -> Result<()> {
     outcome.take().context("GPUI quit before the end")?
 }
 
-async fn measure_scenarios(is_shown: bool, cx: &mut AsyncApp) -> Result<()> {
+async fn measure_scenarios(options: Options, cx: &mut AsyncApp) -> Result<()> {
     cx.update(|cx| bundled_font::install(cx))?;
     println!(
         "build: {}",
@@ -70,12 +98,18 @@ async fn measure_scenarios(is_shown: bool, cx: &mut AsyncApp) -> Result<()> {
     machine::describe_processor();
     let scenarios = Scenario::all();
     let sizes = Scenario::window_sizes(&scenarios);
-    for (index, scenario) in scenarios.into_iter().enumerate() {
-        let window = MeasuredWindow::open(is_shown, sizes, cx).await?;
+    let wanted = scenarios.into_iter().filter(|scenario| {
+        options
+            .only
+            .as_ref()
+            .is_none_or(|only| scenario.name.starts_with(only.as_str()))
+    });
+    for (index, scenario) in wanted.enumerate() {
+        let window = MeasuredWindow::open(options.placement, sizes, cx).await?;
         if index == 0 {
-            window.describe(is_shown, cx)?;
+            window.describe(options.placement, cx)?;
         }
-        window.measure(scenario, cx).await?;
+        window.measure(scenario, options.is_traced, cx).await?;
         window.close(cx)?;
     }
     Ok(())
@@ -115,11 +149,13 @@ fn play_from_the_next_frame(player: Rc<RefCell<Player>>, window: &Window) {
             .last_played
             .is_some_and(|last_played| last_played.elapsed() < refresh / 2);
         if is_between_refreshes {
+            frame_clock::note(|| "skipped".to_owned());
             play_from_the_next_frame(player.clone(), window);
             return;
         }
         playing.last_played = Some(Instant::now());
         frame_clock::page_played();
+        frame_clock::note(|| format!("played {}", playing.pages_played));
         let steps = &playing.scenario.steps;
         let step = &steps[playing.pages_played % steps.len()];
         playing.pages_played += 1;
@@ -136,9 +172,11 @@ fn play_from_the_next_frame(player: Rc<RefCell<Player>>, window: &Window) {
                 device_size(window.scale_factor(), (width, height)),
             );
             cx.spawn(async move |_| {
+                frame_clock::note(|| format!("resize-begins {} {}", size.0, size.1));
                 if let Err(error) = set_client_size(win32, size) {
                     tracing::error!("could not resize the window: {error:#}");
                 }
+                frame_clock::note(|| "resize-ends".to_owned());
             })
             .detach();
         }
@@ -149,7 +187,11 @@ fn play_from_the_next_frame(player: Rc<RefCell<Player>>, window: &Window) {
 }
 
 impl MeasuredWindow {
-    async fn open(is_shown: bool, sizes: WindowSizes<f32>, cx: &mut AsyncApp) -> Result<Self> {
+    async fn open(
+        placement: Placement,
+        sizes: WindowSizes<f32>,
+        cx: &mut AsyncApp,
+    ) -> Result<Self> {
         let model = cx.new(|_| ScreenModel::new());
         let options = WindowOptions {
             show: false,
@@ -173,13 +215,17 @@ impl MeasuredWindow {
         let (win32, scale_on_the_primary) = cx.update_window(gpui, |_, window, _| {
             win32_handle(window).map(|handle| (handle, window.scale_factor()))
         })??;
-        if !is_shown {
-            let frame = outer_size(win32, (0, 0))?;
-            let outer_sizes = sizes.map(|size| {
-                let (width, height) = device_size(scale_on_the_primary, size);
-                (width + frame.0, height + frame.1)
-            });
-            move_off_every_screen(win32, outer_sizes)?;
+        match placement {
+            Placement::OffEveryScreen => {
+                let frame = outer_size(win32, (0, 0))?;
+                let outer_sizes = sizes.map(|size| {
+                    let (width, height) = device_size(scale_on_the_primary, size);
+                    (width + frame.0, height + frame.1)
+                });
+                move_off_every_screen(win32, outer_sizes)?;
+            }
+            Placement::Cloaked => cloak(win32)?,
+            Placement::OnTheScreen => {}
         }
         frame_clock::watch(win32)?;
         let _ = unsafe { ShowWindow(win32, SW_SHOWNOACTIVATE) };
@@ -196,7 +242,7 @@ impl MeasuredWindow {
         cx.update_window(self.gpui, |_, window, _| window.remove_window())
     }
 
-    fn describe(&self, is_shown: bool, cx: &mut AsyncApp) -> Result<()> {
+    fn describe(&self, placement: Placement, cx: &mut AsyncApp) -> Result<()> {
         cx.update_window(self.gpui, |_, window, cx| {
             machine::describe_graphics(window);
             let refreshes = window
@@ -208,16 +254,13 @@ impl MeasuredWindow {
                 "window: {} at scale {}, display refresh {refreshes}, {}",
                 describe_size(window),
                 window.scale_factor(),
-                if is_shown {
-                    "on the screen"
-                } else {
-                    "off the screen"
-                }
+                placement.name()
             );
+            println!("{}", describe_placement(self.win32));
         })
     }
 
-    async fn measure(&self, scenario: Scenario, cx: &mut AsyncApp) -> Result<()> {
+    async fn measure(&self, scenario: Scenario, is_traced: bool, cx: &mut AsyncApp) -> Result<()> {
         let name = scenario.name;
         let first_pass = scenario.steps.len();
         let player = Rc::new(RefCell::new(Player {
@@ -230,7 +273,7 @@ impl MeasuredWindow {
         }));
         let before = ProcessorTimes::now()?;
         let started = Instant::now();
-        frame_clock::start();
+        frame_clock::start(is_traced);
         cx.update_window(self.gpui, |_, window, _| {
             play_from_the_next_frame(player.clone(), window);
         })?;
@@ -243,7 +286,7 @@ impl MeasuredWindow {
             cx.background_executor().timer(TICK).await;
         }
         let load = ProcessorTimes::now()?.load_since(&before);
-        let frames = frame_clock::stop();
+        let (frames, trace) = frame_clock::stop();
         let times =
             FrameTimes::of(&frames).with_context(|| format!("{name}: Windows drew no frames"))?;
         println!(
@@ -258,6 +301,14 @@ impl MeasuredWindow {
         let (first, rest) = frames.split_at(first_pass.min(frames.len()));
         print_work("first time", first);
         print_work("after that", rest);
+        if is_traced {
+            println!("T begin {name}");
+            println!("T {}", describe_placement(self.win32));
+            for line in trace {
+                println!("T {line}");
+            }
+            println!("T end {name}");
+        }
         Ok(())
     }
 }
@@ -266,6 +317,41 @@ fn describe_size(window: &Window) -> String {
     let device = |length: gpui::Pixels| (f32::from(length) * window.scale_factor()).round();
     let size = window.viewport_size();
     format!("{}x{} pixels", device(size.width), device(size.height))
+}
+
+fn describe_placement(window: HWND) -> String {
+    let mut cloaked = 0u32;
+    let mut rect = RECT::default();
+    let (is_visible, has_a_monitor) = unsafe {
+        let _ = DwmGetWindowAttribute(
+            window,
+            DWMWA_CLOAKED,
+            (&raw mut cloaked).cast(),
+            size_of::<u32>() as u32,
+        );
+        let _ = GetWindowRect(window, &mut rect);
+        (
+            IsWindowVisible(window).as_bool(),
+            !MonitorFromWindow(window, MONITOR_DEFAULTTONULL).is_invalid(),
+        )
+    };
+    format!(
+        "placement: visible {is_visible}, cloaked {cloaked}, touches a monitor {has_a_monitor}, rect {} {} {} {}",
+        rect.left, rect.top, rect.right, rect.bottom
+    )
+}
+
+fn cloak(window: HWND) -> Result<()> {
+    let yes = BOOL::from(true);
+    unsafe {
+        DwmSetWindowAttribute(
+            window,
+            DWMWA_CLOAK,
+            (&raw const yes).cast(),
+            size_of::<BOOL>() as u32,
+        )?;
+    }
+    Ok(())
 }
 
 fn device_size(scale: f32, (width, height): (f32, f32)) -> (i32, i32) {

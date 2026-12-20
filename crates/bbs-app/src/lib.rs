@@ -28,6 +28,7 @@ pub mod paste_prompt;
 pub mod pasted_text;
 #[cfg(any(feature = "performance", feature = "screenshot"))]
 pub mod performance;
+pub mod probe;
 #[cfg(feature = "screenshot")]
 pub mod screenshot;
 pub mod session;

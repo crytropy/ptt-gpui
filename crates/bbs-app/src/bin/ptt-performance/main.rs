@@ -24,15 +24,38 @@ fn main() -> std::process::ExitCode {
         .init();
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     let arguments: Vec<_> = arguments.iter().map(String::as_str).collect();
-    let is_shown = match arguments.as_slice() {
-        [] => false,
-        ["--show"] => true,
-        _ => {
-            eprintln!("{USAGE}");
-            return ExitCode::FAILURE;
-        }
+    let mut options = measurement::Options {
+        placement: measurement::Placement::OffEveryScreen,
+        only: None,
+        is_traced: false,
     };
-    match measurement::measure_everything(is_shown) {
+    let mut rest = arguments.as_slice();
+    loop {
+        rest = match rest {
+            [] => break,
+            ["--show", rest @ ..] => {
+                options.placement = measurement::Placement::OnTheScreen;
+                rest
+            }
+            ["--cloak", rest @ ..] => {
+                options.placement = measurement::Placement::Cloaked;
+                rest
+            }
+            ["--trace", rest @ ..] => {
+                options.is_traced = true;
+                rest
+            }
+            ["--only", name, rest @ ..] => {
+                options.only = Some((*name).to_owned());
+                rest
+            }
+            _ => {
+                eprintln!("{USAGE}");
+                return ExitCode::FAILURE;
+            }
+        };
+    }
+    match measurement::measure_everything(options) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("could not finish measuring: {error:#}");

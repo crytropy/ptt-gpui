@@ -18,8 +18,10 @@ const SUBCLASS: usize = 1;
 thread_local! {
     static A_PAGE_WAS_PLAYED: Cell<bool> = const { Cell::new(false) };
     static IS_BUSY: Cell<bool> = const { Cell::new(false) };
+    static DEPTH: Cell<u32> = const { Cell::new(0) };
     static CLOCK_STARTED: Cell<Option<Instant>> = const { Cell::new(None) };
     static FRAMES: RefCell<Vec<Frame>> = const { RefCell::new(Vec::new()) };
+    static TRACE: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
 }
 
 pub fn watch(window: HWND) -> Result<()> {
@@ -28,19 +30,40 @@ pub fn watch(window: HWND) -> Result<()> {
     Ok(())
 }
 
-pub fn start() {
+pub fn start(is_traced: bool) {
     CLOCK_STARTED.set(Some(Instant::now()));
     A_PAGE_WAS_PLAYED.set(false);
     FRAMES.take();
+    TRACE.replace(is_traced.then(Vec::new));
+    bbs_app::probe::take();
 }
 
 pub fn page_played() {
     A_PAGE_WAS_PLAYED.set(true);
 }
 
-pub fn stop() -> Vec<Frame> {
-    CLOCK_STARTED.set(None);
-    FRAMES.take()
+pub fn note(text: impl FnOnce() -> String) {
+    let Some(clock_started) = CLOCK_STARTED.get() else {
+        return;
+    };
+    TRACE.with_borrow_mut(|trace| {
+        if let Some(trace) = trace {
+            let at = clock_started.elapsed().as_micros();
+            trace.push(format!("n {at} {}", text()));
+        }
+    });
+}
+
+pub fn stop() -> (Vec<Frame>, Vec<String>) {
+    let clock_started = CLOCK_STARTED.take();
+    let mut trace = TRACE.take().unwrap_or_default();
+    if let Some(clock_started) = clock_started {
+        for (name, began, took) in bbs_app::probe::take() {
+            let at = began.saturating_duration_since(clock_started).as_micros();
+            trace.push(format!("e {at} {} {name}", took.as_micros()));
+        }
+    }
+    (FRAMES.take(), trace)
 }
 
 unsafe extern "system" fn time_message(
@@ -52,18 +75,36 @@ unsafe extern "system" fn time_message(
     _data: usize,
 ) -> LRESULT {
     let is_timed = matches!(message, WM_SIZE | WM_PAINT) && !IS_BUSY.replace(true);
+    let depth = DEPTH.get();
+    DEPTH.set(depth + 1);
     let began = Instant::now();
     let result = unsafe { DefSubclassProc(window, message, wparam, lparam) };
+    let took = began.elapsed();
+    DEPTH.set(depth);
+    let mut counted = '-';
     if is_timed {
-        add_work(began, began.elapsed());
+        counted = add_work(began, took);
         IS_BUSY.set(false);
+    }
+    if let Some(clock_started) = CLOCK_STARTED.get() {
+        TRACE.with_borrow_mut(|trace| {
+            if let Some(trace) = trace {
+                let at = began.saturating_duration_since(clock_started).as_micros();
+                trace.push(format!(
+                    "m {at} {} {depth} {message:#06x} {counted} {:#x} {:#x}",
+                    took.as_micros(),
+                    wparam.0,
+                    lparam.0
+                ));
+            }
+        });
     }
     result
 }
 
-fn add_work(began: Instant, took: Duration) {
+fn add_work(began: Instant, took: Duration) -> char {
     let Some(clock_started) = CLOCK_STARTED.get() else {
-        return;
+        return '-';
     };
     FRAMES.with_borrow_mut(|frames| {
         if A_PAGE_WAS_PLAYED.take() {
@@ -71,8 +112,12 @@ fn add_work(began: Instant, took: Duration) {
                 work: took,
                 started: began - clock_started,
             });
+            'N'
         } else if let Some(frame) = frames.last_mut() {
             frame.work += took;
+            'A'
+        } else {
+            '-'
         }
-    });
+    })
 }

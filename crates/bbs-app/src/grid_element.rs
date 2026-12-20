@@ -75,17 +75,20 @@ impl Element for GridElement {
         window: &mut Window,
         cx: &mut App,
     ) -> PreparedGrid {
+        let began = std::time::Instant::now();
         let view = self.typed_into.read(cx);
         let look = view.look();
         let placement =
             GridPlacement::with_font_up_to(look.font_size, bounds, window.scale_factor());
         let page = view.shown_page(cx);
-        PreparedGrid {
+        let prepared = PreparedGrid {
             placement,
             plan: PaintPlan::new(look.palette, &page, placement.metrics, self.visible),
             highlight: view.mouse_selection.highlight(&page, placement.metrics),
             hitbox: window.insert_hitbox(bounds, HitboxBehavior::Normal),
-        }
+        };
+        crate::probe::add("prepaint", began);
+        prepared
     }
 
     fn paint(
@@ -103,6 +106,7 @@ impl Element for GridElement {
         window: &mut Window,
         cx: &mut App,
     ) {
+        let began = std::time::Instant::now();
         window.handle_input(
             &self.typed_into.focus_handle(cx),
             ElementInputHandler::new(placement.grid_bounds(), self.typed_into.clone()),
@@ -123,15 +127,18 @@ impl Element for GridElement {
         for shape in &plan.shapes {
             painter.paint_shape(shape, window);
         }
+        let text_began = std::time::Instant::now();
         for run in &plan.text_runs {
             painter.paint_text_run(run, window);
         }
+        crate::probe::add("text", text_began);
         for rect in highlight {
             window.paint_quad(fill(placement.bounds(*rect), rgba(HIGHLIGHT_RGBA)));
         }
         for (line, color) in &plan.cursor {
             window.paint_quad(fill(placement.bounds(*line), hsla(*color)));
         }
+        crate::probe::add("paint", began);
     }
 }
 
