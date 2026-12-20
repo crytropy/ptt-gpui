@@ -13,7 +13,7 @@ use bbs_app::{
         placement::{Area, WindowSizes, off_every_screen},
         scenario::{Scenario, Stage},
     },
-    win32_window::{outer_size, set_client_size, win32_handle},
+    win32_window::{outer_size, set_client_size, set_client_size_without_redrawing, win32_handle},
 };
 use bbs_screen::ScreenModel;
 use gpui::{
@@ -26,7 +26,7 @@ use windows::{
         Graphics::Dwm::{DWMWA_CLOAK, DWMWA_CLOAKED, DwmGetWindowAttribute, DwmSetWindowAttribute},
         Graphics::Gdi::{
             EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONULL,
-            MONITORINFO, MonitorFromWindow,
+            MONITORINFO, MonitorFromWindow, RDW_INVALIDATE, RedrawWindow,
         },
         UI::WindowsAndMessaging::{
             GetWindowRect, IsWindowVisible, MONITORINFOF_PRIMARY, SW_SHOWNOACTIVATE,
@@ -67,6 +67,14 @@ pub struct Options {
     pub placement: Placement,
     pub only: Option<String>,
     pub is_traced: bool,
+    pub resizing: Resizing,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Resizing {
+    AsWindowsDoes,
+    RedrawnAfterwards,
+    NeverRedrawn,
 }
 
 pub fn measure_everything(options: Options) -> Result<()> {
@@ -109,7 +117,9 @@ async fn measure_scenarios(options: Options, cx: &mut AsyncApp) -> Result<()> {
         if index == 0 {
             window.describe(options.placement, cx)?;
         }
-        window.measure(scenario, options.is_traced, cx).await?;
+        window
+            .measure(scenario, options.is_traced, options.resizing, cx)
+            .await?;
         window.close(cx)?;
     }
     Ok(())
@@ -126,6 +136,7 @@ struct Player {
     stage: Stage,
     model: Entity<ScreenModel>,
     win32: HWND,
+    resizing: Resizing,
     pages_played: usize,
     last_played: Option<Instant>,
 }
@@ -171,10 +182,19 @@ fn play_from_the_next_frame(player: Rc<RefCell<Player>>, window: &Window) {
                 playing.win32,
                 device_size(window.scale_factor(), (width, height)),
             );
+            let resizing = playing.resizing;
             cx.spawn(async move |_| {
                 frame_clock::note(|| format!("resize-begins {} {}", size.0, size.1));
-                if let Err(error) = set_client_size(win32, size) {
+                let resized = if resizing == Resizing::NeverRedrawn {
+                    set_client_size_without_redrawing(win32, size)
+                } else {
+                    set_client_size(win32, size)
+                };
+                if let Err(error) = resized {
                     tracing::error!("could not resize the window: {error:#}");
+                }
+                if resizing == Resizing::RedrawnAfterwards {
+                    let _ = unsafe { RedrawWindow(Some(win32), None, None, RDW_INVALIDATE) };
                 }
                 frame_clock::note(|| "resize-ends".to_owned());
             })
@@ -260,7 +280,13 @@ impl MeasuredWindow {
         })
     }
 
-    async fn measure(&self, scenario: Scenario, is_traced: bool, cx: &mut AsyncApp) -> Result<()> {
+    async fn measure(
+        &self,
+        scenario: Scenario,
+        is_traced: bool,
+        resizing: Resizing,
+        cx: &mut AsyncApp,
+    ) -> Result<()> {
         let name = scenario.name;
         let first_pass = scenario.steps.len();
         let player = Rc::new(RefCell::new(Player {
@@ -268,6 +294,7 @@ impl MeasuredWindow {
             stage: Stage::default(),
             model: self.model.clone(),
             win32: self.win32,
+            resizing,
             pages_played: 0,
             last_played: None,
         }));
@@ -303,6 +330,7 @@ impl MeasuredWindow {
         print_work("after that", rest);
         if is_traced {
             println!("T begin {name}");
+            println!("T resizing: {resizing:?}");
             println!("T {}", describe_placement(self.win32));
             for line in trace {
                 println!("T {line}");

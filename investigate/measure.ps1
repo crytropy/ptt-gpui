@@ -20,6 +20,8 @@ foreach ($round in 1..$Rounds) {
       $arguments = @()
       if ($mode -eq 'cloak') { $arguments += '--cloak' }
       if ($mode -eq 'show') { $arguments += '--show' }
+      if ($mode -eq 'offscreen-redrawn') { $arguments += '--redraw-after-resize' }
+      if ($mode -eq 'show-not-redrawn') { $arguments += '--show', '--no-redraw-on-resize' }
       if ($Only) { $arguments += '--only', $Only }
       if ($Trace) { $arguments += '--trace' }
       $others = (Get-Process | Where-Object { $_.Name -match '^(cargo|rustc|link|ptt-performance|bbs-app)$' } | ForEach-Object Name) -join ','

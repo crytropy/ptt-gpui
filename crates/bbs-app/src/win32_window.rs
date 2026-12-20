@@ -4,8 +4,8 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::{
     Foundation::{HWND, LPARAM, RECT, WPARAM},
     UI::WindowsAndMessaging::{
-        GetClientRect, GetWindowRect, SWP_NOACTIVATE, SWP_NOSENDCHANGING, SWP_NOZORDER,
-        SendMessageW, SetWindowPos, USER_DEFAULT_SCREEN_DPI, WM_DPICHANGED,
+        GetClientRect, GetWindowRect, SWP_NOACTIVATE, SWP_NOREDRAW, SWP_NOSENDCHANGING,
+        SWP_NOZORDER, SendMessageW, SetWindowPos, USER_DEFAULT_SCREEN_DPI, WM_DPICHANGED,
     },
 };
 
@@ -31,6 +31,18 @@ pub fn outer_size(handle: HWND, (width, height): (i32, i32)) -> Result<(i32, i32
 }
 
 pub fn set_client_size(handle: HWND, client: (i32, i32)) -> Result<()> {
+    set_client_size_with(handle, client, SWP_NOZORDER)
+}
+
+pub fn set_client_size_without_redrawing(handle: HWND, client: (i32, i32)) -> Result<()> {
+    set_client_size_with(handle, client, SWP_NOREDRAW)
+}
+
+fn set_client_size_with(
+    handle: HWND,
+    client: (i32, i32),
+    more: windows::Win32::UI::WindowsAndMessaging::SET_WINDOW_POS_FLAGS,
+) -> Result<()> {
     let (width, height) = outer_size(handle, client)?;
     let mut outer = RECT::default();
     unsafe {
@@ -42,7 +54,7 @@ pub fn set_client_size(handle: HWND, client: (i32, i32)) -> Result<()> {
             outer.top,
             width,
             height,
-            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSENDCHANGING,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSENDCHANGING | more,
         )?;
     }
     Ok(())

@@ -28,6 +28,7 @@ fn main() -> std::process::ExitCode {
         placement: measurement::Placement::OffEveryScreen,
         only: None,
         is_traced: false,
+        resizing: measurement::Resizing::AsWindowsDoes,
     };
     let mut rest = arguments.as_slice();
     loop {
@@ -39,6 +40,14 @@ fn main() -> std::process::ExitCode {
             }
             ["--cloak", rest @ ..] => {
                 options.placement = measurement::Placement::Cloaked;
+                rest
+            }
+            ["--redraw-after-resize", rest @ ..] => {
+                options.resizing = measurement::Resizing::RedrawnAfterwards;
+                rest
+            }
+            ["--no-redraw-on-resize", rest @ ..] => {
+                options.resizing = measurement::Resizing::NeverRedrawn;
                 rest
             }
             ["--trace", rest @ ..] => {
