@@ -1,0 +1,177 @@
+# 2026-12-20, #82. The user's physical Windows 11 computer, the same one as v04-person-windows-physical.txt.
+# Steps: V-04 「要真人試的（#82）」. commit 6469aea (origin/main), dev profile, --show and off the screen in turns, three rounds.
+# The second line is the processor name from Get-CimInstance; the trailing spaces are Windows'.
+
+6469aea33719567a7c932af6b42c99936b1a3668
+AMD Ryzen 7 9800X3D 8-Core Processor
+== 1, on the screen
+build: dev profile
+processor: AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads
+graphics: NVIDIA GeForce RTX 5090, driver NVIDIA Corporation 32.0.16.2112
+window: 1920x1440 pixels at scale 2, display refresh 120.0 Hz, on the screen
+
+paging: 119.6 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 2% this program, 4% other programs
+  first time, 28 frames: one takes median 3.9 ms, 99% 15.7 ms, slowest 15.7 ms; 0 over 16.7 ms
+  after that, 588 frames: one takes median 1.4 ms, 99% 4.3 ms, slowest 4.7 ms; 0 over 16.7 ms
+
+recorded ANSI art: 119.9 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 2% this program, 3% other programs
+  first time, 2 frames: one takes median 2.5 ms, 99% 6.0 ms, slowest 6.0 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.9 ms, 99% 2.4 ms, slowest 2.9 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 119.9 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 4% this program, 2% other programs
+  first time, 8 frames: one takes median 4.7 ms, 99% 7.7 ms, slowest 7.7 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 4.6 ms, 99% 5.6 ms, slowest 6.4 ms; 0 over 16.7 ms
+
+blinking: 119.9 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 1% this program, 4% other programs
+  first time, 13 frames: one takes median 1.9 ms, 99% 3.7 ms, slowest 3.7 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.4 ms, 99% 2.5 ms, slowest 2.8 ms; 0 over 16.7 ms
+
+zooming: 116.6 FPS, 0 dropped; 640 pages played, 640 frames shown; processor: 3% this program, 5% other programs
+  first time, 160 frames: one takes median 2.4 ms, 99% 20.6 ms, slowest 22.6 ms; 10 over 16.7 ms
+  after that, 480 frames: one takes median 2.4 ms, 99% 4.8 ms, slowest 6.2 ms; 0 over 16.7 ms
+
+new characters only: 15.4 FPS, 35 dropped; 13 pages played, 13 frames shown; processor: 6% this program, 2% other programs
+  first time, 13 frames: one takes median 64.7 ms, 99% 77.2 ms, slowest 77.2 ms; 13 over 16.7 ms
+== 1, off the screen
+build: dev profile
+processor: AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads
+graphics: NVIDIA GeForce RTX 5090, driver NVIDIA Corporation 32.0.16.2112
+window: 1920x1440 pixels at scale 2, display refresh 120.0 Hz, off the screen
+
+paging: 119.6 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 2% this program, 2% other programs
+  first time, 28 frames: one takes median 3.7 ms, 99% 14.4 ms, slowest 14.4 ms; 0 over 16.7 ms
+  after that, 588 frames: one takes median 1.5 ms, 99% 4.3 ms, slowest 5.7 ms; 0 over 16.7 ms
+
+recorded ANSI art: 119.9 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 2% this program, 2% other programs
+  first time, 2 frames: one takes median 2.4 ms, 99% 5.6 ms, slowest 5.6 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.8 ms, 99% 2.5 ms, slowest 2.8 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 119.9 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 4% this program, 3% other programs
+  first time, 8 frames: one takes median 4.7 ms, 99% 7.9 ms, slowest 7.9 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 4.6 ms, 99% 6.0 ms, slowest 6.3 ms; 0 over 16.7 ms
+
+blinking: 119.9 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 1% this program, 2% other programs
+  first time, 13 frames: one takes median 2.0 ms, 99% 3.8 ms, slowest 3.8 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.5 ms, 99% 2.7 ms, slowest 3.4 ms; 0 over 16.7 ms
+
+zooming: 116.7 FPS, 0 dropped; 640 pages played, 640 frames shown; processor: 3% this program, 3% other programs
+  first time, 160 frames: one takes median 2.5 ms, 99% 21.0 ms, slowest 21.5 ms; 8 over 16.7 ms
+  after that, 480 frames: one takes median 2.6 ms, 99% 5.2 ms, slowest 6.2 ms; 0 over 16.7 ms
+  off the screen, Windows sends a resized window no paint message: compare these figures only with other runs off the screen, and judge this scenario with --show
+
+new characters only: 15.7 FPS, 33 dropped; 13 pages played, 13 frames shown; processor: 6% this program, 8% other programs
+  first time, 13 frames: one takes median 64.4 ms, 99% 76.6 ms, slowest 76.6 ms; 13 over 16.7 ms
+== 2, on the screen
+build: dev profile
+processor: AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads
+graphics: NVIDIA GeForce RTX 5090, driver NVIDIA Corporation 32.0.16.2112
+window: 1920x1440 pixels at scale 2, display refresh 120.0 Hz, on the screen
+
+paging: 119.6 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 2% this program, 2% other programs
+  first time, 28 frames: one takes median 3.7 ms, 99% 15.8 ms, slowest 15.8 ms; 0 over 16.7 ms
+  after that, 588 frames: one takes median 1.4 ms, 99% 4.3 ms, slowest 5.5 ms; 0 over 16.7 ms
+
+recorded ANSI art: 119.9 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 2% this program, 3% other programs
+  first time, 2 frames: one takes median 2.8 ms, 99% 5.9 ms, slowest 5.9 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.9 ms, 99% 2.4 ms, slowest 2.6 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 119.9 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 4% this program, 2% other programs
+  first time, 8 frames: one takes median 4.6 ms, 99% 7.3 ms, slowest 7.3 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 4.6 ms, 99% 5.9 ms, slowest 6.2 ms; 0 over 16.7 ms
+
+blinking: 119.9 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 1% this program, 3% other programs
+  first time, 13 frames: one takes median 1.9 ms, 99% 3.7 ms, slowest 3.7 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.3 ms, 99% 2.5 ms, slowest 2.8 ms; 0 over 16.7 ms
+
+zooming: 116.8 FPS, 0 dropped; 640 pages played, 640 frames shown; processor: 3% this program, 7% other programs
+  first time, 160 frames: one takes median 2.4 ms, 99% 20.0 ms, slowest 21.2 ms; 8 over 16.7 ms
+  after that, 480 frames: one takes median 2.4 ms, 99% 5.3 ms, slowest 5.7 ms; 0 over 16.7 ms
+
+new characters only: 15.4 FPS, 34 dropped; 13 pages played, 13 frames shown; processor: 6% this program, 1% other programs
+  first time, 13 frames: one takes median 63.8 ms, 99% 77.8 ms, slowest 77.8 ms; 13 over 16.7 ms
+== 2, off the screen
+build: dev profile
+processor: AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads
+graphics: NVIDIA GeForce RTX 5090, driver NVIDIA Corporation 32.0.16.2112
+window: 1920x1440 pixels at scale 2, display refresh 120.0 Hz, off the screen
+
+paging: 119.6 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 2% this program, 2% other programs
+  first time, 28 frames: one takes median 3.8 ms, 99% 15.2 ms, slowest 15.2 ms; 0 over 16.7 ms
+  after that, 588 frames: one takes median 1.4 ms, 99% 4.1 ms, slowest 4.8 ms; 0 over 16.7 ms
+
+recorded ANSI art: 119.9 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 1% this program, 2% other programs
+  first time, 2 frames: one takes median 2.4 ms, 99% 7.0 ms, slowest 7.0 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.8 ms, 99% 2.4 ms, slowest 2.9 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 119.9 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 4% this program, 2% other programs
+  first time, 8 frames: one takes median 4.8 ms, 99% 7.0 ms, slowest 7.0 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 4.6 ms, 99% 5.9 ms, slowest 6.6 ms; 0 over 16.7 ms
+
+blinking: 119.9 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 1% this program, 2% other programs
+  first time, 13 frames: one takes median 1.9 ms, 99% 3.7 ms, slowest 3.7 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.5 ms, 99% 2.8 ms, slowest 3.3 ms; 0 over 16.7 ms
+
+zooming: 116.8 FPS, 0 dropped; 640 pages played, 640 frames shown; processor: 3% this program, 3% other programs
+  first time, 160 frames: one takes median 2.5 ms, 99% 20.1 ms, slowest 21.4 ms; 8 over 16.7 ms
+  after that, 480 frames: one takes median 2.5 ms, 99% 4.8 ms, slowest 6.1 ms; 0 over 16.7 ms
+  off the screen, Windows sends a resized window no paint message: compare these figures only with other runs off the screen, and judge this scenario with --show
+
+new characters only: 15.4 FPS, 34 dropped; 13 pages played, 13 frames shown; processor: 6% this program, 3% other programs
+  first time, 13 frames: one takes median 66.8 ms, 99% 76.8 ms, slowest 76.8 ms; 13 over 16.7 ms
+== 3, on the screen
+build: dev profile
+processor: AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads
+graphics: NVIDIA GeForce RTX 5090, driver NVIDIA Corporation 32.0.16.2112
+window: 1920x1440 pixels at scale 2, display refresh 120.0 Hz, on the screen
+
+paging: 119.6 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 2% this program, 2% other programs
+  first time, 28 frames: one takes median 3.7 ms, 99% 15.1 ms, slowest 15.1 ms; 0 over 16.7 ms
+  after that, 588 frames: one takes median 1.4 ms, 99% 4.0 ms, slowest 4.8 ms; 0 over 16.7 ms
+
+recorded ANSI art: 119.9 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 1% this program, 3% other programs
+  first time, 2 frames: one takes median 2.8 ms, 99% 5.9 ms, slowest 5.9 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.8 ms, 99% 2.5 ms, slowest 2.8 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 119.9 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 4% this program, 2% other programs
+  first time, 8 frames: one takes median 4.6 ms, 99% 7.2 ms, slowest 7.2 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 4.6 ms, 99% 5.7 ms, slowest 6.4 ms; 0 over 16.7 ms
+
+blinking: 119.9 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 1% this program, 3% other programs
+  first time, 13 frames: one takes median 2.0 ms, 99% 3.8 ms, slowest 3.8 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.3 ms, 99% 2.5 ms, slowest 2.6 ms; 0 over 16.7 ms
+
+zooming: 116.6 FPS, 0 dropped; 640 pages played, 640 frames shown; processor: 2% this program, 5% other programs
+  first time, 160 frames: one takes median 2.4 ms, 99% 20.5 ms, slowest 20.9 ms; 8 over 16.7 ms
+  after that, 480 frames: one takes median 2.4 ms, 99% 4.7 ms, slowest 5.0 ms; 0 over 16.7 ms
+
+new characters only: 15.3 FPS, 35 dropped; 13 pages played, 13 frames shown; processor: 6% this program, 2% other programs
+  first time, 13 frames: one takes median 64.9 ms, 99% 78.1 ms, slowest 78.1 ms; 13 over 16.7 ms
+== 3, off the screen
+build: dev profile
+processor: AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads
+graphics: NVIDIA GeForce RTX 5090, driver NVIDIA Corporation 32.0.16.2112
+window: 1920x1440 pixels at scale 2, display refresh 120.0 Hz, off the screen
+
+paging: 119.6 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 2% this program, 3% other programs
+  first time, 28 frames: one takes median 3.7 ms, 99% 15.1 ms, slowest 15.1 ms; 0 over 16.7 ms
+  after that, 588 frames: one takes median 1.5 ms, 99% 4.1 ms, slowest 4.7 ms; 0 over 16.7 ms
+
+recorded ANSI art: 119.9 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 1% this program, 2% other programs
+  first time, 2 frames: one takes median 2.4 ms, 99% 5.8 ms, slowest 5.8 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.8 ms, 99% 2.4 ms, slowest 2.8 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 119.9 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 4% this program, 2% other programs
+  first time, 8 frames: one takes median 4.8 ms, 99% 7.3 ms, slowest 7.3 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 4.6 ms, 99% 6.1 ms, slowest 6.7 ms; 0 over 16.7 ms
+
+blinking: 119.9 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 1% this program, 2% other programs
+  first time, 13 frames: one takes median 2.0 ms, 99% 4.0 ms, slowest 4.0 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.4 ms, 99% 2.5 ms, slowest 2.7 ms; 0 over 16.7 ms
+
+zooming: 116.8 FPS, 0 dropped; 640 pages played, 640 frames shown; processor: 2% this program, 4% other programs
+  first time, 160 frames: one takes median 2.5 ms, 99% 20.4 ms, slowest 20.8 ms; 9 over 16.7 ms
+  after that, 480 frames: one takes median 2.5 ms, 99% 4.8 ms, slowest 5.7 ms; 0 over 16.7 ms
+  off the screen, Windows sends a resized window no paint message: compare these figures only with other runs off the screen, and judge this scenario with --show
+
+new characters only: 15.5 FPS, 34 dropped; 13 pages played, 13 frames shown; processor: 6% this program, 2% other programs
+  first time, 13 frames: one takes median 64.3 ms, 99% 77.8 ms, slowest 77.8 ms; 13 over 16.7 ms
