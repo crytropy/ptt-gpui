@@ -12,7 +12,9 @@ usage:
       Measures how fast the grid is drawn and prints the figures for V-04.
       Nothing connects to a site.
       The window is drawn at the pace of the display, but it is off every screen, so nobody sees it.
-      With --show, the window is on the screen. It does not ask for the focus either way.";
+      With --show, the window is on the screen. It does not ask for the focus either way.
+      Judge zooming with --show: off the screen, Windows sends a resized window no paint message,
+      so the window is redrawn one refresh later and the figures differ.";
 
 #[cfg(windows)]
 fn main() -> std::process::ExitCode {

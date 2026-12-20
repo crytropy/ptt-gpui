@@ -40,6 +40,7 @@ use crate::{
 const TIME_TO_SETTLE: Duration = Duration::from_millis(500);
 const TICK: Duration = Duration::from_millis(50);
 const LONGEST_SCENARIO: Duration = Duration::from_secs(120);
+const RESIZED_OFF_THE_SCREEN: &str = "  off the screen, Windows sends a resized window no paint message: compare these figures only with other runs off the screen, and judge this scenario with --show";
 
 pub fn measure_everything(is_shown: bool) -> Result<()> {
     let outcome = Rc::new(RefCell::new(None));
@@ -75,7 +76,11 @@ async fn measure_scenarios(is_shown: bool, cx: &mut AsyncApp) -> Result<()> {
         if index == 0 {
             window.describe(is_shown, cx)?;
         }
+        let is_resized_off_the_screen = !is_shown && scenario.resizes_the_window();
         window.measure(scenario, cx).await?;
+        if is_resized_off_the_screen {
+            println!("{RESIZED_OFF_THE_SCREEN}");
+        }
         window.close(cx)?;
     }
     Ok(())
