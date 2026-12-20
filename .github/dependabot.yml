@@ -1,0 +1,14 @@
+version: 2
+updates:
+  # GitHub Actions only; cargo stays off for now.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # Propose a release 7 days after it comes out, so a bad one is found by others first.
+    # Security updates do not wait.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
