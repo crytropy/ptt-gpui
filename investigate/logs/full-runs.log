@@ -1,0 +1,362 @@
+commit c81d54e787f885d7ebdc2a9b8119767dead32019
+== round 1, debug, cloak, 2026-12-20T12:08:05.8756001+08:00, busy: []
+build: dev profile
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, cloaked
+placement: visible true, cloaked 1, touches a monitor true, rect 245 245 2191 1756
+
+paging: 60.0 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 6% this program, 2% other programs
+  first time, 28 frames: one takes median 5.5 ms, 99% 24.6 ms, slowest 24.6 ms; 3 over 16.7 ms
+  after that, 588 frames: one takes median 3.5 ms, 99% 8.4 ms, slowest 8.7 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 6% this program, 3% other programs
+  first time, 2 frames: one takes median 7.5 ms, 99% 20.2 ms, slowest 20.2 ms; 1 over 16.7 ms
+  after that, 598 frames: one takes median 4.3 ms, 99% 5.3 ms, slowest 5.9 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 13% this program, 0% other programs
+  first time, 8 frames: one takes median 8.8 ms, 99% 17.9 ms, slowest 17.9 ms; 1 over 16.7 ms
+  after that, 592 frames: one takes median 8.0 ms, 99% 8.5 ms, slowest 9.0 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 7% this program, 2% other programs
+  first time, 13 frames: one takes median 4.4 ms, 99% 8.7 ms, slowest 8.7 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 4.0 ms, 99% 7.5 ms, slowest 8.5 ms; 0 over 16.7 ms
+
+zooming: 59.5 FPS, 9 dropped; 640 pages played, 640 frames shown; processor: 5% this program, 18% other programs
+  first time, 160 frames: one takes median 3.0 ms, 99% 31.1 ms, slowest 32.2 ms; 19 over 16.7 ms
+  after that, 480 frames: one takes median 3.0 ms, 99% 7.9 ms, slowest 13.1 ms; 0 over 16.7 ms
+
+new characters only: 8.6 FPS, 71 dropped; 13 pages played, 13 frames shown; processor: 16% this program, 17% other programs
+  first time, 13 frames: one takes median 113.9 ms, 99% 155.6 ms, slowest 155.6 ms; 13 over 16.7 ms
+exit 0
+== round 1, debug, offscreen, 2026-12-20T12:09:02.5803059+08:00, busy: []
+build: dev profile
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, off the screen
+placement: visible true, cloaked 0, touches a monitor false, rect 2418 0 4364 1511
+
+paging: 60.0 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 7% this program, 2% other programs
+  first time, 28 frames: one takes median 4.8 ms, 99% 21.0 ms, slowest 21.0 ms; 3 over 16.7 ms
+  after that, 588 frames: one takes median 3.5 ms, 99% 8.5 ms, slowest 9.1 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 7% this program, 1% other programs
+  first time, 2 frames: one takes median 6.2 ms, 99% 17.3 ms, slowest 17.3 ms; 1 over 16.7 ms
+  after that, 598 frames: one takes median 4.3 ms, 99% 5.3 ms, slowest 5.8 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 12% this program, 0% other programs
+  first time, 8 frames: one takes median 8.5 ms, 99% 14.4 ms, slowest 14.4 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 8.0 ms, 99% 8.6 ms, slowest 9.2 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 6% this program, 2% other programs
+  first time, 13 frames: one takes median 4.3 ms, 99% 9.8 ms, slowest 9.8 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 3.7 ms, 99% 7.4 ms, slowest 8.0 ms; 0 over 16.7 ms
+
+zooming: 58.9 FPS, 8 dropped; 640 pages played, 640 frames shown; processor: 5% this program, 18% other programs
+  first time, 160 frames: one takes median 2.8 ms, 99% 32.5 ms, slowest 49.1 ms; 25 over 16.7 ms
+  after that, 480 frames: one takes median 2.8 ms, 99% 5.8 ms, slowest 7.9 ms; 0 over 16.7 ms
+
+new characters only: 9.0 FPS, 68 dropped; 13 pages played, 13 frames shown; processor: 18% this program, 20% other programs
+  first time, 13 frames: one takes median 105.2 ms, 99% 151.2 ms, slowest 151.2 ms; 13 over 16.7 ms
+exit 0
+== round 1, debug, show, 2026-12-20T12:09:59.3412066+08:00, busy: []
+build: dev profile
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, on the screen
+placement: visible true, cloaked 0, touches a monitor true, rect 245 245 2191 1756
+
+paging: 60.0 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 5% this program, 4% other programs
+  first time, 28 frames: one takes median 4.7 ms, 99% 16.7 ms, slowest 16.7 ms; 1 over 16.7 ms
+  after that, 588 frames: one takes median 2.7 ms, 99% 6.9 ms, slowest 7.2 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 5% this program, 3% other programs
+  first time, 2 frames: one takes median 8.0 ms, 99% 19.4 ms, slowest 19.4 ms; 1 over 16.7 ms
+  after that, 598 frames: one takes median 3.5 ms, 99% 4.2 ms, slowest 5.0 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 11% this program, 4% other programs
+  first time, 8 frames: one takes median 8.2 ms, 99% 17.5 ms, slowest 17.5 ms; 1 over 16.7 ms
+  after that, 592 frames: one takes median 7.6 ms, 99% 8.3 ms, slowest 14.5 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 5% this program, 3% other programs
+  first time, 13 frames: one takes median 4.1 ms, 99% 8.4 ms, slowest 8.4 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 2.4 ms, 99% 4.9 ms, slowest 5.3 ms; 0 over 16.7 ms
+
+zooming: 59.1 FPS, 10 dropped; 640 pages played, 640 frames shown; processor: 6% this program, 14% other programs
+  first time, 160 frames: one takes median 2.7 ms, 99% 32.3 ms, slowest 49.8 ms; 20 over 16.7 ms
+  after that, 480 frames: one takes median 2.7 ms, 99% 7.7 ms, slowest 9.2 ms; 0 over 16.7 ms
+
+new characters only: 8.7 FPS, 72 dropped; 13 pages played, 13 frames shown; processor: 17% this program, 20% other programs
+  first time, 13 frames: one takes median 110.6 ms, 99% 153.9 ms, slowest 153.9 ms; 13 over 16.7 ms
+exit 0
+== round 1, release, cloak, 2026-12-20T12:10:56.1902789+08:00, busy: []
+build: release
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, cloaked
+placement: visible true, cloaked 1, touches a monitor true, rect 49 49 1995 1560
+
+paging: 60.0 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 6% this program, 3% other programs
+  first time, 28 frames: one takes median 3.8 ms, 99% 17.6 ms, slowest 17.6 ms; 1 over 16.7 ms
+  after that, 588 frames: one takes median 2.8 ms, 99% 7.4 ms, slowest 7.7 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 5% this program, 4% other programs
+  first time, 2 frames: one takes median 3.6 ms, 99% 17.1 ms, slowest 17.1 ms; 1 over 16.7 ms
+  after that, 598 frames: one takes median 3.2 ms, 99% 5.0 ms, slowest 5.4 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 6% this program, 5% other programs
+  first time, 8 frames: one takes median 3.6 ms, 99% 8.3 ms, slowest 8.3 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 4.2 ms, 99% 5.3 ms, slowest 6.4 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 3% this program, 4% other programs
+  first time, 13 frames: one takes median 1.6 ms, 99% 5.2 ms, slowest 5.2 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.7 ms, 99% 4.2 ms, slowest 5.2 ms; 0 over 16.7 ms
+
+zooming: 59.4 FPS, 7 dropped; 640 pages played, 640 frames shown; processor: 4% this program, 18% other programs
+  first time, 160 frames: one takes median 2.4 ms, 99% 30.9 ms, slowest 32.2 ms; 19 over 16.7 ms
+  after that, 480 frames: one takes median 1.9 ms, 99% 5.7 ms, slowest 11.8 ms; 0 over 16.7 ms
+
+new characters only: 9.1 FPS, 68 dropped; 13 pages played, 13 frames shown; processor: 17% this program, 20% other programs
+  first time, 13 frames: one takes median 107.4 ms, 99% 145.4 ms, slowest 145.4 ms; 13 over 16.7 ms
+exit 0
+== round 1, release, offscreen, 2026-12-20T12:11:52.9463698+08:00, busy: []
+build: release
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, off the screen
+placement: visible true, cloaked 0, touches a monitor false, rect 2418 0 4364 1511
+
+paging: 60.0 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 6% this program, 3% other programs
+  first time, 28 frames: one takes median 3.8 ms, 99% 15.0 ms, slowest 15.0 ms; 0 over 16.7 ms
+  after that, 588 frames: one takes median 2.9 ms, 99% 7.0 ms, slowest 7.9 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 5% this program, 3% other programs
+  first time, 2 frames: one takes median 3.4 ms, 99% 16.9 ms, slowest 16.9 ms; 1 over 16.7 ms
+  after that, 598 frames: one takes median 3.1 ms, 99% 4.6 ms, slowest 5.4 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 7% this program, 2% other programs
+  first time, 8 frames: one takes median 3.4 ms, 99% 7.7 ms, slowest 7.7 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 4.3 ms, 99% 5.4 ms, slowest 6.2 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 3% this program, 3% other programs
+  first time, 13 frames: one takes median 1.6 ms, 99% 5.5 ms, slowest 5.5 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.6 ms, 99% 4.2 ms, slowest 4.5 ms; 0 over 16.7 ms
+
+zooming: 59.1 FPS, 11 dropped; 640 pages played, 640 frames shown; processor: 3% this program, 16% other programs
+  first time, 160 frames: one takes median 1.7 ms, 99% 36.7 ms, slowest 47.5 ms; 24 over 16.7 ms
+  after that, 480 frames: one takes median 1.6 ms, 99% 4.9 ms, slowest 10.3 ms; 0 over 16.7 ms
+
+new characters only: 8.8 FPS, 70 dropped; 13 pages played, 13 frames shown; processor: 18% this program, 19% other programs
+  first time, 13 frames: one takes median 111.0 ms, 99% 151.9 ms, slowest 151.9 ms; 13 over 16.7 ms
+exit 0
+== round 1, release, show, 2026-12-20T12:12:49.6147740+08:00, busy: []
+build: release
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, on the screen
+placement: visible true, cloaked 0, touches a monitor true, rect 98 98 2044 1609
+
+paging: 60.0 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 3% this program, 4% other programs
+  first time, 28 frames: one takes median 3.7 ms, 99% 17.3 ms, slowest 17.3 ms; 1 over 16.7 ms
+  after that, 588 frames: one takes median 1.6 ms, 99% 4.3 ms, slowest 4.5 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 3% this program, 3% other programs
+  first time, 2 frames: one takes median 4.1 ms, 99% 16.3 ms, slowest 16.3 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.9 ms, 99% 2.3 ms, slowest 2.7 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 5% this program, 3% other programs
+  first time, 8 frames: one takes median 3.3 ms, 99% 9.2 ms, slowest 9.2 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 3.5 ms, 99% 4.0 ms, slowest 4.4 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 2% this program, 3% other programs
+  first time, 13 frames: one takes median 1.3 ms, 99% 5.3 ms, slowest 5.3 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 0.8 ms, 99% 2.3 ms, slowest 2.5 ms; 0 over 16.7 ms
+
+zooming: 59.3 FPS, 9 dropped; 640 pages played, 640 frames shown; processor: 4% this program, 16% other programs
+  first time, 160 frames: one takes median 1.3 ms, 99% 30.6 ms, slowest 49.8 ms; 20 over 16.7 ms
+  after that, 480 frames: one takes median 1.3 ms, 99% 6.1 ms, slowest 9.9 ms; 0 over 16.7 ms
+
+new characters only: 8.8 FPS, 69 dropped; 13 pages played, 13 frames shown; processor: 18% this program, 17% other programs
+  first time, 13 frames: one takes median 107.2 ms, 99% 154.0 ms, slowest 154.0 ms; 13 over 16.7 ms
+exit 0
+== round 2, debug, offscreen, 2026-12-20T12:13:46.4406708+08:00, busy: []
+build: dev profile
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, off the screen
+placement: visible true, cloaked 0, touches a monitor false, rect 2418 0 4364 1511
+
+paging: 60.0 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 6% this program, 1% other programs
+  first time, 28 frames: one takes median 5.9 ms, 99% 20.9 ms, slowest 20.9 ms; 2 over 16.7 ms
+  after that, 588 frames: one takes median 3.5 ms, 99% 8.5 ms, slowest 9.4 ms; 0 over 16.7 ms
+
+recorded ANSI art: 59.9 FPS, 1 dropped; 600 pages played, 600 frames shown; processor: 6% this program, 3% other programs
+  first time, 2 frames: one takes median 5.4 ms, 99% 17.3 ms, slowest 17.3 ms; 1 over 16.7 ms
+  after that, 598 frames: one takes median 4.2 ms, 99% 5.3 ms, slowest 7.8 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 12% this program, 1% other programs
+  first time, 8 frames: one takes median 8.6 ms, 99% 18.7 ms, slowest 18.7 ms; 1 over 16.7 ms
+  after that, 592 frames: one takes median 7.9 ms, 99% 8.5 ms, slowest 8.9 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 6% this program, 3% other programs
+  first time, 13 frames: one takes median 4.4 ms, 99% 10.7 ms, slowest 10.7 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 3.7 ms, 99% 7.4 ms, slowest 7.6 ms; 0 over 16.7 ms
+
+zooming: 58.9 FPS, 8 dropped; 640 pages played, 640 frames shown; processor: 5% this program, 16% other programs
+  first time, 160 frames: one takes median 2.8 ms, 99% 30.5 ms, slowest 31.3 ms; 25 over 16.7 ms
+  after that, 480 frames: one takes median 2.8 ms, 99% 5.9 ms, slowest 11.3 ms; 0 over 16.7 ms
+
+new characters only: 8.9 FPS, 70 dropped; 13 pages played, 13 frames shown; processor: 17% this program, 23% other programs
+  first time, 13 frames: one takes median 108.9 ms, 99% 157.8 ms, slowest 157.8 ms; 13 over 16.7 ms
+exit 0
+== round 2, debug, show, 2026-12-20T12:14:43.1093615+08:00, busy: []
+build: dev profile
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, on the screen
+placement: visible true, cloaked 0, touches a monitor true, rect 147 147 2093 1658
+
+paging: 60.0 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 5% this program, 5% other programs
+  first time, 28 frames: one takes median 4.8 ms, 99% 18.3 ms, slowest 18.3 ms; 3 over 16.7 ms
+  after that, 588 frames: one takes median 2.6 ms, 99% 6.7 ms, slowest 7.1 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 5% this program, 4% other programs
+  first time, 2 frames: one takes median 7.6 ms, 99% 16.0 ms, slowest 16.0 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 3.5 ms, 99% 4.2 ms, slowest 4.5 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 12% this program, 3% other programs
+  first time, 8 frames: one takes median 8.0 ms, 99% 12.6 ms, slowest 12.6 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 7.6 ms, 99% 8.1 ms, slowest 8.8 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 5% this program, 4% other programs
+  first time, 13 frames: one takes median 4.1 ms, 99% 9.7 ms, slowest 9.7 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 2.5 ms, 99% 5.0 ms, slowest 5.1 ms; 0 over 16.7 ms
+
+zooming: 59.2 FPS, 10 dropped; 640 pages played, 640 frames shown; processor: 6% this program, 16% other programs
+  first time, 160 frames: one takes median 2.6 ms, 99% 29.3 ms, slowest 52.9 ms; 21 over 16.7 ms
+  after that, 480 frames: one takes median 2.7 ms, 99% 7.6 ms, slowest 10.4 ms; 0 over 16.7 ms
+
+new characters only: 8.8 FPS, 71 dropped; 13 pages played, 13 frames shown; processor: 18% this program, 18% other programs
+  first time, 13 frames: one takes median 111.8 ms, 99% 149.6 ms, slowest 149.6 ms; 13 over 16.7 ms
+exit 0
+== round 2, debug, cloak, 2026-12-20T12:15:39.8995636+08:00, busy: []
+build: dev profile
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, cloaked
+placement: visible true, cloaked 1, touches a monitor true, rect 147 147 2093 1658
+
+paging: 60.0 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 7% this program, 4% other programs
+  first time, 28 frames: one takes median 5.7 ms, 99% 22.5 ms, slowest 22.5 ms; 3 over 16.7 ms
+  after that, 588 frames: one takes median 3.3 ms, 99% 8.4 ms, slowest 10.3 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 7% this program, 1% other programs
+  first time, 2 frames: one takes median 7.9 ms, 99% 18.4 ms, slowest 18.4 ms; 1 over 16.7 ms
+  after that, 598 frames: one takes median 4.3 ms, 99% 5.3 ms, slowest 7.4 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 12% this program, 0% other programs
+  first time, 8 frames: one takes median 8.4 ms, 99% 16.3 ms, slowest 16.3 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 7.9 ms, 99% 8.6 ms, slowest 9.2 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 6% this program, 1% other programs
+  first time, 13 frames: one takes median 4.3 ms, 99% 9.8 ms, slowest 9.8 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 3.8 ms, 99% 7.4 ms, slowest 8.1 ms; 0 over 16.7 ms
+
+zooming: 59.1 FPS, 12 dropped; 640 pages played, 640 frames shown; processor: 6% this program, 17% other programs
+  first time, 160 frames: one takes median 3.1 ms, 99% 38.6 ms, slowest 50.9 ms; 19 over 16.7 ms
+  after that, 480 frames: one takes median 3.0 ms, 99% 8.1 ms, slowest 9.4 ms; 0 over 16.7 ms
+
+new characters only: 8.6 FPS, 71 dropped; 13 pages played, 13 frames shown; processor: 16% this program, 17% other programs
+  first time, 13 frames: one takes median 113.6 ms, 99% 153.8 ms, slowest 153.8 ms; 13 over 16.7 ms
+exit 0
+== round 2, release, offscreen, 2026-12-20T12:16:36.6094155+08:00, busy: []
+build: release
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, off the screen
+placement: visible true, cloaked 0, touches a monitor false, rect 2418 0 4364 1511
+
+paging: 60.0 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 5% this program, 3% other programs
+  first time, 28 frames: one takes median 3.7 ms, 99% 18.0 ms, slowest 18.0 ms; 2 over 16.7 ms
+  after that, 588 frames: one takes median 2.8 ms, 99% 7.1 ms, slowest 7.4 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 5% this program, 3% other programs
+  first time, 2 frames: one takes median 3.6 ms, 99% 15.8 ms, slowest 15.8 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 3.1 ms, 99% 4.6 ms, slowest 5.3 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 6% this program, 1% other programs
+  first time, 8 frames: one takes median 3.5 ms, 99% 8.5 ms, slowest 8.5 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 4.3 ms, 99% 5.3 ms, slowest 5.6 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 3% this program, 3% other programs
+  first time, 13 frames: one takes median 1.4 ms, 99% 5.8 ms, slowest 5.8 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.7 ms, 99% 3.7 ms, slowest 5.2 ms; 0 over 16.7 ms
+
+zooming: 58.8 FPS, 8 dropped; 640 pages played, 640 frames shown; processor: 3% this program, 17% other programs
+  first time, 160 frames: one takes median 1.7 ms, 99% 38.5 ms, slowest 48.8 ms; 24 over 16.7 ms
+  after that, 480 frames: one takes median 1.6 ms, 99% 5.2 ms, slowest 10.4 ms; 0 over 16.7 ms
+
+new characters only: 8.7 FPS, 72 dropped; 13 pages played, 13 frames shown; processor: 16% this program, 21% other programs
+  first time, 13 frames: one takes median 113.5 ms, 99% 151.4 ms, slowest 151.4 ms; 13 over 16.7 ms
+exit 0
+== round 2, release, show, 2026-12-20T12:17:33.2737812+08:00, busy: []
+build: release
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, on the screen
+placement: visible true, cloaked 0, touches a monitor true, rect 147 147 2093 1658
+
+paging: 60.0 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 4% this program, 5% other programs
+  first time, 28 frames: one takes median 3.6 ms, 99% 17.9 ms, slowest 17.9 ms; 3 over 16.7 ms
+  after that, 588 frames: one takes median 1.6 ms, 99% 4.3 ms, slowest 4.6 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 3% this program, 5% other programs
+  first time, 2 frames: one takes median 3.6 ms, 99% 15.5 ms, slowest 15.5 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.9 ms, 99% 2.4 ms, slowest 3.1 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 5% this program, 4% other programs
+  first time, 8 frames: one takes median 3.4 ms, 99% 10.4 ms, slowest 10.4 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 3.5 ms, 99% 4.1 ms, slowest 4.5 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 2% this program, 5% other programs
+  first time, 13 frames: one takes median 1.3 ms, 99% 5.3 ms, slowest 5.3 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.0 ms, 99% 2.4 ms, slowest 2.6 ms; 0 over 16.7 ms
+
+zooming: 59.3 FPS, 7 dropped; 640 pages played, 640 frames shown; processor: 4% this program, 16% other programs
+  first time, 160 frames: one takes median 1.3 ms, 99% 28.7 ms, slowest 49.1 ms; 21 over 16.7 ms
+  after that, 480 frames: one takes median 1.3 ms, 99% 6.1 ms, slowest 7.4 ms; 0 over 16.7 ms
+
+new characters only: 9.0 FPS, 69 dropped; 13 pages played, 13 frames shown; processor: 17% this program, 17% other programs
+  first time, 13 frames: one takes median 107.1 ms, 99% 154.4 ms, slowest 154.4 ms; 13 over 16.7 ms
+exit 0
+== round 2, release, cloak, 2026-12-20T12:18:30.0070423+08:00, busy: []
+build: release
+processor: ARMv8 (64-bit) Family 8 Model 0 Revision   0,  , 4 threads
+graphics: Parallels Display Adapter (WDDM), driver Unknown Vendor (ID: 0x5404C42) 20.18.2710.58756
+window: 1920x1440 pixels at scale 2, display refresh 60.0 Hz, cloaked
+placement: visible true, cloaked 1, touches a monitor true, rect 196 196 2142 1707
+
+paging: 60.0 FPS, 0 dropped; 616 pages played, 616 frames shown; processor: 6% this program, 3% other programs
+  first time, 28 frames: one takes median 3.8 ms, 99% 17.7 ms, slowest 17.7 ms; 1 over 16.7 ms
+  after that, 588 frames: one takes median 3.0 ms, 99% 7.6 ms, slowest 8.1 ms; 0 over 16.7 ms
+
+recorded ANSI art: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 5% this program, 3% other programs
+  first time, 2 frames: one takes median 3.6 ms, 99% 13.6 ms, slowest 13.6 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 3.1 ms, 99% 5.1 ms, slowest 6.2 ms; 0 over 16.7 ms
+
+dense ANSI art, every character in two colors: 60.0 FPS, 0 dropped; 600 pages played, 600 frames shown; processor: 7% this program, 1% other programs
+  first time, 8 frames: one takes median 3.6 ms, 99% 7.5 ms, slowest 7.5 ms; 0 over 16.7 ms
+  after that, 592 frames: one takes median 4.2 ms, 99% 6.0 ms, slowest 8.5 ms; 0 over 16.7 ms
+
+blinking: 60.0 FPS, 0 dropped; 611 pages played, 611 frames shown; processor: 3% this program, 3% other programs
+  first time, 13 frames: one takes median 1.6 ms, 99% 6.0 ms, slowest 6.0 ms; 0 over 16.7 ms
+  after that, 598 frames: one takes median 1.7 ms, 99% 4.3 ms, slowest 5.8 ms; 0 over 16.7 ms
+
+zooming: 59.5 FPS, 6 dropped; 640 pages played, 640 frames shown; processor: 4% this program, 20% other programs
+  first time, 160 frames: one takes median 2.0 ms, 99% 33.7 ms, slowest 49.0 ms; 19 over 16.7 ms
+  after that, 480 frames: one takes median 1.9 ms, 99% 6.5 ms, slowest 10.0 ms; 0 over 16.7 ms
+
+new characters only: 9.1 FPS, 66 dropped; 13 pages played, 13 frames shown; processor: 17% this program, 20% other programs
+  first time, 13 frames: one takes median 105.3 ms, 99% 154.5 ms, slowest 154.5 ms; 13 over 16.7 ms
+exit 0
+MEASURE DONE
