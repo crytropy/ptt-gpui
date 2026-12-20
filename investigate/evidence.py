@@ -1,4 +1,5 @@
 import re
+import statistics
 import sys
 sys.path.insert(0, sys.argv[0].rsplit("/", 1)[0])
 from analyze import parse, frames_of, name_of, ms, OVER
@@ -62,6 +63,30 @@ def zooming(run, with_waits):
     return lines
 
 
+def pooled(runs):
+    by_mode = {}
+    for run in runs:
+        by_mode.setdefault(run["mode"], []).append(run)
+    lines = []
+    for mode, group in by_mode.items():
+        over, drawing, counts, waits, sizes = [], [], [], [], []
+        for run in group:
+            frames = frames_of(run["traces"]["zooming"])
+            first, rest = frames[:160], frames[160:]
+            slow = [f for f in first if f["work"] > OVER]
+            over.append(len(slow))
+            drawing.append(sum(1 for f in slow if draws_a_new_size(f)))
+            found = waits_of(first)[1]
+            counts.append(len(found))
+            waits.extend(found)
+            sizes.append(statistics.median(sum(m["took"] for m in f["sizes"]) for f in rest))
+        after = dict(sorted(Counter(w[3] for w in waits).items()))
+        lines.append(f"{mode}, {len(group)} runs: over 16.7 ms in the first pass {over}, of them drawing a new font size {drawing}; "
+                     f"waits over 8 ms in a run {counts}, all {len(waits)} of them: {ms(min(w[1] for w in waits))} to {ms(max(w[1] for w in waits))} ms, median {ms(statistics.median(w[1] for w in waits))} ms, "
+                     f"frames after a new font size {after}; median WM_SIZE after the first pass, in ms: {[ms(size) for size in sizes]}")
+    return lines
+
+
 def steady(run, scenario, steps):
     trace = run["traces"][scenario]
     rest = frames_of(trace)[steps:]
@@ -94,9 +119,9 @@ def messages(run, start_frame, count):
     return lines
 
 
-def plain(path, first_block_only=None):
+def plain(path, with_the_machine=False):
     lines = []
-    seen_same = False
+    seen_same = not with_the_machine
     for raw in open(path, encoding="utf-8"):
         line = raw.rstrip("\n")
         if line.startswith(SAME_IN_EVERY_RUN):
@@ -113,11 +138,13 @@ def plain(path, first_block_only=None):
 if __name__ == "__main__":
     what = sys.argv[1]
     if what == "plain":
-        print("\n".join(plain(sys.argv[2])))
+        print("\n".join(plain(sys.argv[2], with_the_machine="--machine" in sys.argv)))
     elif what == "zooming":
         for run in parse(sys.argv[2]):
             print("\n".join(zooming(run, with_waits=run["round"] == 1)))
             print()
+    elif what == "pooled":
+        print("\n".join(pooled(parse(sys.argv[2]))))
     elif what == "steady":
         for run in parse(sys.argv[2]):
             print("\n".join(steady(run, sys.argv[3], int(sys.argv[4]))))

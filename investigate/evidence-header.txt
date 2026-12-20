@@ -1,0 +1,15 @@
+# 2026-12-20, #82. Parallels VM (Windows 11 ARM, 4 threads) on an Apple M5 Pro Mac, reached through the Parallels MCP from the Docker container. One screen, 2218x1296 pixels at 200%, 60 Hz.
+# ptt-performance of the branch prototype/82-zooming-trace, which is never merged: main at 1fcf91a plus switches used only for this investigation (investigate/README.md there lists them).
+# Parts 1 to 4 ran commit c81d54e; parts 5 and 6 ran df47c3c, which only adds --full-speed.
+# "cloak" is --cloak (the window cloaked, as before #78), "offscreen" is no switch (the default since #78), "show" is --show.
+# Both builds were made in the VM from one target folder. In every part the placements took turns, starting with a different one each round.
+# Kept: what ptt-performance printed, without the trace itself (the 7.5 MB of part 2 are in investigate/logs/ on that branch), without empty lines,
+# and with the "processor:" and "graphics:" lines only in the first run: they were the same in every run.
+# "placement:" is what Windows said about the window when it was opened: IsWindowVisible, DWMWA_CLOAKED, whether MonitorFromWindow finds a screen under it, and its rectangle.
+# A line that starts with "  trace:" is worked out from the trace by investigate/evidence.py on that branch:
+#   "our element" is the time in GridElement's prepaint and paint; a frame "draws a new font size" when painting its text takes over 10 ms.
+# stderr of every run held only the DXGI debug-layer ERROR and WARN that every run in this VM prints (no DirectX SDK).
+# This session built nothing on the Mac while a part ran; other sessions were not checked. Every run of parts 1 to 5 found no cargo, rustc, link, bbs-app or other ptt-performance process in the VM.
+# With --show the window was on the VM's desktop, partly behind the terminal window of the remote session (seen in a capture of the desktop during part 1, round 1, dev).
+# The largest zoom, 2560x1920 pixels, is larger than this screen, so the window on the screen reached past its right and bottom edges.
+
