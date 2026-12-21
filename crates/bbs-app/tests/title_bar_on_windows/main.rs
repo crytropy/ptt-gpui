@@ -16,7 +16,7 @@ fn main() {
 
     use test_window::Dialog;
 
-    const WHOLE_TEST_TIMEOUT: Duration = Duration::from_secs(180);
+    const WHOLE_TEST_TIMEOUT: Duration = Duration::from_secs(600);
 
     std::thread::spawn(|| {
         std::thread::sleep(WHOLE_TEST_TIMEOUT);
@@ -27,6 +27,10 @@ fn main() {
         gpui_kit::init(cx);
         bbs_app::bundled_font::install(cx).expect("the bundled font loads");
         cx.spawn(async move |cx| {
+            if std::env::var_os("DIAGNOSE_THE_WINDOWS_KEY").is_some() {
+                mouse_and_keys::diagnose_the_windows_key_and_arrows(cx).await;
+                exit(0);
+            }
             if std::env::var_os("DIAGNOSE_THE_KEYBOARD_MOVE").is_some() {
                 mouse_and_keys::diagnose_the_keyboard_move(cx).await;
                 exit(0);

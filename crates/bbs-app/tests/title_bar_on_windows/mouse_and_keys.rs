@@ -330,6 +330,103 @@ async fn placements_after(
     placements
 }
 
+fn window_in_front(own: &TestWindow) -> String {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetForegroundWindow, GetWindowTextW,
+    };
+    let front = unsafe { GetForegroundWindow() };
+    if front == own.win32 {
+        return "own".to_owned();
+    }
+    let mut class = [0u16; 128];
+    let mut title = [0u16; 128];
+    let class_length = unsafe { GetClassNameW(front, &mut class) } as usize;
+    let title_length = unsafe { GetWindowTextW(front, &mut title) } as usize;
+    format!(
+        "{:?} {:?}",
+        String::from_utf16_lossy(&class[..class_length]),
+        String::from_utf16_lossy(&title[..title_length])
+    )
+}
+
+async fn traced_placements_after(
+    arrows: &[VIRTUAL_KEY],
+    options: WindowOptions,
+    cx: &mut AsyncApp,
+) -> Vec<String> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LWIN};
+    let opened = std::time::Instant::now();
+    let window = TestWindow::open_in_front(options, cx).await;
+    window.place_at((100, 60), (800, 560));
+    let mut placements = vec![window.placement()];
+    println!(
+        "  opened in {:?}, at {}, Win down: {}",
+        opened.elapsed(),
+        placements[0],
+        unsafe { GetAsyncKeyState(i32::from(VK_LWIN.0)) } < 0
+    );
+    for arrow in arrows {
+        let started = std::time::Instant::now();
+        let mut last = (window.placement(), window_in_front(&window));
+        println!("  {arrow:?} before: {last:?}");
+        let mut at_the_usual_time = None;
+        press_with_the_windows_key(*arrow);
+        while started.elapsed() < LONG_ENOUGH_TO_SNAP * 2 {
+            cx.background_executor()
+                .timer(Duration::from_millis(10))
+                .await;
+            let now = (window.placement(), window_in_front(&window));
+            if now != last {
+                println!("  {arrow:?} +{:?}: {now:?}", started.elapsed());
+                last = now;
+            }
+            if started.elapsed() >= LONG_ENOUGH_TO_SNAP && at_the_usual_time.is_none() {
+                at_the_usual_time = Some(window.placement());
+            }
+        }
+        println!("  {arrow:?} at the usual time: {at_the_usual_time:?}");
+        placements.push(window.placement());
+        if !window.is_in_front() && !is_minimized(&window) {
+            println!("  not in front: Esc");
+            press(VK_ESCAPE);
+            window.bring_to_front(cx).await;
+        }
+    }
+    window.close(cx);
+    placements
+}
+
+pub async fn diagnose_the_windows_key_and_arrows(cx: &mut AsyncApp) {
+    for round in 0..3 {
+        for arrows in [
+            &[VK_LEFT, VK_UP, VK_DOWN][..],
+            &[VK_LEFT, VK_RIGHT, VK_RIGHT],
+            &[VK_RIGHT, VK_DOWN],
+            &[VK_UP, VK_DOWN, VK_DOWN],
+            &[VK_UP, VK_LEFT],
+        ] {
+            let own = cx.update(|cx| titled_window::options(cx));
+            let system = cx.update(|cx| WindowOptions {
+                titlebar: Some(TitlebarOptions::default()),
+                window_bounds: titled_window::options(cx).window_bounds,
+                ..Default::default()
+            });
+            println!("round {round} {arrows:?} own");
+            let with_own_title_bar = traced_placements_after(arrows, own, cx).await;
+            println!("round {round} {arrows:?} system");
+            let with_system_title_bar = traced_placements_after(arrows, system, cx).await;
+            println!(
+                "round {round} {arrows:?}: {} {with_own_title_bar:?} {with_system_title_bar:?}",
+                if with_own_title_bar == with_system_title_bar {
+                    "SAME"
+                } else {
+                    "DIFFERENT"
+                }
+            );
+        }
+    }
+}
+
 pub async fn windows_key_and_arrows_work_as_with_a_system_title_bar(cx: &mut AsyncApp) {
     let mut moved = 0;
     for arrows in [
