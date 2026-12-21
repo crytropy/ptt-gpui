@@ -80,7 +80,10 @@ red: 7 of 20
 
 ## The keyboard move with a hook on the mouse device (commit 1996e6a)
 
-# 100 moves: 94 moved, 6 stayed. The only mouse device events are the right click the test sends itself (0x204, 0x205).
+# 100 moves: 94 moved, 6 stayed. In the one trace below the only mouse device events are the right click the test sends itself (0x204, 0x205).
+# Half of them tried to open the menu where Windows puts the mouse, so that it would not have to move it: 3 of 50 stayed, as 3 of 50
+# of the others. That settled nothing: cancelling a first move to learn the place pushed the window down 6 pixels, so Windows moved
+# the mouse again.
 
 22 mouse stays false: STAYED from RECT { left: 136, top: -6, right: 2082, bottom: 1207 } to RECT { left: 136, top: 0, right: 2082, bottom: 1213 }, cursor POINT { x: 1007, y: 26 }, typed []
     Some(802.53ms) cursor 1007,26: mouse device 0x204 at 1007,26 flags 0x1 extra 0x0
@@ -103,6 +106,65 @@ red: 7 of 20
     Some(943.128792ms) cursor 1007,26: sent WM_EXITSIZEMOVE
     Some(948.276959ms) cursor 1007,26: queue WM_KEYUP w 0xd l 0xc0000001 at 1109,19
     Some(951.041542ms) cursor 1007,26: the test sees the end
+
+## The keyboard move at once, after 500 ms, and with a system title bar (commit 0be239c)
+
+# 225 moves in turn: the window with our title bar and Right and Enter pressed as soon as the test saw the move begin (50), the same
+# after waiting 500 ms (100), and a window with a system title bar, its menu opened with Alt+Space, pressed at once (75).
+# "mouse move taken" says when the move loop took the WM_MOUSEMOVE of the place where Windows put the mouse. No move had a mouse
+# move from the mouse device (WH_MOUSE_LL). The window with a system title bar starts at top -35 and Windows keeps the mouse at the
+# top of the screen, and its menu is opened another way, so its row does not compare like with like.
+
+100  own title bar, after the pause: MOVED, mouse move taken before the arrow key
+  2  own title bar, at once: MOVED, mouse move taken before the arrow key
+ 45  own title bar, at once: MOVED, mouse move taken not during the move
+  3  own title bar, at once: STAYED, mouse move taken after the arrow key
+ 73  system title bar, at once: MOVED, mouse move taken before the arrow key
+  2  system title bar, at once: MOVED, mouse move taken not during the move
+
+0 own title bar, at once: STAYED from 136,-6 to 136,0, mouse move taken after the arrow key, 0 moves from the mouse device
+    Some(929.082875ms) cursor 1007,26: queue WM_SYSCOMMAND w 0xf010 l 0x0 at 1007,26
+    Some(929.959208ms) cursor 1109,19: sent WM_ENTERSIZEMOVE
+    Some(931.112291ms) cursor 1109,19: queue WM_KEYUP w 0x4d l 0xc0000001 at 1007,26
+    Some(941.082458ms) cursor 1109,19: the test sees the move
+    Some(941.543541ms) cursor 1109,19: the test pressed Right and Enter
+    Some(942.106291ms) cursor 1109,19: queue WM_KEYDOWN w 0x27 l 0x1 at 1109,19
+    Some(942.615166ms) cursor 1131,19: sent WM_MOVING to 158,-6
+    Some(948.278125ms) cursor 1131,19: queue WM_KEYUP w 0x27 l 0xc0000001 at 1109,19
+    Some(948.302208ms) cursor 1131,19: queue WM_MOUSEMOVE w 0x0 l 0x1903aa at 1109,19
+    Some(948.317166ms) cursor 1131,19: sent WM_MOVING to 136,-6
+    Some(948.719958ms) cursor 1131,19: queue WM_KEYDOWN w 0xd l 0x1 at 1109,19
+    Some(948.809541ms) cursor 1131,19: sent WM_CAPTURECHANGED
+    Some(949.171083ms) cursor 1007,26: sent WM_EXITSIZEMOVE
+    Some(954.64025ms) cursor 1007,26: queue WM_KEYUP w 0xd l 0xc0000001 at 1109,19
+2 own title bar, after the pause: MOVED from 136,-6 to 158,0, mouse move taken before the arrow key, 0 moves from the mouse device
+    Some(927.398708ms) cursor 1007,26: queue WM_SYSCOMMAND w 0xf010 l 0x0 at 1007,26
+    Some(927.621916ms) cursor 1109,19: sent WM_ENTERSIZEMOVE
+    Some(929.24175ms) cursor 1109,19: queue WM_KEYUP w 0x4d l 0xc0000001 at 1007,26
+    Some(941.457208ms) cursor 1109,19: the test sees the move
+    Some(942.126916ms) cursor 1109,19: queue WM_MOUSEMOVE w 0x0 l 0x1903c0 at 1109,19
+    Some(1.457400958s) cursor 1109,19: the test pressed Right and Enter
+    Some(1.458208583s) cursor 1109,19: queue WM_KEYDOWN w 0x27 l 0x1 at 1109,19
+    Some(1.458579041s) cursor 1131,19: sent WM_MOVING to 158,-6
+    Some(1.459854625s) cursor 1131,19: queue WM_KEYUP w 0x27 l 0xc0000001 at 1109,19
+    Some(1.459971375s) cursor 1131,19: queue WM_KEYDOWN w 0xd l 0x1 at 1109,19
+    Some(1.460178041s) cursor 1131,19: sent WM_CAPTURECHANGED
+    Some(1.46127075s) cursor 1007,26: sent WM_EXITSIZEMOVE
+    Some(1.473594125s) cursor 1007,26: queue WM_KEYUP w 0xd l 0xc0000001 at 1109,19
+7 system title bar, at once: MOVED from 136,-35 to 158,0, mouse move taken before the arrow key, 0 moves from the mouse device
+    Some(24.643833ms) cursor 1007,26: queue WM_SYSCOMMAND w 0xf010 l 0x0 at 1007,26
+    Some(24.89175ms) cursor 1109,0: sent WM_ENTERSIZEMOVE
+    Some(25.243333ms) cursor 1109,0: queue WM_KEYUP w 0x4d l 0xc0000001 at 1007,26
+    Some(29.745125ms) cursor 1109,0: queue WM_MOUSEMOVE w 0x0 l 0xffffffffffe903c0 at 1109,0
+    Some(41.34ms) cursor 1109,0: the test sees the move
+    Some(41.517666ms) cursor 1109,0: the test pressed Right and Enter
+    Some(41.634ms) cursor 1109,0: queue WM_KEYDOWN w 0x27 l 0x1 at 1109,0
+    Some(41.726375ms) cursor 1109,0: sent WM_MOVING to 158,-35
+    Some(42.0245ms) cursor 1109,0: queue WM_KEYUP w 0x27 l 0xc0000001 at 1109,0
+    Some(42.05175ms) cursor 1109,0: queue WM_KEYDOWN w 0xd l 0x1 at 1109,0
+    Some(42.097ms) cursor 1109,0: sent WM_CAPTURECHANGED
+    Some(42.544291ms) cursor 1007,26: sent WM_EXITSIZEMOVE
+    Some(43.42ms) cursor 1007,26: queue WM_KEYUP w 0xd l 0xc0000001 at 1109,0
 
 ## Win+arrow: every press that moved no window (commit 5160199)
 
@@ -200,32 +262,36 @@ round 14 [VIRTUAL_KEY(37), VIRTUAL_KEY(38), VIRTUAL_KEY(40)] system
     +695.482166ms: ("111,60 to 889,609", "\"Progman\" \"Program Manager\"")
   DROPPED VIRTUAL_KEY(37) calm false, 61.5µs after opening, None after Esc, from ("111,60 to 889,609", "own")
 
-## The changed tests (commit 40d7ef8), 20 runs: 0 red
+## An earlier form of the changed tests (commit 40d7ef8), 20 runs: 0 red
 
-run 1 exit 0 after 88 s
+# It also waited for the window to move before pressing Enter. Each run took 84 to 89 s.
+
+## The changed tests (commit 4408cf4), 20 runs: 0 red
+
+run 1 exit 0 after 94 s
 run 2 exit 0 after 86 s
-run 3 exit 0 after 86 s
-run 4 exit 0 after 88 s
-run 5 exit 0 after 89 s
-run 6 exit 0 after 84 s
+run 3 exit 0 after 84 s
+run 4 exit 0 after 89 s
+run 5 exit 0 after 84 s
+run 6 exit 0 after 86 s
 run 7 exit 0 after 84 s
-run 8 exit 0 after 85 s
-run 9 exit 0 after 84 s
-run 10 exit 0 after 86 s
-run 11 exit 0 after 87 s
+run 8 exit 0 after 86 s
+run 9 exit 0 after 89 s
+run 10 exit 0 after 84 s
+run 11 exit 0 after 86 s
 run 12 exit 0 after 86 s
-run 13 exit 0 after 89 s
+run 13 exit 0 after 84 s
 run 14 exit 0 after 84 s
-run 15 exit 0 after 84 s
+run 15 exit 0 after 85 s
 run 16 exit 0 after 86 s
-run 17 exit 0 after 86 s
+run 17 exit 0 after 84 s
 run 18 exit 0 after 86 s
 run 19 exit 0 after 86 s
-run 20 exit 0 after 87 s
+run 20 exit 0 after 84 s
 red: 0 of 20
 
-## The changed tests (commit 40d7ef8) with system_menu.rs changed to send SC_SIZE when Move is chosen; that change was not kept
+## The changed tests (commit 4408cf4) with system_menu.rs changed to send SC_SIZE when Move is chosen; that change was not kept
 
-thread 'main' (3272) panicked at crates\bbs-app\tests\title_bar_on_windows\test_window.rs:249:9:
-no window moved right by the arrow key
+thread 'main' (9716) panicked at crates\bbs-app\tests\title_bar_on_windows\mouse_and_keys.rs:141:5:
+moved from RECT { left: 136, top: -6, right: 2082, bottom: 1207 } to RECT { left: 136, top: 0, right: 2082, bottom: 1213 }
 exit -1073740791
