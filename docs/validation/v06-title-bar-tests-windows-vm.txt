@@ -1,0 +1,297 @@
+# scripts/windows-vm.sh, Parallels VM (Windows 11, display scale 200%, work area 2218x1200), 2026-12-21, for #93.
+# The title_bar_on_windows test program was built once per commit and then started again and again.
+# The tracing code is in commits 5160199 and 1996e6a, which are in the pull request of #93 and not on main.
+
+## main (commit b71ea31), 20 runs: 7 red
+
+run 1 exit -1073740791 after 47 s
+thread 'main' (6260) panicked at crates\bbs-app\tests\title_bar_on_windows\mouse_and_keys.rs:282:9:
+assertion `left == right` failed: Win with [VIRTUAL_KEY(37), VIRTUAL_KEY(38), VIRTUAL_KEY(40)]
+  left: ["111,60 to 889,609", "0,0 to 1109,1200", "0,0 to 1109,600", "0,0 to 1109,1200"]
+ right: ["111,60 to 889,609", "111,60 to 889,609", "111,60 to 889,609", "minimized"]
+run 2 exit 0 after 63 s
+run 3 exit 0 after 62 s
+run 4 exit 0 after 63 s
+run 5 exit -1073740791 after 31 s
+thread 'main' (7028) panicked at crates\bbs-app\tests\title_bar_on_windows\mouse_and_keys.rs:135:5:
+moved from RECT { left: 136, top: -6, right: 2082, bottom: 1207 } to RECT { left: 136, top: 0, right: 2082, bottom: 1213 }
+run 6 exit -1073740791 after 31 s
+thread 'main' (3488) panicked at crates\bbs-app\tests\title_bar_on_windows\mouse_and_keys.rs:135:5:
+moved from RECT { left: 136, top: -6, right: 2082, bottom: 1207 } to RECT { left: 136, top: 0, right: 2082, bottom: 1213 }
+run 7 exit -1073740791 after 47 s
+thread 'main' (10236) panicked at crates\bbs-app\tests\title_bar_on_windows\mouse_and_keys.rs:282:9:
+assertion `left == right` failed: Win with [VIRTUAL_KEY(37), VIRTUAL_KEY(39), VIRTUAL_KEY(39)]
+  left: ["111,60 to 889,609", "111,60 to 889,609", "1109,0 to 2218,1200", "0,0 to 1109,1200"]
+ right: ["111,60 to 889,609", "0,0 to 1109,1200", "111,60 to 889,609", "1109,0 to 2218,1200"]
+run 8 exit 0 after 62 s
+run 9 exit 0 after 62 s
+run 10 exit 0 after 62 s
+run 11 exit 0 after 62 s
+run 12 exit -1073740791 after 40 s
+thread 'main' (3880) panicked at crates\bbs-app\tests\title_bar_on_windows\mouse_and_keys.rs:282:9:
+assertion `left == right` failed: Win with [VIRTUAL_KEY(37), VIRTUAL_KEY(38), VIRTUAL_KEY(40)]
+  left: ["111,60 to 889,609", "0,0 to 1109,1200", "0,0 to 1109,600", "0,0 to 1109,1200"]
+ right: ["111,60 to 889,609", "0,0 to 1109,1200", "0,0 to 1109,600", "0,0 to 1109,600"]
+run 13 exit 0 after 62 s
+run 14 exit 0 after 62 s
+run 15 exit 0 after 62 s
+run 16 exit 0 after 62 s
+run 17 exit 0 after 62 s
+run 18 exit -1073740791 after 31 s
+thread 'main' (9800) panicked at crates\bbs-app\tests\title_bar_on_windows\mouse_and_keys.rs:135:5:
+moved from RECT { left: 136, top: -6, right: 2082, bottom: 1207 } to RECT { left: 136, top: 0, right: 2082, bottom: 1213 }
+run 19 exit -1073740791 after 31 s
+thread 'main' (10144) panicked at crates\bbs-app\tests\title_bar_on_windows\mouse_and_keys.rs:135:5:
+moved from RECT { left: 136, top: -6, right: 2082, bottom: 1207 } to RECT { left: 136, top: 0, right: 2082, bottom: 1213 }
+run 20 exit 0 after 62 s
+red: 7 of 20
+
+## The keyboard move: messages of one move that worked and one that did not (commit 5160199)
+
+# 25 moves, with Right and Enter pressed as soon as the test saw the move begin: 24 moved, 1 stayed.
+# "queue" is a message the move loop took from the queue, "sent" one sent to the window; times are since the trace started.
+
+0: MOVED from RECT { left: 136, top: -6, right: 2082, bottom: 1207 } to RECT { left: 158, top: 0, right: 2104, bottom: 1213 }, cursor POINT { x: 1007, y: 26 }, typed []
+    Some(960.270417ms) cursor 1007,26: queue WM_SYSCOMMAND w 0xf010 l 0x0 at 1007,26
+    Some(960.908042ms) cursor 1109,19: sent WM_ENTERSIZEMOVE
+    Some(972.126375ms) cursor 1109,19: the test sees the move
+    Some(972.66325ms) cursor 1109,19: the test pressed Right
+    Some(972.824292ms) cursor 1109,19: the test pressed Enter
+    Some(973.580208ms) cursor 1109,19: queue WM_KEYDOWN w 0x27 l 0x1 at 1109,19
+    Some(974.398458ms) cursor 1131,19: sent WM_MOVING to 158,-6
+    Some(983.577625ms) cursor 1131,19: queue WM_KEYUP w 0x27 l 0xc0000001 at 1109,19
+    Some(983.678917ms) cursor 1131,19: queue WM_KEYDOWN w 0xd l 0x1 at 1109,19
+    Some(984.736083ms) cursor 1007,26: sent WM_EXITSIZEMOVE
+    Some(992.482583ms) cursor 1007,26: the test sees the end
+22: STAYED from RECT { left: 136, top: -6, right: 2082, bottom: 1207 } to RECT { left: 136, top: 0, right: 2082, bottom: 1213 }, cursor POINT { x: 1007, y: 26 }, typed []
+    Some(948.251958ms) cursor 1007,26: queue WM_SYSCOMMAND w 0xf010 l 0x0 at 1007,26
+    Some(948.802375ms) cursor 1109,19: sent WM_ENTERSIZEMOVE
+    Some(959.322083ms) cursor 1109,19: the test sees the move
+    Some(960.151375ms) cursor 1109,19: the test pressed Right
+    Some(960.3595ms) cursor 1109,19: the test pressed Enter
+    Some(960.917458ms) cursor 1109,19: queue WM_KEYDOWN w 0x27 l 0x1 at 1109,19
+    Some(961.311666ms) cursor 1131,19: sent WM_MOVING to 158,-6
+    Some(971.172458ms) cursor 1131,19: queue WM_KEYUP w 0x27 l 0xc0000001 at 1109,19
+    Some(971.212875ms) cursor 1131,19: queue WM_MOUSEMOVE w 0x0 l 0x1903aa at 1109,19
+    Some(971.239375ms) cursor 1131,19: sent WM_MOVING to 136,-6
+    Some(971.949ms) cursor 1131,19: queue WM_KEYDOWN w 0xd l 0x1 at 1109,19
+    Some(973.158625ms) cursor 1007,26: sent WM_EXITSIZEMOVE
+    Some(981.227458ms) cursor 1007,26: the test sees the end
+
+## The keyboard move with a hook on the mouse device (commit 1996e6a)
+
+# 100 moves: 94 moved, 6 stayed. In the one trace below the only mouse device events are the right click the test sends itself (0x204, 0x205).
+# Half of them tried to open the menu where Windows puts the mouse, so that it would not have to move it: 3 of 50 stayed, as 3 of 50
+# of the others. That settled nothing: cancelling a first move to learn the place pushed the window down 6 pixels, so Windows moved
+# the mouse again.
+
+22 mouse stays false: STAYED from RECT { left: 136, top: -6, right: 2082, bottom: 1207 } to RECT { left: 136, top: 0, right: 2082, bottom: 1213 }, cursor POINT { x: 1007, y: 26 }, typed []
+    Some(802.53ms) cursor 1007,26: mouse device 0x204 at 1007,26 flags 0x1 extra 0x0
+    Some(844.898209ms) cursor 1007,26: mouse device 0x205 at 1007,26 flags 0x1 extra 0x0
+    Some(852.458667ms) cursor 1007,26: queue WM_MOUSEMOVE w 0x0 l 0x1a03ef at 1007,26
+    Some(868.0445ms) cursor 1007,26: queue WM_MOUSEMOVE w 0x0 l 0x1a03ef at 1007,26
+    Some(918.074792ms) cursor 1007,26: queue WM_KEYDOWN w 0x4d l 0x10000001 at 1007,26
+    Some(920.693167ms) cursor 1007,26: queue WM_SYSCOMMAND w 0xf010 l 0x0 at 1007,26
+    Some(920.97675ms) cursor 1109,19: sent WM_ENTERSIZEMOVE
+    Some(922.152042ms) cursor 1109,19: queue WM_KEYUP w 0x4d l 0xc0000001 at 1007,26
+    Some(934.922417ms) cursor 1109,19: the test sees the move
+    Some(935.22975ms) cursor 1109,19: the test pressed Right
+    Some(935.388542ms) cursor 1109,19: the test pressed Enter
+    Some(935.571709ms) cursor 1109,19: queue WM_KEYDOWN w 0x27 l 0x1 at 1109,19
+    Some(935.824292ms) cursor 1131,19: sent WM_MOVING to 158,-6
+    Some(941.928875ms) cursor 1131,19: queue WM_KEYUP w 0x27 l 0xc0000001 at 1109,19
+    Some(941.951959ms) cursor 1131,19: queue WM_MOUSEMOVE w 0x0 l 0x1903aa at 1109,19
+    Some(941.969917ms) cursor 1131,19: sent WM_MOVING to 136,-6
+    Some(942.386667ms) cursor 1131,19: queue WM_KEYDOWN w 0xd l 0x1 at 1109,19
+    Some(943.128792ms) cursor 1007,26: sent WM_EXITSIZEMOVE
+    Some(948.276959ms) cursor 1007,26: queue WM_KEYUP w 0xd l 0xc0000001 at 1109,19
+    Some(951.041542ms) cursor 1007,26: the test sees the end
+
+## The keyboard move at once, after 500 ms, and with a system title bar (commit 0be239c)
+
+# 225 moves in turn: the window with our title bar and Right and Enter pressed as soon as the test saw the move begin (50), the same
+# after waiting 500 ms (100), and a window with a system title bar, its menu opened with Alt+Space, pressed at once (75).
+# "mouse move taken" says when the move loop took the WM_MOUSEMOVE of the place where Windows put the mouse. No move had a mouse
+# move from the mouse device (WH_MOUSE_LL). The window with a system title bar starts at top -35 and Windows keeps the mouse at the
+# top of the screen, and its menu is opened another way, so its row does not compare like with like.
+
+100  own title bar, after the pause: MOVED, mouse move taken before the arrow key
+  2  own title bar, at once: MOVED, mouse move taken before the arrow key
+ 45  own title bar, at once: MOVED, mouse move taken not during the move
+  3  own title bar, at once: STAYED, mouse move taken after the arrow key
+ 73  system title bar, at once: MOVED, mouse move taken before the arrow key
+  2  system title bar, at once: MOVED, mouse move taken not during the move
+
+0 own title bar, at once: STAYED from 136,-6 to 136,0, mouse move taken after the arrow key, 0 moves from the mouse device
+    Some(929.082875ms) cursor 1007,26: queue WM_SYSCOMMAND w 0xf010 l 0x0 at 1007,26
+    Some(929.959208ms) cursor 1109,19: sent WM_ENTERSIZEMOVE
+    Some(931.112291ms) cursor 1109,19: queue WM_KEYUP w 0x4d l 0xc0000001 at 1007,26
+    Some(941.082458ms) cursor 1109,19: the test sees the move
+    Some(941.543541ms) cursor 1109,19: the test pressed Right and Enter
+    Some(942.106291ms) cursor 1109,19: queue WM_KEYDOWN w 0x27 l 0x1 at 1109,19
+    Some(942.615166ms) cursor 1131,19: sent WM_MOVING to 158,-6
+    Some(948.278125ms) cursor 1131,19: queue WM_KEYUP w 0x27 l 0xc0000001 at 1109,19
+    Some(948.302208ms) cursor 1131,19: queue WM_MOUSEMOVE w 0x0 l 0x1903aa at 1109,19
+    Some(948.317166ms) cursor 1131,19: sent WM_MOVING to 136,-6
+    Some(948.719958ms) cursor 1131,19: queue WM_KEYDOWN w 0xd l 0x1 at 1109,19
+    Some(948.809541ms) cursor 1131,19: sent WM_CAPTURECHANGED
+    Some(949.171083ms) cursor 1007,26: sent WM_EXITSIZEMOVE
+    Some(954.64025ms) cursor 1007,26: queue WM_KEYUP w 0xd l 0xc0000001 at 1109,19
+2 own title bar, after the pause: MOVED from 136,-6 to 158,0, mouse move taken before the arrow key, 0 moves from the mouse device
+    Some(927.398708ms) cursor 1007,26: queue WM_SYSCOMMAND w 0xf010 l 0x0 at 1007,26
+    Some(927.621916ms) cursor 1109,19: sent WM_ENTERSIZEMOVE
+    Some(929.24175ms) cursor 1109,19: queue WM_KEYUP w 0x4d l 0xc0000001 at 1007,26
+    Some(941.457208ms) cursor 1109,19: the test sees the move
+    Some(942.126916ms) cursor 1109,19: queue WM_MOUSEMOVE w 0x0 l 0x1903c0 at 1109,19
+    Some(1.457400958s) cursor 1109,19: the test pressed Right and Enter
+    Some(1.458208583s) cursor 1109,19: queue WM_KEYDOWN w 0x27 l 0x1 at 1109,19
+    Some(1.458579041s) cursor 1131,19: sent WM_MOVING to 158,-6
+    Some(1.459854625s) cursor 1131,19: queue WM_KEYUP w 0x27 l 0xc0000001 at 1109,19
+    Some(1.459971375s) cursor 1131,19: queue WM_KEYDOWN w 0xd l 0x1 at 1109,19
+    Some(1.460178041s) cursor 1131,19: sent WM_CAPTURECHANGED
+    Some(1.46127075s) cursor 1007,26: sent WM_EXITSIZEMOVE
+    Some(1.473594125s) cursor 1007,26: queue WM_KEYUP w 0xd l 0xc0000001 at 1109,19
+7 system title bar, at once: MOVED from 136,-35 to 158,0, mouse move taken before the arrow key, 0 moves from the mouse device
+    Some(24.643833ms) cursor 1007,26: queue WM_SYSCOMMAND w 0xf010 l 0x0 at 1007,26
+    Some(24.89175ms) cursor 1109,0: sent WM_ENTERSIZEMOVE
+    Some(25.243333ms) cursor 1109,0: queue WM_KEYUP w 0x4d l 0xc0000001 at 1007,26
+    Some(29.745125ms) cursor 1109,0: queue WM_MOUSEMOVE w 0x0 l 0xffffffffffe903c0 at 1109,0
+    Some(41.34ms) cursor 1109,0: the test sees the move
+    Some(41.517666ms) cursor 1109,0: the test pressed Right and Enter
+    Some(41.634ms) cursor 1109,0: queue WM_KEYDOWN w 0x27 l 0x1 at 1109,0
+    Some(41.726375ms) cursor 1109,0: sent WM_MOVING to 158,-35
+    Some(42.0245ms) cursor 1109,0: queue WM_KEYUP w 0x27 l 0xc0000001 at 1109,0
+    Some(42.05175ms) cursor 1109,0: queue WM_KEYDOWN w 0xd l 0x1 at 1109,0
+    Some(42.097ms) cursor 1109,0: sent WM_CAPTURECHANGED
+    Some(42.544291ms) cursor 1007,26: sent WM_EXITSIZEMOVE
+    Some(43.42ms) cursor 1007,26: queue WM_KEYUP w 0xd l 0xc0000001 at 1109,0
+
+## Win+arrow: every press that moved no window (commit 5160199)
+
+# 28 rounds of the five sequences on both windows, 26 presses a round, looking every 5 ms at the placement and the window in front.
+# Even rounds press as main does: 5 of 364 presses moved no window. Odd rounds ("calm true") first watch for 1.5 s after opening
+# the window and after Esc: 0 of 364.
+
+round 4 [VIRTUAL_KEY(37), VIRTUAL_KEY(38), VIRTUAL_KEY(40)] system
+  opened in 93.329667ms
+  VIRTUAL_KEY(37) calm false, 249.416µs after opening, None after Esc, from ("111,60 to 889,609", "own")
+    +20.411125ms: ("0,0 to 1109,1200", "own")
+  VIRTUAL_KEY(38) calm false, 1.206383083s after opening, None after Esc, from ("0,0 to 1109,1200", "own")
+    +61.589042ms: ("0,0 to 1109,600", "\"ForegroundStaging\" \"\"")
+    +78.943792ms: ("0,0 to 1109,600", "\"XamlExplorerHostIslandWindow\" \"貼齊小幫手\"")
+  not in front: Esc
+  VIRTUAL_KEY(40) calm false, 2.456605208s after opening, Some(110.375µs) after Esc, from ("0,0 to 1109,600", "own")
+    +27.339875ms: ("0,0 to 1109,1200", "\"ForegroundStaging\" \"\"")
+  not in front: Esc
+round 4 [VIRTUAL_KEY(37), VIRTUAL_KEY(39), VIRTUAL_KEY(39)] own
+  opened in 41.077917ms
+  VIRTUAL_KEY(37) calm false, 62.292µs after opening, None after Esc, from ("111,60 to 889,609", "own")
+    +965.048917ms: ("111,60 to 889,609", "\"Shell_TrayWnd\" \"\"")
+    +979.585167ms: ("111,60 to 889,609", "\"Progman\" \"Program Manager\"")
+  DROPPED VIRTUAL_KEY(37) calm false, 62.292µs after opening, None after Esc, from ("111,60 to 889,609", "own")
+
+round 5 [VIRTUAL_KEY(38), VIRTUAL_KEY(37)] system
+  opened in 99.19625ms
+  VIRTUAL_KEY(38) calm true, 1.516130125s after opening, None after Esc, from ("111,60 to 889,609", "own")
+    +37.157083ms: ("maximized 0,0 to 2218,1200", "own")
+  VIRTUAL_KEY(37) calm true, 2.716282584s after opening, None after Esc, from ("maximized 0,0 to 2218,1200", "own")
+    +35.055583ms: ("0,0 to 1109,1200", "own")
+round 6 [VIRTUAL_KEY(37), VIRTUAL_KEY(38), VIRTUAL_KEY(40)] own
+  opened in 82.493375ms
+  VIRTUAL_KEY(37) calm false, 115.833µs after opening, None after Esc, from ("111,60 to 889,609", "own")
+    +23.168875ms: ("0,0 to 1109,1200", "own")
+  VIRTUAL_KEY(38) calm false, 1.21684475s after opening, None after Esc, from ("0,0 to 1109,1200", "own")
+    +32.415834ms: ("0,0 to 1109,600", "\"ForegroundStaging\" \"\"")
+    +47.735625ms: ("0,0 to 1109,600", "\"XamlExplorerHostIslandWindow\" \"貼齊小幫手\"")
+  not in front: Esc
+  VIRTUAL_KEY(40) calm false, 2.425439708s after opening, Some(392.5µs) after Esc, from ("0,0 to 1109,600", "\"XamlExplorerHostIslandWindow\" \"貼齊小幫手\"")
+    +21.460375ms: ("0,0 to 1109,600", "own")
+  DROPPED VIRTUAL_KEY(40) calm false, 2.425439708s after opening, Some(392.5µs) after Esc, from ("0,0 to 1109,600", "\"XamlExplorerHostIslandWindow\" \"貼齊小幫手\"")
+
+round 6 [VIRTUAL_KEY(37), VIRTUAL_KEY(38), VIRTUAL_KEY(40)] system
+  opened in 82.64675ms
+  VIRTUAL_KEY(37) calm false, 42.542µs after opening, None after Esc, from ("111,60 to 889,609", "own")
+    +30.931375ms: ("0,0 to 1109,1200", "own")
+  VIRTUAL_KEY(38) calm false, 1.201261125s after opening, None after Esc, from ("0,0 to 1109,1200", "own")
+    +43.170417ms: ("0,0 to 1109,600", "\"ForegroundStaging\" \"\"")
+    +47.933209ms: ("0,0 to 1109,600", "\"XamlExplorerHostIslandWindow\" \"貼齊小幫手\"")
+  not in front: Esc
+  VIRTUAL_KEY(40) calm false, 2.424488875s after opening, Some(40.958µs) after Esc, from ("0,0 to 1109,600", "own")
+    +42.308375ms: ("0,0 to 1109,1200", "own")
+round 6 [VIRTUAL_KEY(37), VIRTUAL_KEY(39), VIRTUAL_KEY(39)] own
+  opened in 41.659417ms
+  VIRTUAL_KEY(37) calm false, 42.542µs after opening, None after Esc, from ("111,60 to 889,609", "own")
+    +740.167375ms: ("111,60 to 889,609", "\"Shell_TrayWnd\" \"\"")
+    +772.20925ms: ("111,60 to 889,609", "\"Progman\" \"Program Manager\"")
+  DROPPED VIRTUAL_KEY(37) calm false, 42.542µs after opening, None after Esc, from ("111,60 to 889,609", "own")
+
+round 8 [VIRTUAL_KEY(37), VIRTUAL_KEY(38), VIRTUAL_KEY(40)] own
+  opened in 80.259375ms
+  VIRTUAL_KEY(37) calm false, 42.75µs after opening, None after Esc, from ("111,60 to 889,609", "own")
+    +17.789166ms: ("0,0 to 1109,1200", "own")
+  VIRTUAL_KEY(38) calm false, 1.201962916s after opening, None after Esc, from ("0,0 to 1109,1200", "own")
+    +38.486416ms: ("0,0 to 1109,600", "\"ForegroundStaging\" \"\"")
+    +63.79925ms: ("0,0 to 1109,600", "\"XamlExplorerHostIslandWindow\" \"貼齊小幫手\"")
+  not in front: Esc
+  VIRTUAL_KEY(40) calm false, 2.45408s after opening, Some(28.333µs) after Esc, from ("0,0 to 1109,600", "own")
+    +34.290958ms: ("0,0 to 1109,1200", "\"ForegroundStaging\" \"\"")
+  not in front: Esc
+round 8 [VIRTUAL_KEY(37), VIRTUAL_KEY(38), VIRTUAL_KEY(40)] system
+  opened in 44.540458ms
+  VIRTUAL_KEY(37) calm false, 44.208µs after opening, None after Esc, from ("111,60 to 889,609", "own")
+    +679.295375ms: ("111,60 to 889,609", "\"Shell_TrayWnd\" \"\"")
+    +690.429292ms: ("111,60 to 889,609", "\"Progman\" \"Program Manager\"")
+  DROPPED VIRTUAL_KEY(37) calm false, 44.208µs after opening, None after Esc, from ("111,60 to 889,609", "own")
+
+round 14 [VIRTUAL_KEY(37), VIRTUAL_KEY(38), VIRTUAL_KEY(40)] own
+  opened in 90.682041ms
+  VIRTUAL_KEY(37) calm false, 65.25µs after opening, None after Esc, from ("111,60 to 889,609", "own")
+    +5.3275ms: ("0,0 to 1109,1200", "own")
+  VIRTUAL_KEY(38) calm false, 1.2076045s after opening, None after Esc, from ("0,0 to 1109,1200", "own")
+    +47.459416ms: ("0,0 to 1109,600", "\"ForegroundStaging\" \"\"")
+    +61.698833ms: ("0,0 to 1109,600", "\"XamlExplorerHostIslandWindow\" \"貼齊小幫手\"")
+  not in front: Esc
+  VIRTUAL_KEY(40) calm false, 2.431677459s after opening, Some(453.042µs) after Esc, from ("0,0 to 1109,600", "own")
+    +22.085959ms: ("0,0 to 1109,1200", "own")
+    +40.977834ms: ("0,0 to 1109,1200", "\"ForegroundStaging\" \"\"")
+  not in front: Esc
+round 14 [VIRTUAL_KEY(37), VIRTUAL_KEY(38), VIRTUAL_KEY(40)] system
+  opened in 49.2035ms
+  VIRTUAL_KEY(37) calm false, 61.5µs after opening, None after Esc, from ("111,60 to 889,609", "own")
+    +679.637166ms: ("111,60 to 889,609", "\"Shell_TrayWnd\" \"\"")
+    +695.482166ms: ("111,60 to 889,609", "\"Progman\" \"Program Manager\"")
+  DROPPED VIRTUAL_KEY(37) calm false, 61.5µs after opening, None after Esc, from ("111,60 to 889,609", "own")
+
+## An earlier form of the changed tests (commit 40d7ef8), 20 runs: 0 red
+
+# It also waited for the window to move before pressing Enter. Each run took 84 to 89 s.
+
+## The changed tests (commit 4408cf4), 20 runs: 0 red
+
+run 1 exit 0 after 94 s
+run 2 exit 0 after 86 s
+run 3 exit 0 after 84 s
+run 4 exit 0 after 89 s
+run 5 exit 0 after 84 s
+run 6 exit 0 after 86 s
+run 7 exit 0 after 84 s
+run 8 exit 0 after 86 s
+run 9 exit 0 after 89 s
+run 10 exit 0 after 84 s
+run 11 exit 0 after 86 s
+run 12 exit 0 after 86 s
+run 13 exit 0 after 84 s
+run 14 exit 0 after 84 s
+run 15 exit 0 after 85 s
+run 16 exit 0 after 86 s
+run 17 exit 0 after 84 s
+run 18 exit 0 after 86 s
+run 19 exit 0 after 86 s
+run 20 exit 0 after 84 s
+red: 0 of 20
+
+## The changed tests (commit 4408cf4) with system_menu.rs changed to send SC_SIZE when Move is chosen; that change was not kept
+
+thread 'main' (9716) panicked at crates\bbs-app\tests\title_bar_on_windows\mouse_and_keys.rs:141:5:
+moved from RECT { left: 136, top: -6, right: 2082, bottom: 1207 } to RECT { left: 136, top: 0, right: 2082, bottom: 1213 }
+exit -1073740791

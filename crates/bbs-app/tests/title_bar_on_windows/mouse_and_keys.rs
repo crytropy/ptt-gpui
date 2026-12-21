@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bbs_app::titled_window::{self, TITLE_BAR_HEIGHT};
 use gpui::{AsyncApp, TitlebarOptions, WindowOptions};
@@ -19,6 +19,9 @@ use crate::real_input::{
 use crate::test_window::{Dialog, TestWindow, wait_until};
 
 const LONG_ENOUGH_TO_SNAP: Duration = Duration::from_millis(1200);
+const LONG_ENOUGH_IN_FRONT_FOR_WINDOWS_TO_NOTICE: Duration = Duration::from_millis(1500);
+const LONG_ENOUGH_TO_SETTLE_IN_FRONT: Duration = Duration::from_secs(20);
+const LONG_ENOUGH_FOR_THE_MOUSE_MOVE_TO_ARRIVE: Duration = Duration::from_millis(500);
 const LEFT_PADDING_OF_THE_TITLE: f32 = 12.0;
 const MAXIMIZE_IN_THE_SYSTEM_MENU: VIRTUAL_KEY = VIRTUAL_KEY(b'X' as u16);
 const RESTORE_IN_THE_SYSTEM_MENU: VIRTUAL_KEY = VIRTUAL_KEY(b'R' as u16);
@@ -128,6 +131,9 @@ pub async fn the_system_menu_maximizes_restores_moves_and_closes(cx: &mut AsyncA
 
     choose_from_the_system_menu(&window, MOVE_IN_THE_SYSTEM_MENU, cx).await;
     wait_until("keyboard move started", cx, a_window_is_moving).await;
+    cx.background_executor()
+        .timer(LONG_ENOUGH_FOR_THE_MOUSE_MOVE_TO_ARRIVE)
+        .await;
     press(VK_RIGHT);
     press(VK_RETURN);
     wait_until("keyboard move ended", cx, || !a_window_is_moving()).await;
@@ -241,6 +247,23 @@ pub async fn the_buttons_minimize_maximize_restore_and_close(
     );
 }
 
+async fn settle_in_front(window: &TestWindow, cx: &mut AsyncApp) {
+    let give_up = Instant::now() + LONG_ENOUGH_TO_SETTLE_IN_FRONT;
+    loop {
+        let since = Instant::now();
+        wait_until("window staying in front", cx, || {
+            !window.is_in_front() || since.elapsed() >= LONG_ENOUGH_IN_FRONT_FOR_WINDOWS_TO_NOTICE
+        })
+        .await;
+        if window.is_in_front() {
+            return;
+        }
+        assert!(Instant::now() < give_up, "no window settled in front");
+        press(VK_ESCAPE);
+        window.bring_to_front(cx).await;
+    }
+}
+
 async fn placements_after(
     arrows: &[VIRTUAL_KEY],
     options: WindowOptions,
@@ -248,14 +271,14 @@ async fn placements_after(
 ) -> Vec<String> {
     let window = TestWindow::open_in_front(options, cx).await;
     window.place_at((100, 60), (800, 560));
+    settle_in_front(&window, cx).await;
     let mut placements = vec![window.placement()];
     for arrow in arrows {
         press_with_the_windows_key(*arrow);
         cx.background_executor().timer(LONG_ENOUGH_TO_SNAP).await;
         placements.push(window.placement());
         if !window.is_in_front() && !is_minimized(&window) {
-            press(VK_ESCAPE);
-            window.bring_to_front(cx).await;
+            settle_in_front(&window, cx).await;
         }
     }
     window.close(cx);
