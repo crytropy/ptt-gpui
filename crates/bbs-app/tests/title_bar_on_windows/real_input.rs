@@ -118,14 +118,6 @@ pub fn press(pressed: VIRTUAL_KEY) {
     send(key(pressed, KEYEVENTF_KEYUP));
 }
 
-pub fn press_alt_and_space() {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_MENU, VK_SPACE};
-    send(key(VK_MENU, KEYBD_EVENT_FLAGS(0)));
-    send(key(VK_SPACE, KEYBD_EVENT_FLAGS(0)));
-    send(key(VK_SPACE, KEYEVENTF_KEYUP));
-    send(key(VK_MENU, KEYEVENTF_KEYUP));
-}
-
 pub fn press_with_the_windows_key(arrow: VIRTUAL_KEY) {
     send(key(VK_LWIN, KEYEVENTF_EXTENDEDKEY));
     send(key(arrow, KEYEVENTF_EXTENDEDKEY));
