@@ -399,6 +399,30 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 - **原因**：「取消」按鈕用 `window.close_dialog` 關掉對話框，gpui-component 1.0.0 這樣關的時候不會呼叫對話框的 `on_close`，「已經在問了」的記號就一直留著，之後每次關閉都被當成「已經在問」而擋下。第一輪的測試只檢查按「取消」後對話框消失，沒有再關一次。
 - **修法**：「取消」按鈕自己清掉記號。新測試 `closing_again_after_keeping_the_window_open_asks_again`（`tests/session/closing.rs`）在改之前是紅的。
 
+### 第四輪（2026-12-21，#91）
+
+在別的專案用同一套寫法時找到三種時機會白等、多開一個視窗，或一直等不到。都在 Parallels 的 Windows 11 虛擬機上試，沒有在實體 Windows 上試。
+
+| 時機 | 原因 | 修法 |
+| --- | --- | --- |
+| 關掉馬上再開 | 等管道時不回頭看 mutex；第一個剛結束、舊管道還沒關完時直接回錯，視窗開得出來但沒有門鈴 | 拿 mutex、開管道、按門鈴放在同一個迴圈，沒成功就再試，總共最多約 5 秒 |
+| 第一個開得很慢，第二個已經走了 | `ConnectNamedPipe` 回 `ERROR_NO_DATA`，等門鈴的執行緒當成壞掉就停了 | 當成「對方走了」，斷開後繼續等 |
+| 第一個整個卡住 | 管道的空間是 0，寫的人要等對方讀才會回來，5 秒的上限管不到。第一個送回覆時也一樣 | 兩個方向各留 64 bytes |
+
+怎麼選的見 [ADR 0007](../adr/0007-one-window-per-launch-mode-through-a-win32-mutex-and-pipe.md)。順手讓連管道時用 `SECURITY_ANONYMOUS`，佔走名字的程式不能藉這個連線冒用使用者的身分。
+
+「舊」是只加了測試的 77e377d，「新」是 0cfb0a0：
+
+| 試了什麼 | 舊 | 新 |
+| --- | --- | --- |
+| `tests/single_instance.rs` 新的 6 個：上面三種，加上舊管道晚一點才關、按了門鈴就走、不讀回覆 | 6 個都紅 | 整個檔案 16 個，連跑 20 次都過 |
+| 開 `bbs-app.exe --fake-page`，關掉後隔 0～190 毫秒再開，共 20 次：只有一個視窗，再開一次叫得到 | 20 次都好 | 20 次都好 |
+| 先開第二個，隔 0～88 毫秒才關第一個，共 45 次：第二個的視窗沒有門鈴 | 1 次 | 0 次 |
+| 同上，隔 70～89 毫秒，共 60 次 | 3 次 | 0 次 |
+
+- 第二列分不出新舊：第一個關掉後約 30 毫秒就結束，多半撞不到出問題的瞬間。所以才另外對準時機試了後兩列。
+- 後兩種時機只用 `tests/single_instance.rs` 模擬，沒有真的讓 `bbs-app.exe` 開得很慢或把它暫停。
+
 ---
 
 [← 上一章：02 輸入和操作](02-input-and-interaction.md) · [回到總覽](../validation-report.md) · [下一章：04 效能和執行 →](04-runtime-and-performance.md)
