@@ -14,7 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCWSTR, w};
 
 use crate::real_input::{
-    click, double_click, drag, press, press_with_the_windows_key, right_click,
+    click, double_click, drag, press, press_in_one_call, press_with_the_windows_key, right_click,
 };
 use crate::test_window::{Dialog, TestWindow, wait_until};
 
@@ -145,6 +145,74 @@ pub async fn the_system_menu_maximizes_restores_moves_and_closes(cx: &mut AsyncA
     })
     .await;
     println!("the system menu maximized, restored, moved and closed the window");
+}
+
+fn cursor() -> POINT {
+    let mut at = POINT::default();
+    unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut at).unwrap() };
+    at
+}
+
+pub async fn diagnose_the_keyboard_move(cx: &mut AsyncApp) {
+    for round in 0..10 {
+        for variant in ["together", "one call", "waited"] {
+            let window = open_in_front(cx).await;
+            let before = window.outer();
+            choose_from_the_system_menu(&window, MOVE_IN_THE_SYSTEM_MENU, cx).await;
+            wait_until("keyboard move started", cx, a_window_is_moving).await;
+            let cursor_at_start = cursor();
+            let started = std::time::Instant::now();
+            let mut waited = String::new();
+            match variant {
+                "together" => {
+                    press(VK_RIGHT);
+                    press(VK_RETURN);
+                }
+                "one call" => press_in_one_call(&[VK_RIGHT, VK_RETURN]),
+                _ => {
+                    press(VK_RIGHT);
+                    let mut cursor_moved_after = None;
+                    let window_moved_after = loop {
+                        if cursor_moved_after.is_none() && cursor().x != cursor_at_start.x {
+                            cursor_moved_after = Some(started.elapsed());
+                        }
+                        if window.outer().left != before.left {
+                            break Some(started.elapsed());
+                        }
+                        if started.elapsed() > Duration::from_secs(2) {
+                            break None;
+                        }
+                        cx.background_executor()
+                            .timer(Duration::from_millis(1))
+                            .await;
+                    };
+                    waited = format!(
+                        " cursor moved after {cursor_moved_after:?}, window after {window_moved_after:?}, cursor {:?}, window {:?};",
+                        cursor(),
+                        window.outer()
+                    );
+                    press(VK_RETURN);
+                }
+            }
+            wait_until("keyboard move ended", cx, || !a_window_is_moving()).await;
+            let ended_after = started.elapsed();
+            cx.background_executor()
+                .timer(Duration::from_millis(300))
+                .await;
+            let after = window.outer();
+            println!(
+                "{round} {variant}: {} from {before:?} to {after:?}, cursor from {cursor_at_start:?} to {:?}, ended after {ended_after:?}, typed {:?};{waited}",
+                if after.left > before.left {
+                    "MOVED"
+                } else {
+                    "STAYED"
+                },
+                cursor(),
+                window.typed.borrow()
+            );
+            window.close(cx);
+        }
+    }
 }
 
 pub async fn dragging_the_title_bar_moves_the_window(cx: &mut AsyncApp) {

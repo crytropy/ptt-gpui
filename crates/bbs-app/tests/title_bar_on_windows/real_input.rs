@@ -118,6 +118,20 @@ pub fn press(pressed: VIRTUAL_KEY) {
     send(key(pressed, KEYEVENTF_KEYUP));
 }
 
+pub fn press_in_one_call(pressed: &[VIRTUAL_KEY]) {
+    let events: Vec<INPUT> = pressed
+        .iter()
+        .flat_map(|pressed| {
+            [
+                key(*pressed, KEYBD_EVENT_FLAGS(0)),
+                key(*pressed, KEYEVENTF_KEYUP),
+            ]
+        })
+        .collect();
+    let accepted = unsafe { SendInput(&events, size_of::<INPUT>() as i32) };
+    assert_eq!(accepted as usize, events.len(), "Windows refused the input");
+}
+
 pub fn press_with_the_windows_key(arrow: VIRTUAL_KEY) {
     send(key(VK_LWIN, KEYEVENTF_EXTENDEDKEY));
     send(key(arrow, KEYEVENTF_EXTENDEDKEY));

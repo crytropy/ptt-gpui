@@ -27,6 +27,10 @@ fn main() {
         gpui_kit::init(cx);
         bbs_app::bundled_font::install(cx).expect("the bundled font loads");
         cx.spawn(async move |cx| {
+            if std::env::var_os("DIAGNOSE_THE_KEYBOARD_MOVE").is_some() {
+                mouse_and_keys::diagnose_the_keyboard_move(cx).await;
+                exit(0);
+            }
             hit_test::windows_knows_every_part_of_the_title_bar(cx).await;
             hit_test::the_buttons_stay_above_every_dialog(cx).await;
             hit_test::the_window_resizes_at_every_edge(cx).await;
