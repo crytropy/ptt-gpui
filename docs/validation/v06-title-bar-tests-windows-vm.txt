@@ -1,6 +1,6 @@
 # scripts/windows-vm.sh, Parallels VM (Windows 11, display scale 200%, work area 2218x1200), 2026-12-21, for #93.
 # The title_bar_on_windows test program was built once per commit and then started again and again.
-# The tracing code is in the commits named below, which are in the pull request of #93 and not on main.
+# The tracing code is in commits 5160199 and 1996e6a, which are in the pull request of #93 and not on main.
 
 ## main (commit b71ea31), 20 runs: 7 red
 
@@ -48,7 +48,7 @@ red: 7 of 20
 
 ## The keyboard move: messages of one move that worked and one that did not (commit 5160199)
 
-# 25 moves, each started 10 ms after the move began: 24 moved, 1 stayed.
+# 25 moves, with Right and Enter pressed as soon as the test saw the move begin: 24 moved, 1 stayed.
 # "queue" is a message the move loop took from the queue, "sent" one sent to the window; times are since the trace started.
 
 0: MOVED from RECT { left: 136, top: -6, right: 2082, bottom: 1207 } to RECT { left: 158, top: 0, right: 2104, bottom: 1213 }, cursor POINT { x: 1007, y: 26 }, typed []
@@ -224,7 +224,7 @@ run 19 exit 0 after 86 s
 run 20 exit 0 after 87 s
 red: 0 of 20
 
-## The changed tests when Move in the system menu sends SC_SIZE (commit b6ce990, not merged)
+## The changed tests (commit 40d7ef8) with system_menu.rs changed to send SC_SIZE when Move is chosen; that change was not kept
 
 thread 'main' (3272) panicked at crates\bbs-app\tests\title_bar_on_windows\test_window.rs:249:9:
 no window moved right by the arrow key
