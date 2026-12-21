@@ -153,7 +153,7 @@ pub async fn use_microsoft_bopomofo(cx: &mut AsyncApp) -> bool {
     let opens = typing.window.opens_its_input_method(cx).await;
     if !opens {
         println!(
-            "::warning::skipped: Microsoft Bopomofo is registered here but does not open; run scripts/windows-vm.sh"
+            "::warning::skipped: Microsoft Bopomofo is registered here but does not open; run scripts/windows-test.sh"
         );
     }
     opens

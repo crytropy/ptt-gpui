@@ -2,8 +2,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-vm=${WINDOWS_VM:-Windows 11}
-lock=$HOME/Library/Caches/ptt-gpui-windows-vm.lock
+run_on_windows=${WIN_TEST:-$HOME/dev/index-home/tools/win-test.sh}
 commit=$(git rev-parse HEAD)
 command=${1:-'cargo test --locked --workspace --no-fail-fast
 $workspace = $LASTEXITCODE
@@ -15,12 +14,12 @@ if [[ -n $(git status --porcelain) ]]; then
   exit 1
 fi
 
-script="
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-\$ProgressPreference = 'SilentlyContinue'
+folder=$(mktemp -d)
+trap 'rm -r "$folder"' EXIT
+cat > "$folder/ptt-gpui.ps1" <<SCRIPT
 \$env:CLAUDECODE = '1'
 \$env:CARGO_TERM_COLOR = 'never'
-\$clone = Join-Path \$env:TEMP 'ptt-gpui-agent'
+\$clone = 'C:\\src\\ptt-gpui'
 if (-not (Test-Path \$clone)) { git init -q \$clone }
 Set-Location \$clone
 foreach (\$wait in 5, 15, 0) {
@@ -36,11 +35,5 @@ git checkout -q --detach $commit
 if (\$LASTEXITCODE) { 'This commit is not on GitHub yet: push it first.'; exit 1 }
 $command
 exit \$LASTEXITCODE
-"
-run_standard_input='[Console]::InputEncoding = [Text.Encoding]::UTF8
-& ([ScriptBlock]::Create([Console]::In.ReadToEnd()))'
-encoded=$(iconv -f utf-8 -t utf-16le <<< "$run_standard_input" | base64 | tr -d '\n')
-if ! lockf -k -s -t 0 "$lock" true; then
-  echo 'Another run is using the Windows machine; waiting for it to finish.' >&2
-fi
-lockf -k "$lock" prlctl exec "$vm" --current-user powershell -NoProfile -OutputFormat Text -EncodedCommand "$encoded" <<< "$script"
+SCRIPT
+bash "$run_on_windows" "$folder/ptt-gpui.ps1"
