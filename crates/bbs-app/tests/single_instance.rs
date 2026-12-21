@@ -18,7 +18,8 @@ use bbs_app::single_instance::{Claim, Doorbell, claim, names_of};
 
 const LONG_ENOUGH_TO_HEAR_A_RING: Duration = Duration::from_secs(10);
 const LONG_ENOUGH_FOR_AN_UNWANTED_RING: Duration = Duration::from_millis(500);
-const LONG_ENOUGH_TO_GIVE_UP: Duration = Duration::from_secs(10);
+const LONG_ENOUGH_TO_FINISH: Duration = Duration::from_secs(10);
+const LONG_ENOUGH_FOR_A_SLOW_FIRST: Duration = Duration::from_secs(4);
 const LONG_ENOUGH_TO_BE_WAITING: Duration = Duration::from_millis(500);
 const WELL_BEFORE_GIVING_UP: Duration = Duration::from_secs(3);
 const RING: &[u8] = b"\x07";
@@ -60,7 +61,7 @@ fn claim_in_the_background(name: &str) -> mpsc::Receiver<io::Result<Claim>> {
 
 fn assert_a_later_claim_is_heard(name: &str, rings: &mpsc::Receiver<()>) {
     let later = claim_in_the_background(name)
-        .recv_timeout(LONG_ENOUGH_TO_GIVE_UP)
+        .recv_timeout(LONG_ENOUGH_TO_FINISH)
         .expect("the later claim ended");
     assert!(matches!(later.unwrap(), Claim::AlreadyRunning));
     rings
@@ -185,10 +186,12 @@ fn a_first_that_hears_nothing_at_all_lets_every_later_start_open() {
     let _frozen = first(&name);
 
     for _ in 0..2 {
+        let started = Instant::now();
         let later = claim_in_the_background(&name)
-            .recv_timeout(LONG_ENOUGH_TO_GIVE_UP)
+            .recv_timeout(LONG_ENOUGH_TO_FINISH)
             .expect("the later claim gave up");
         assert_eq!(later.err().unwrap().kind(), io::ErrorKind::TimedOut);
+        assert!(started.elapsed() > LONG_ENOUGH_FOR_A_SLOW_FIRST);
     }
 }
 
@@ -213,7 +216,7 @@ fn a_caller_that_rang_and_left_before_the_first_listened_does_not_silence_the_do
         left.send(()).unwrap();
     });
     leaving
-        .recv_timeout(LONG_ENOUGH_TO_GIVE_UP)
+        .recv_timeout(LONG_ENOUGH_TO_FINISH)
         .expect("the caller could ring and leave");
 
     assert_a_later_claim_is_heard(&name, &rings_of(slow));
