@@ -154,23 +154,31 @@ fn cursor() -> POINT {
 }
 
 pub async fn diagnose_the_keyboard_move(cx: &mut AsyncApp) {
-    let mut shown_a_move = false;
-    for round in 0..25 {
+    let mut shown = Vec::new();
+    let mut stayed = [0, 0];
+    for round in 0..100 {
+        let mouse_stays = round % 2 == 1;
         let window = open_in_front(cx).await;
         let before = window.outer();
-        choose_from_the_system_menu(&window, MAXIMIZE_IN_THE_SYSTEM_MENU, cx).await;
-        wait_until("window maximized from the system menu", cx, || {
-            is_maximized(&window)
-        })
-        .await;
-        choose_from_the_system_menu(&window, RESTORE_IN_THE_SYSTEM_MENU, cx).await;
-        wait_until("window restored from the system menu", cx, || {
-            !is_maximized(&window) && window.outer() == before
-        })
-        .await;
+        let mut click_at = middle_of(&window, HTCAPTION);
+        let mut cancelled = String::new();
+        if mouse_stays {
+            choose_from_the_system_menu(&window, MOVE_IN_THE_SYSTEM_MENU, cx).await;
+            wait_until("keyboard move started", cx, a_window_is_moving).await;
+            click_at = cursor();
+            press(VK_ESCAPE);
+            wait_until("keyboard move cancelled", cx, || !a_window_is_moving()).await;
+            cancelled = format!(
+                ", cancelled at {:?} part {}, mouse was put at {click_at:?}",
+                window.outer(),
+                window.part_under_the_mouse(click_at)
+            );
+        }
 
         let trace = crate::trace::Trace::start(window.win32);
-        choose_from_the_system_menu(&window, MOVE_IN_THE_SYSTEM_MENU, cx).await;
+        open_the_system_menu(click_at, cx).await;
+        press(MOVE_IN_THE_SYSTEM_MENU);
+        wait_until("system menu closed", cx, || !a_menu_is_open()).await;
         wait_until("keyboard move started", cx, a_window_is_moving).await;
         crate::trace::note("the test sees the move".to_owned());
         press(VK_RIGHT);
@@ -185,20 +193,22 @@ pub async fn diagnose_the_keyboard_move(cx: &mut AsyncApp) {
         let lines = trace.finish();
         let after = window.outer();
         let moved = after.left > before.left;
+        stayed[usize::from(mouse_stays)] += usize::from(!moved);
         println!(
-            "{round}: {} from {before:?} to {after:?}, cursor {:?}, typed {:?}",
+            "{round} mouse stays {mouse_stays}: {} from {before:?} to {after:?}, cursor {:?}, typed {:?}{cancelled}",
             if moved { "MOVED" } else { "STAYED" },
             cursor(),
             window.typed.borrow()
         );
-        if !moved || !shown_a_move {
-            shown_a_move |= moved;
+        if !shown.contains(&(mouse_stays, moved)) {
+            shown.push((mouse_stays, moved));
             for line in lines {
                 println!("    {line}");
             }
         }
         window.close(cx);
     }
+    println!("stayed as it is now, with the mouse staying: {stayed:?} of 50 each");
 }
 
 pub async fn dragging_the_title_bar_moves_the_window(cx: &mut AsyncApp) {

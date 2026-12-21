@@ -3,8 +3,9 @@ use std::time::Instant;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CWPSTRUCT, CallNextHookEx, GetCursorPos, GetWindowThreadProcessId, HHOOK, MSG, PM_REMOVE,
-    SetWindowsHookExW, UnhookWindowsHookEx, WH_CALLWNDPROC, WH_GETMESSAGE, WINDOWPOS,
+    CWPSTRUCT, CallNextHookEx, GetCursorPos, GetWindowThreadProcessId, HHOOK, MSG, MSLLHOOKSTRUCT,
+    PM_REMOVE, SetWindowsHookExW, UnhookWindowsHookEx, WH_CALLWNDPROC, WH_GETMESSAGE, WH_MOUSE_LL,
+    WINDOWPOS,
 };
 
 thread_local! {
@@ -12,7 +13,7 @@ thread_local! {
     static STARTED: RefCell<Option<Instant>> = const { RefCell::new(None) };
 }
 
-pub struct Trace(HHOOK, HHOOK);
+pub struct Trace(HHOOK, HHOOK, HHOOK);
 
 fn cursor() -> POINT {
     let mut at = POINT::default();
@@ -88,6 +89,17 @@ unsafe extern "system" fn sent_to_the_window(code: i32, wparam: WPARAM, lparam: 
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
+unsafe extern "system" fn from_the_mouse(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code >= 0 {
+        let event = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
+        note(format!(
+            "mouse device {:#x} at {},{} flags {:#x} extra {:#x}",
+            wparam.0, event.pt.x, event.pt.y, event.flags, event.dwExtraInfo
+        ));
+    }
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
 impl Trace {
     pub fn start(window: HWND) -> Self {
         LINES.with(|lines| lines.borrow_mut().clear());
@@ -97,6 +109,7 @@ impl Trace {
             Self(
                 SetWindowsHookExW(WH_GETMESSAGE, Some(taken_from_the_queue), None, thread).unwrap(),
                 SetWindowsHookExW(WH_CALLWNDPROC, Some(sent_to_the_window), None, thread).unwrap(),
+                SetWindowsHookExW(WH_MOUSE_LL, Some(from_the_mouse), None, 0).unwrap(),
             )
         }
     }
@@ -105,6 +118,7 @@ impl Trace {
         unsafe {
             UnhookWindowsHookEx(self.0).unwrap();
             UnhookWindowsHookEx(self.1).unwrap();
+            UnhookWindowsHookEx(self.2).unwrap();
         }
         LINES.with(|lines| lines.take())
     }
