@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bbs_app::titled_window::{self, TITLE_BAR_HEIGHT};
 use gpui::{AsyncApp, TitlebarOptions, WindowOptions};
@@ -19,6 +19,8 @@ use crate::real_input::{
 use crate::test_window::{Dialog, TestWindow, wait_until};
 
 const LONG_ENOUGH_TO_SNAP: Duration = Duration::from_millis(1200);
+const LONG_ENOUGH_FOR_WINDOWS_TO_FOLLOW_THE_WINDOW_IN_FRONT: Duration = Duration::from_millis(1500);
+const LONG_ENOUGH_FOR_THE_MOUSE_TO_REACH_THE_TITLE_BAR: Duration = Duration::from_millis(500);
 const LEFT_PADDING_OF_THE_TITLE: f32 = 12.0;
 const MAXIMIZE_IN_THE_SYSTEM_MENU: VIRTUAL_KEY = VIRTUAL_KEY(b'X' as u16);
 const RESTORE_IN_THE_SYSTEM_MENU: VIRTUAL_KEY = VIRTUAL_KEY(b'R' as u16);
@@ -128,7 +130,14 @@ pub async fn the_system_menu_maximizes_restores_moves_and_closes(cx: &mut AsyncA
 
     choose_from_the_system_menu(&window, MOVE_IN_THE_SYSTEM_MENU, cx).await;
     wait_until("keyboard move started", cx, a_window_is_moving).await;
+    cx.background_executor()
+        .timer(LONG_ENOUGH_FOR_THE_MOUSE_TO_REACH_THE_TITLE_BAR)
+        .await;
     press(VK_RIGHT);
+    wait_until("window moved right by the arrow key", cx, || {
+        window.outer().left > before.left
+    })
+    .await;
     press(VK_RETURN);
     wait_until("keyboard move ended", cx, || !a_window_is_moving()).await;
     let after = window.outer();
@@ -145,70 +154,6 @@ pub async fn the_system_menu_maximizes_restores_moves_and_closes(cx: &mut AsyncA
     })
     .await;
     println!("the system menu maximized, restored, moved and closed the window");
-}
-
-fn cursor() -> POINT {
-    let mut at = POINT::default();
-    unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut at).unwrap() };
-    at
-}
-
-pub async fn diagnose_the_keyboard_move(cx: &mut AsyncApp) {
-    let mut shown = Vec::new();
-    let mut stayed = [0, 0];
-    for round in 0..100 {
-        let mouse_stays = round % 2 == 1;
-        let window = open_in_front(cx).await;
-        let before = window.outer();
-        let mut click_at = middle_of(&window, HTCAPTION);
-        let mut cancelled = String::new();
-        if mouse_stays {
-            choose_from_the_system_menu(&window, MOVE_IN_THE_SYSTEM_MENU, cx).await;
-            wait_until("keyboard move started", cx, a_window_is_moving).await;
-            click_at = cursor();
-            press(VK_ESCAPE);
-            wait_until("keyboard move cancelled", cx, || !a_window_is_moving()).await;
-            cancelled = format!(
-                ", cancelled at {:?} part {}, mouse was put at {click_at:?}",
-                window.outer(),
-                window.part_under_the_mouse(click_at)
-            );
-        }
-
-        let trace = crate::trace::Trace::start(window.win32);
-        open_the_system_menu(click_at, cx).await;
-        press(MOVE_IN_THE_SYSTEM_MENU);
-        wait_until("system menu closed", cx, || !a_menu_is_open()).await;
-        wait_until("keyboard move started", cx, a_window_is_moving).await;
-        crate::trace::note("the test sees the move".to_owned());
-        press(VK_RIGHT);
-        crate::trace::note("the test pressed Right".to_owned());
-        press(VK_RETURN);
-        crate::trace::note("the test pressed Enter".to_owned());
-        wait_until("keyboard move ended", cx, || !a_window_is_moving()).await;
-        crate::trace::note("the test sees the end".to_owned());
-        cx.background_executor()
-            .timer(Duration::from_millis(300))
-            .await;
-        let lines = trace.finish();
-        let after = window.outer();
-        let moved = after.left > before.left;
-        stayed[usize::from(mouse_stays)] += usize::from(!moved);
-        println!(
-            "{round} mouse stays {mouse_stays}: {} from {before:?} to {after:?}, cursor {:?}, typed {:?}{cancelled}",
-            if moved { "MOVED" } else { "STAYED" },
-            cursor(),
-            window.typed.borrow()
-        );
-        if !shown.contains(&(mouse_stays, moved)) {
-            shown.push((mouse_stays, moved));
-            for line in lines {
-                println!("    {line}");
-            }
-        }
-        window.close(cx);
-    }
-    println!("stayed as it is now, with the mouse staying: {stayed:?} of 50 each");
 }
 
 pub async fn dragging_the_title_bar_moves_the_window(cx: &mut AsyncApp) {
@@ -305,6 +250,22 @@ pub async fn the_buttons_minimize_maximize_restore_and_close(
     );
 }
 
+async fn stay_in_front(window: &TestWindow, cx: &mut AsyncApp) {
+    loop {
+        let since = Instant::now();
+        wait_until("window staying in front", cx, || {
+            !window.is_in_front()
+                || since.elapsed() >= LONG_ENOUGH_FOR_WINDOWS_TO_FOLLOW_THE_WINDOW_IN_FRONT
+        })
+        .await;
+        if window.is_in_front() {
+            return;
+        }
+        press(VK_ESCAPE);
+        window.bring_to_front(cx).await;
+    }
+}
+
 async fn placements_after(
     arrows: &[VIRTUAL_KEY],
     options: WindowOptions,
@@ -312,144 +273,18 @@ async fn placements_after(
 ) -> Vec<String> {
     let window = TestWindow::open_in_front(options, cx).await;
     window.place_at((100, 60), (800, 560));
+    stay_in_front(&window, cx).await;
     let mut placements = vec![window.placement()];
     for arrow in arrows {
         press_with_the_windows_key(*arrow);
         cx.background_executor().timer(LONG_ENOUGH_TO_SNAP).await;
         placements.push(window.placement());
         if !window.is_in_front() && !is_minimized(&window) {
-            press(VK_ESCAPE);
-            window.bring_to_front(cx).await;
+            stay_in_front(&window, cx).await;
         }
     }
     window.close(cx);
     placements
-}
-
-fn window_in_front(own: &TestWindow) -> String {
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetClassNameW, GetForegroundWindow, GetWindowTextW,
-    };
-    let front = unsafe { GetForegroundWindow() };
-    if front == own.win32 {
-        return "own".to_owned();
-    }
-    let mut class = [0u16; 128];
-    let mut title = [0u16; 128];
-    let class_length = unsafe { GetClassNameW(front, &mut class) } as usize;
-    let title_length = unsafe { GetWindowTextW(front, &mut title) } as usize;
-    format!(
-        "{:?} {:?}",
-        String::from_utf16_lossy(&class[..class_length]),
-        String::from_utf16_lossy(&title[..title_length])
-    )
-}
-
-async fn watch_the_shell(window: &TestWindow, why: &str, cx: &mut AsyncApp) {
-    let started = std::time::Instant::now();
-    let mut last = window_in_front(window);
-    while started.elapsed() < Duration::from_millis(1500) {
-        cx.background_executor()
-            .timer(Duration::from_millis(5))
-            .await;
-        let now = window_in_front(window);
-        if now != last {
-            println!("    {why} +{:?}: {now}", started.elapsed());
-            last = now;
-        }
-    }
-}
-
-async fn traced_placements_after(
-    arrows: &[VIRTUAL_KEY],
-    options: WindowOptions,
-    calm: bool,
-    dropped: &mut Vec<String>,
-    cx: &mut AsyncApp,
-) -> Vec<String> {
-    let opening = std::time::Instant::now();
-    let window = TestWindow::open_in_front(options, cx).await;
-    window.place_at((100, 60), (800, 560));
-    let opened = std::time::Instant::now();
-    let mut dismissed: Option<std::time::Instant> = None;
-    let mut placements = vec![window.placement()];
-    println!("  opened in {:?}", opening.elapsed());
-    if calm {
-        watch_the_shell(&window, "after opening", cx).await;
-    }
-    for arrow in arrows {
-        let started = std::time::Instant::now();
-        let mut last = (window.placement(), window_in_front(&window));
-        let context = format!(
-            "{arrow:?} calm {calm}, {:?} after opening, {:?} after Esc, from {last:?}",
-            opened.elapsed(),
-            dismissed.map(|dismissed| dismissed.elapsed())
-        );
-        println!("  {context}");
-        press_with_the_windows_key(*arrow);
-        while started.elapsed() < LONG_ENOUGH_TO_SNAP {
-            cx.background_executor()
-                .timer(Duration::from_millis(5))
-                .await;
-            let now = (window.placement(), window_in_front(&window));
-            if now != last {
-                println!("    +{:?}: {now:?}", started.elapsed());
-                last = now;
-            }
-        }
-        if window.placement() == placements[placements.len() - 1] {
-            println!("  DROPPED {context}");
-            dropped.push(context);
-        }
-        placements.push(window.placement());
-        if !window.is_in_front() && !is_minimized(&window) {
-            println!("  not in front: Esc");
-            press(VK_ESCAPE);
-            window.bring_to_front(cx).await;
-            dismissed = Some(std::time::Instant::now());
-            if calm {
-                watch_the_shell(&window, "after Esc", cx).await;
-            }
-        }
-    }
-    window.close(cx);
-    placements
-}
-
-pub async fn diagnose_the_windows_key_and_arrows(cx: &mut AsyncApp) {
-    let mut dropped = Vec::new();
-    for round in 0..28 {
-        let calm = round % 2 == 1;
-        for arrows in [
-            &[VK_LEFT, VK_UP, VK_DOWN][..],
-            &[VK_LEFT, VK_RIGHT, VK_RIGHT],
-            &[VK_RIGHT, VK_DOWN],
-            &[VK_UP, VK_DOWN, VK_DOWN],
-            &[VK_UP, VK_LEFT],
-        ] {
-            let own = cx.update(|cx| titled_window::options(cx));
-            let system = cx.update(|cx| WindowOptions {
-                titlebar: Some(TitlebarOptions::default()),
-                window_bounds: titled_window::options(cx).window_bounds,
-                ..Default::default()
-            });
-            println!("round {round} {arrows:?} own");
-            let with_own_title_bar =
-                traced_placements_after(arrows, own, calm, &mut dropped, cx).await;
-            println!("round {round} {arrows:?} system");
-            let with_system_title_bar =
-                traced_placements_after(arrows, system, calm, &mut dropped, cx).await;
-            println!(
-                "round {round} {arrows:?}: {} {with_own_title_bar:?} {with_system_title_bar:?}",
-                if with_own_title_bar == with_system_title_bar {
-                    "SAME"
-                } else {
-                    "DIFFERENT"
-                }
-            );
-        }
-    }
-    println!("dropped {}: {dropped:#?}", dropped.len());
 }
 
 pub async fn windows_key_and_arrows_work_as_with_a_system_title_bar(cx: &mut AsyncApp) {
