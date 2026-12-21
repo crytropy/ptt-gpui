@@ -8,6 +8,8 @@ mod mouse_and_keys;
 mod real_input;
 #[cfg(windows)]
 mod test_window;
+#[cfg(windows)]
+mod trace;
 
 #[cfg(windows)]
 fn main() {
@@ -16,7 +18,7 @@ fn main() {
 
     use test_window::Dialog;
 
-    const WHOLE_TEST_TIMEOUT: Duration = Duration::from_secs(600);
+    const WHOLE_TEST_TIMEOUT: Duration = Duration::from_secs(3600);
 
     std::thread::spawn(|| {
         std::thread::sleep(WHOLE_TEST_TIMEOUT);

@@ -14,7 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCWSTR, w};
 
 use crate::real_input::{
-    click, double_click, drag, press, press_in_one_call, press_with_the_windows_key, right_click,
+    click, double_click, drag, press, press_with_the_windows_key, right_click,
 };
 use crate::test_window::{Dialog, TestWindow, wait_until};
 
@@ -154,64 +154,50 @@ fn cursor() -> POINT {
 }
 
 pub async fn diagnose_the_keyboard_move(cx: &mut AsyncApp) {
-    for round in 0..10 {
-        for variant in ["together", "one call", "waited"] {
-            let window = open_in_front(cx).await;
-            let before = window.outer();
-            choose_from_the_system_menu(&window, MOVE_IN_THE_SYSTEM_MENU, cx).await;
-            wait_until("keyboard move started", cx, a_window_is_moving).await;
-            let cursor_at_start = cursor();
-            let started = std::time::Instant::now();
-            let mut waited = String::new();
-            match variant {
-                "together" => {
-                    press(VK_RIGHT);
-                    press(VK_RETURN);
-                }
-                "one call" => press_in_one_call(&[VK_RIGHT, VK_RETURN]),
-                _ => {
-                    press(VK_RIGHT);
-                    let mut cursor_moved_after = None;
-                    let window_moved_after = loop {
-                        if cursor_moved_after.is_none() && cursor().x != cursor_at_start.x {
-                            cursor_moved_after = Some(started.elapsed());
-                        }
-                        if window.outer().left != before.left {
-                            break Some(started.elapsed());
-                        }
-                        if started.elapsed() > Duration::from_secs(2) {
-                            break None;
-                        }
-                        cx.background_executor()
-                            .timer(Duration::from_millis(1))
-                            .await;
-                    };
-                    waited = format!(
-                        " cursor moved after {cursor_moved_after:?}, window after {window_moved_after:?}, cursor {:?}, window {:?};",
-                        cursor(),
-                        window.outer()
-                    );
-                    press(VK_RETURN);
-                }
+    let mut shown_a_move = false;
+    for round in 0..25 {
+        let window = open_in_front(cx).await;
+        let before = window.outer();
+        choose_from_the_system_menu(&window, MAXIMIZE_IN_THE_SYSTEM_MENU, cx).await;
+        wait_until("window maximized from the system menu", cx, || {
+            is_maximized(&window)
+        })
+        .await;
+        choose_from_the_system_menu(&window, RESTORE_IN_THE_SYSTEM_MENU, cx).await;
+        wait_until("window restored from the system menu", cx, || {
+            !is_maximized(&window) && window.outer() == before
+        })
+        .await;
+
+        let trace = crate::trace::Trace::start(window.win32);
+        choose_from_the_system_menu(&window, MOVE_IN_THE_SYSTEM_MENU, cx).await;
+        wait_until("keyboard move started", cx, a_window_is_moving).await;
+        crate::trace::note("the test sees the move".to_owned());
+        press(VK_RIGHT);
+        crate::trace::note("the test pressed Right".to_owned());
+        press(VK_RETURN);
+        crate::trace::note("the test pressed Enter".to_owned());
+        wait_until("keyboard move ended", cx, || !a_window_is_moving()).await;
+        crate::trace::note("the test sees the end".to_owned());
+        cx.background_executor()
+            .timer(Duration::from_millis(300))
+            .await;
+        let lines = trace.finish();
+        let after = window.outer();
+        let moved = after.left > before.left;
+        println!(
+            "{round}: {} from {before:?} to {after:?}, cursor {:?}, typed {:?}",
+            if moved { "MOVED" } else { "STAYED" },
+            cursor(),
+            window.typed.borrow()
+        );
+        if !moved || !shown_a_move {
+            shown_a_move |= moved;
+            for line in lines {
+                println!("    {line}");
             }
-            wait_until("keyboard move ended", cx, || !a_window_is_moving()).await;
-            let ended_after = started.elapsed();
-            cx.background_executor()
-                .timer(Duration::from_millis(300))
-                .await;
-            let after = window.outer();
-            println!(
-                "{round} {variant}: {} from {before:?} to {after:?}, cursor from {cursor_at_start:?} to {:?}, ended after {ended_after:?}, typed {:?};{waited}",
-                if after.left > before.left {
-                    "MOVED"
-                } else {
-                    "STAYED"
-                },
-                cursor(),
-                window.typed.borrow()
-            );
-            window.close(cx);
         }
+        window.close(cx);
     }
 }
 
@@ -349,47 +335,71 @@ fn window_in_front(own: &TestWindow) -> String {
     )
 }
 
+async fn watch_the_shell(window: &TestWindow, why: &str, cx: &mut AsyncApp) {
+    let started = std::time::Instant::now();
+    let mut last = window_in_front(window);
+    while started.elapsed() < Duration::from_millis(1500) {
+        cx.background_executor()
+            .timer(Duration::from_millis(5))
+            .await;
+        let now = window_in_front(window);
+        if now != last {
+            println!("    {why} +{:?}: {now}", started.elapsed());
+            last = now;
+        }
+    }
+}
+
 async fn traced_placements_after(
     arrows: &[VIRTUAL_KEY],
     options: WindowOptions,
+    calm: bool,
+    dropped: &mut Vec<String>,
     cx: &mut AsyncApp,
 ) -> Vec<String> {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LWIN};
-    let opened = std::time::Instant::now();
+    let opening = std::time::Instant::now();
     let window = TestWindow::open_in_front(options, cx).await;
     window.place_at((100, 60), (800, 560));
+    let opened = std::time::Instant::now();
+    let mut dismissed: Option<std::time::Instant> = None;
     let mut placements = vec![window.placement()];
-    println!(
-        "  opened in {:?}, at {}, Win down: {}",
-        opened.elapsed(),
-        placements[0],
-        unsafe { GetAsyncKeyState(i32::from(VK_LWIN.0)) } < 0
-    );
+    println!("  opened in {:?}", opening.elapsed());
+    if calm {
+        watch_the_shell(&window, "after opening", cx).await;
+    }
     for arrow in arrows {
         let started = std::time::Instant::now();
         let mut last = (window.placement(), window_in_front(&window));
-        println!("  {arrow:?} before: {last:?}");
-        let mut at_the_usual_time = None;
+        let context = format!(
+            "{arrow:?} calm {calm}, {:?} after opening, {:?} after Esc, from {last:?}",
+            opened.elapsed(),
+            dismissed.map(|dismissed| dismissed.elapsed())
+        );
+        println!("  {context}");
         press_with_the_windows_key(*arrow);
-        while started.elapsed() < LONG_ENOUGH_TO_SNAP * 2 {
+        while started.elapsed() < LONG_ENOUGH_TO_SNAP {
             cx.background_executor()
-                .timer(Duration::from_millis(10))
+                .timer(Duration::from_millis(5))
                 .await;
             let now = (window.placement(), window_in_front(&window));
             if now != last {
-                println!("  {arrow:?} +{:?}: {now:?}", started.elapsed());
+                println!("    +{:?}: {now:?}", started.elapsed());
                 last = now;
             }
-            if started.elapsed() >= LONG_ENOUGH_TO_SNAP && at_the_usual_time.is_none() {
-                at_the_usual_time = Some(window.placement());
-            }
         }
-        println!("  {arrow:?} at the usual time: {at_the_usual_time:?}");
+        if window.placement() == placements[placements.len() - 1] {
+            println!("  DROPPED {context}");
+            dropped.push(context);
+        }
         placements.push(window.placement());
         if !window.is_in_front() && !is_minimized(&window) {
             println!("  not in front: Esc");
             press(VK_ESCAPE);
             window.bring_to_front(cx).await;
+            dismissed = Some(std::time::Instant::now());
+            if calm {
+                watch_the_shell(&window, "after Esc", cx).await;
+            }
         }
     }
     window.close(cx);
@@ -397,7 +407,9 @@ async fn traced_placements_after(
 }
 
 pub async fn diagnose_the_windows_key_and_arrows(cx: &mut AsyncApp) {
-    for round in 0..3 {
+    let mut dropped = Vec::new();
+    for round in 0..28 {
+        let calm = round % 2 == 1;
         for arrows in [
             &[VK_LEFT, VK_UP, VK_DOWN][..],
             &[VK_LEFT, VK_RIGHT, VK_RIGHT],
@@ -412,9 +424,11 @@ pub async fn diagnose_the_windows_key_and_arrows(cx: &mut AsyncApp) {
                 ..Default::default()
             });
             println!("round {round} {arrows:?} own");
-            let with_own_title_bar = traced_placements_after(arrows, own, cx).await;
+            let with_own_title_bar =
+                traced_placements_after(arrows, own, calm, &mut dropped, cx).await;
             println!("round {round} {arrows:?} system");
-            let with_system_title_bar = traced_placements_after(arrows, system, cx).await;
+            let with_system_title_bar =
+                traced_placements_after(arrows, system, calm, &mut dropped, cx).await;
             println!(
                 "round {round} {arrows:?}: {} {with_own_title_bar:?} {with_system_title_bar:?}",
                 if with_own_title_bar == with_system_title_bar {
@@ -425,6 +439,7 @@ pub async fn diagnose_the_windows_key_and_arrows(cx: &mut AsyncApp) {
             );
         }
     }
+    println!("dropped {}: {dropped:#?}", dropped.len());
 }
 
 pub async fn windows_key_and_arrows_work_as_with_a_system_title_bar(cx: &mut AsyncApp) {
