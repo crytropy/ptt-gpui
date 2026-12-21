@@ -200,3 +200,32 @@ round 14 [VIRTUAL_KEY(37), VIRTUAL_KEY(38), VIRTUAL_KEY(40)] system
     +695.482166ms: ("111,60 to 889,609", "\"Progman\" \"Program Manager\"")
   DROPPED VIRTUAL_KEY(37) calm false, 61.5µs after opening, None after Esc, from ("111,60 to 889,609", "own")
 
+## The changed tests (commit 40d7ef8), 20 runs: 0 red
+
+run 1 exit 0 after 88 s
+run 2 exit 0 after 86 s
+run 3 exit 0 after 86 s
+run 4 exit 0 after 88 s
+run 5 exit 0 after 89 s
+run 6 exit 0 after 84 s
+run 7 exit 0 after 84 s
+run 8 exit 0 after 85 s
+run 9 exit 0 after 84 s
+run 10 exit 0 after 86 s
+run 11 exit 0 after 87 s
+run 12 exit 0 after 86 s
+run 13 exit 0 after 89 s
+run 14 exit 0 after 84 s
+run 15 exit 0 after 84 s
+run 16 exit 0 after 86 s
+run 17 exit 0 after 86 s
+run 18 exit 0 after 86 s
+run 19 exit 0 after 86 s
+run 20 exit 0 after 87 s
+red: 0 of 20
+
+## The changed tests when Move in the system menu sends SC_SIZE (commit b6ce990, not merged)
+
+thread 'main' (3272) panicked at crates\bbs-app\tests\title_bar_on_windows\test_window.rs:249:9:
+no window moved right by the arrow key
+exit -1073740791
