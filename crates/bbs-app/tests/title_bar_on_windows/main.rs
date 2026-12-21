@@ -27,6 +27,7 @@ fn main() {
         gpui_kit::init(cx);
         bbs_app::bundled_font::install(cx).expect("the bundled font loads");
         cx.spawn(async move |cx| {
+            let _keeps_the_program_open = test_window::TestWindow::open_hidden(cx).await;
             if std::env::var_os("DIAGNOSE_THE_WINDOWS_KEY").is_some() {
                 mouse_and_keys::diagnose_the_windows_key_and_arrows(cx).await;
                 exit(0);
