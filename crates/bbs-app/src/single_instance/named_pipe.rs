@@ -5,8 +5,9 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{
-    ERROR_ALREADY_EXISTS, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, HLOCAL,
-    INVALID_HANDLE_VALUE, LocalFree,
+    ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_NO_DATA,
+    ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, HLOCAL, INVALID_HANDLE_VALUE,
+    LocalFree, WIN32_ERROR,
 };
 use windows::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
@@ -34,6 +35,7 @@ const LONGEST_WAIT_FOR_THE_FIRST: Duration = Duration::from_secs(5);
 const LONGEST_SILENCE: Duration = Duration::from_secs(1);
 const PAUSE_BETWEEN_KNOCKS: Duration = Duration::from_millis(20);
 const LONGEST_PATH: usize = 32_768;
+const ROOM_FOR_UNREAD_BYTES: u32 = 64;
 const RING: &[u8] = b"\x07";
 const CAME_FORWARD: &[u8] = b"\x06";
 
@@ -62,14 +64,8 @@ pub fn claim(name: &str) -> io::Result<Claim> {
     let only_me = OnlyMe::new()?;
     let deadline = Instant::now() + LONGEST_WAIT_FOR_THE_FIRST;
     loop {
-        if let Some(claimed) = take_mutex(&names.mutex, &only_me)? {
-            return Ok(Claim::First(Doorbell {
-                pipe: listen(&names.pipe, &only_me)?,
-                _claimed: claimed,
-            }));
-        }
-        if ring(&names.pipe, deadline)? {
-            return Ok(Claim::AlreadyRunning);
+        if let Some(claim) = try_to_claim(&names, &only_me, deadline)? {
+            return Ok(claim);
         }
         if Instant::now() >= deadline {
             return Err(io::Error::new(
@@ -81,10 +77,28 @@ pub fn claim(name: &str) -> io::Result<Claim> {
     }
 }
 
+fn try_to_claim(names: &Names, only_me: &OnlyMe, deadline: Instant) -> io::Result<Option<Claim>> {
+    let Some(claimed) = take_mutex(&names.mutex, only_me)? else {
+        return Ok(ring(&names.pipe, deadline)?.then_some(Claim::AlreadyRunning));
+    };
+    match listen(&names.pipe, only_me) {
+        Ok(pipe) => Ok(Some(Claim::First(Doorbell {
+            pipe,
+            _claimed: claimed,
+        }))),
+        Err(error) if is_one_of(&error, &[ERROR_PIPE_BUSY, ERROR_ACCESS_DENIED]) => {
+            reach_the_first(&names.pipe)?;
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
 fn take_mutex(name: &str, only_me: &OnlyMe) -> io::Result<Option<OwnedHandle>> {
-    let mutex = unsafe { CreateMutexW(Some(&only_me.attributes()), false, &HSTRING::from(name)) }?;
+    let name = HSTRING::from(name);
+    let mutex = unsafe { CreateMutexW(Some(&only_me.attributes()), false, &name) };
     let already_exists = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
-    let mutex = unsafe { OwnedHandle::from_raw_handle(mutex.0) };
+    let mutex = unsafe { OwnedHandle::from_raw_handle(mutex?.0) };
     Ok((!already_exists).then_some(mutex))
 }
 
@@ -104,6 +118,10 @@ impl Doorbell {
         let pipe = HANDLE(self.pipe.as_raw_handle());
         loop {
             match unsafe { ConnectNamedPipe(pipe, None) } {
+                Err(error) if error.code() == ERROR_NO_DATA.to_hresult() => {
+                    unsafe { DisconnectNamedPipe(pipe) }?;
+                    continue;
+                }
                 Err(error) if error.code() != ERROR_PIPE_CONNECTED.to_hresult() => {
                     return Err(error.into());
                 }
@@ -183,8 +201,8 @@ fn listen(pipe: &str, only_me: &OnlyMe) -> io::Result<File> {
             PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
             PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
             1,
-            0,
-            0,
+            ROOM_FOR_UNREAD_BYTES,
+            ROOM_FOR_UNREAD_BYTES,
             0,
             Some(&only_me.attributes()),
         )
@@ -196,23 +214,9 @@ fn listen(pipe: &str, only_me: &OnlyMe) -> io::Result<File> {
 }
 
 fn ring(pipe: &str, deadline: Instant) -> io::Result<bool> {
-    let mut door = loop {
-        match File::options().read(true).write(true).open(pipe) {
-            Ok(door) => break door,
-            Err(error) if Instant::now() < deadline && is_not_listening_yet(&error) => {
-                sleep(PAUSE_BETWEEN_KNOCKS);
-            }
-            Err(error) => return Err(error),
-        }
+    let Some((mut door, first)) = reach_the_first(pipe)? else {
+        return Ok(false);
     };
-    let mut first = 0;
-    unsafe { GetNamedPipeServerProcessId(HANDLE(door.as_raw_handle()), &mut first) }?;
-    if !is_this_program_for_this_user(first)? {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "another program holds the door",
-        ));
-    }
     let _ = unsafe { AllowSetForegroundWindow(first) };
     if door.write_all(RING).is_err() {
         return Ok(false);
@@ -223,9 +227,32 @@ fn ring(pipe: &str, deadline: Instant) -> io::Result<bool> {
         && answer == CAME_FORWARD)
 }
 
-fn is_not_listening_yet(error: &io::Error) -> bool {
-    error.kind() == io::ErrorKind::NotFound
-        || error.raw_os_error() == Some(ERROR_PIPE_BUSY.0 as i32)
+fn reach_the_first(pipe: &str) -> io::Result<Option<(File, u32)>> {
+    let door = match File::options().read(true).write(true).open(pipe) {
+        Ok(door) => door,
+        Err(error) if is_one_of(&error, &[ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY]) => {
+            return Ok(None);
+        }
+        Err(error) => return Err(error),
+    };
+    let mut first = 0;
+    if unsafe { GetNamedPipeServerProcessId(HANDLE(door.as_raw_handle()), &mut first) }.is_err() {
+        return Ok(None);
+    }
+    match is_this_program_for_this_user(first) {
+        Ok(true) => Ok(Some((door, first))),
+        Ok(false) => Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "another program holds the door",
+        )),
+        Err(_) => Ok(None),
+    }
+}
+
+fn is_one_of(error: &io::Error, expected: &[WIN32_ERROR]) -> bool {
+    expected
+        .iter()
+        .any(|expected| error.raw_os_error() == Some(expected.0 as i32))
 }
 
 fn is_this_program_for_this_user(process: u32) -> io::Result<bool> {
