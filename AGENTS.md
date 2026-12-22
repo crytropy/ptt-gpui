@@ -25,6 +25,18 @@ This repo skips `~/dev/CLAUDE.md` and `index-home` (`.claude/settings.json`); th
 - herdr worktrees live in `~/dev/_worktrees/<repo>/<branch>`. Work only in your own; the others belong to other sessions.
 - Keep `~/dev/*-secrets` closed.
 
+## Merging pull requests
+
+`main` has required checks and no merge queue.
+
+- Door is two-way: once the PR is open, run `gh pr merge <n> --repo crytropy/ptt-gpui --squash --auto`. GitHub merges it when the checks pass and deletes the branch.
+- Door is one-way or unclear: leave `--auto` off and ask the user.
+- After `--auto`, run `bash ~/dev/index-home/tools/watch-pr.sh crytropy/ptt-gpui <n>` in the background, as the whole command: with anything before or after it, it stays in the Mac sandbox and only ever prints `還沒結果`. The work is finished when it prints `MERGED`.
+  - `紅了：<check>`: fix it, push, run the script again.
+  - `CONFLICTING`: merge `origin/main`, resolve, run `scripts/check.sh`, push, run the script again.
+  - `CLOSED`: stop and ask the user.
+  - `還沒結果`: run the script again.
+
 ## Dependabot
 
 The user merges Dependabot PRs by hand. Before that, report on each: who publishes it, breaking changes in a major version, CI result, and any CI step that got much slower.
