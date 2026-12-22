@@ -1,6 +1,7 @@
 use bbs_app::{
     site_form::{
-        ADDRESS_FIELD, CANCEL_BUTTON, FORM_ERROR, PASSWORD_FIELD, SAVE_BUTTON, SAVE_PASSWORD_BOX,
+        ACCOUNT_FIELD, ADDRESS_FIELD, AUTO_LOGIN_BOX, CANCEL_BUTTON, FORM_ERROR, PASSWORD_FIELD,
+        SAVE_BUTTON, SAVE_PASSWORD_BOX,
     },
     site_list::{ADD_BUTTON, UNREADABLE_PASSWORD},
     site_removal::{KEEP_BUTTON, REMOVAL_ERROR, REMOVE_BUTTON},
@@ -354,4 +355,98 @@ fn a_site_that_cannot_be_used_is_mentioned_and_survives_changes(cx: &mut TestApp
     assert!(program.shows(PROBLEM));
     let file = fs::read_to_string(&program.path).unwrap();
     assert!(file.contains("connection = \"ssh\""), "{file}");
+}
+
+#[gpui::test]
+fn automatic_login_is_saved_only_with_an_account_and_a_password(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.click(&format!("編輯 {PTT}"));
+    program.click_on(AUTO_LOGIN_BOX);
+    let refused = |program: &mut Program, why: &str| {
+        program.click_on(SAVE_BUTTON);
+        assert!(program.shows(FORM_ERROR), "{why}");
+        assert_eq!(program.settings(), Settings::default(), "{why}");
+    };
+    refused(&mut program, "no account");
+    for account in ["Noir 3068", "帳號"] {
+        program.type_into(ACCOUNT_FIELD, account);
+        assert!(!program.shows(FORM_ERROR));
+        refused(&mut program, account);
+    }
+    program.type_into(ACCOUNT_FIELD, "Noir3068");
+    refused(&mut program, "no password");
+    program.click_on(SAVE_PASSWORD_BOX);
+    program.type_into(PASSWORD_FIELD, "hunter2");
+    program.click_on(SAVE_BUTTON);
+    assert!(!program.has_form());
+
+    let site = program.after_a_restart().site();
+    assert_eq!((site.account(), site.logs_in()), ("Noir3068", true));
+    let file = fs::read_to_string(&program.path).unwrap();
+    assert!(!file.contains("hunter2"), "{file}");
+
+    program.click(&format!("編輯 {PTT}"));
+    program.click_on(SAVE_PASSWORD_BOX);
+    program.click_on(SAVE_BUTTON);
+    assert!(program.shows(FORM_ERROR));
+    assert_eq!(program.kept.names(), [PTT]);
+    program.click_on(AUTO_LOGIN_BOX);
+    program.click_on(SAVE_BUTTON);
+    let site = program.after_a_restart().site();
+    assert_eq!((site.account(), site.logs_in()), ("Noir3068", false));
+}
+
+#[gpui::test]
+fn the_account_follows_the_site_to_a_new_address_but_the_password_does_not(
+    cx: &mut TestAppContext,
+) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.click(&format!("編輯 {PTT}"));
+    program.type_into(ACCOUNT_FIELD, "Noir3068");
+    program.click_on(AUTO_LOGIN_BOX);
+    program.click_on(SAVE_PASSWORD_BOX);
+    program.type_into(PASSWORD_FIELD, "hunter2");
+    program.click_on(SAVE_BUTTON);
+
+    program.click(&format!("編輯 {PTT}"));
+    program.type_into(ADDRESS_FIELD, OTHER);
+    program.click_on(SAVE_BUTTON);
+    assert!(program.shows(FORM_ERROR));
+    program.type_into(PASSWORD_FIELD, "swordfish");
+    program.click_on(SAVE_BUTTON);
+    let site = program.after_a_restart().site();
+    assert_eq!(site.address(), OTHER);
+    assert_eq!((site.account(), site.logs_in()), ("Noir3068", true));
+    assert_eq!(program.kept.names(), [OTHER]);
+}
+
+#[gpui::test]
+fn a_site_whose_automatic_login_was_turned_off_meanwhile_is_still_changed_and_removed(
+    cx: &mut TestAppContext,
+) {
+    let contents = format!(
+        "[[sites]]\naddress = \"{PTT}\"\nbbs_account = \"Noir3068\"\nauto_login = true\n\
+         [[sites]]\naddress = \"{OTHER}\"\n"
+    );
+    let mut program = Program::start_with(Some(&contents), true, cx);
+    let turn_off = |program: &mut Program| {
+        program.store.update(program.cx, |store, cx| {
+            store.change(|settings| settings.stop_logging_in_at(PTT), cx);
+        });
+    };
+    program.open_sites();
+    program.click(&format!("編輯 {PTT}"));
+    turn_off(&mut program);
+    program.click_on(SAVE_PASSWORD_BOX);
+    program.type_into(PASSWORD_FIELD, "hunter2");
+    program.click_on(SAVE_BUTTON);
+    assert_eq!(program.addresses(), [PTT, OTHER]);
+    assert!(program.settings().site().logs_in());
+
+    program.click(&format!("刪除 {PTT}"));
+    turn_off(&mut program);
+    program.click_on(REMOVE_BUTTON);
+    assert_eq!(program.addresses(), [OTHER]);
 }

@@ -41,6 +41,7 @@ struct LineThatHangsUpOnDrop {
     site: Site,
     upstream: Upstream,
     password_was_sent: bool,
+    person_has_sent: bool,
     _incoming: Task<()>,
 }
 
@@ -55,6 +56,7 @@ impl LineThatHangsUpOnDrop {
             site: destination.site.clone(),
             upstream: Upstream::new(connection.outgoing.clone()),
             password_was_sent: false,
+            person_has_sent: false,
             _incoming: follow(connection, destination.site.encoding(), model.clone(), cx),
         }
     }
@@ -82,21 +84,42 @@ impl Session {
 
     pub fn send(&mut self, bytes: Vec<u8>) {
         if self.status == ConnectionStatus::Connected {
+            self.line.person_has_sent = true;
             self.line.upstream.send_typed(bytes);
         }
     }
 
     pub fn send_password(&mut self, password: &Password, cx: &mut Context<Self>) {
-        if self.status == ConnectionStatus::Connected
+        let bytes = password.reveal().as_bytes().to_vec();
+        if self.send_the_only_password(bytes, cx) {
+            self.line.person_has_sent = true;
+        }
+    }
+
+    pub fn log_in_as(&mut self, account: &str) {
+        if self.status == ConnectionStatus::Connected {
+            self.line.upstream.send_typed(with_enter(account));
+        }
+    }
+
+    pub fn log_in_with(&mut self, password: &Password, cx: &mut Context<Self>) {
+        self.send_the_only_password(with_enter(password.reveal()), cx);
+    }
+
+    fn send_the_only_password(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) -> bool {
+        let may_send = self.status == ConnectionStatus::Connected
             && !self.is_pasting()
-            && !self.line.password_was_sent
-        {
+            && !self.line.password_was_sent;
+        if may_send {
             self.line.password_was_sent = true;
-            self.line
-                .upstream
-                .send_typed(password.reveal().as_bytes().to_vec());
+            self.line.upstream.send_typed(bytes);
             cx.notify();
         }
+        may_send
+    }
+
+    pub fn person_has_sent(&self) -> bool {
+        self.line.person_has_sent
     }
 
     pub fn password_was_sent(&self) -> bool {
@@ -119,6 +142,7 @@ impl Session {
     pub fn paste(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
         if self.status == ConnectionStatus::Connected {
             let encoding = self.line.site.encoding();
+            self.line.person_has_sent |= !bytes.is_empty();
             self.line.upstream.paste(bytes, encoding, cx);
             cx.notify();
         }
@@ -161,6 +185,10 @@ impl Session {
         }
         cx.notify();
     }
+}
+
+fn with_enter(text: &str) -> Vec<u8> {
+    format!("{text}\r").into_bytes()
 }
 
 fn follow(

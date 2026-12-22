@@ -144,6 +144,7 @@ fn run(launch: Launch, doorbell: Option<Doorbell>) {
                     let live = cx.new(|cx| {
                         let mut live = LiveWindow::new(session, window, cx);
                         live.give_settings(settings.clone(), passwords, cx);
+                        live.log_in_once(cx);
                         live
                     });
                     let grid = live.read(cx).grid().clone();

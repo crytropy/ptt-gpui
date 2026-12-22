@@ -10,6 +10,7 @@ use russh::{Channel, ChannelId, Pty};
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
 
+use super::Answer;
 use crate::ssh_endpoint::SshEndpoint;
 use crate::worker::spawn_on_own_runtime;
 
@@ -71,6 +72,15 @@ pub struct FakeSshServer {
 
 impl FakeSshServer {
     pub fn start(key: HostKey, log_in: LogIn, greeting: &[u8]) -> Self {
+        Self::start_answering(key, log_in, greeting, |_| Vec::new())
+    }
+
+    pub fn start_answering(
+        key: HostKey,
+        log_in: LogIn,
+        greeting: &[u8],
+        answer: impl Fn(&[u8]) -> Vec<u8> + Send + Sync + 'static,
+    ) -> Self {
         let observed = Shared::default();
         let stop = Arc::new(Notify::new());
         let (address_tx, address_rx) = std::sync::mpsc::channel();
@@ -79,6 +89,7 @@ impl FakeSshServer {
                 observed: observed.clone(),
                 log_in,
                 greeting: greeting.to_vec(),
+                answer: Arc::new(answer),
             };
             let stop = stop.clone();
             spawn_on_own_runtime(
@@ -181,6 +192,7 @@ struct FakeHandler {
     observed: Shared,
     log_in: LogIn,
     greeting: Vec<u8>,
+    answer: Answer,
 }
 
 impl FakeHandler {
@@ -277,13 +289,17 @@ impl server::Handler for FakeHandler {
 
     async fn data(
         &mut self,
-        _: ChannelId,
+        channel: ChannelId,
         data: &[u8],
-        _: &mut Session,
+        session: &mut Session,
     ) -> Result<(), Self::Error> {
         let (lock, changed) = &*self.observed;
         lock.lock().unwrap().upstream.extend_from_slice(data);
         changed.notify_all();
-        Ok(())
+        let answer = (self.answer)(data);
+        if answer.is_empty() {
+            return Ok(());
+        }
+        session.data(channel, answer)
     }
 }

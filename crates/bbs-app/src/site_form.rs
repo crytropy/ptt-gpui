@@ -18,13 +18,15 @@ use crate::{
     dialog_buttons::{KEY_CONTEXT, let_enter_press_the_focused_one},
     passwords::{Password, PasswordError, Passwords, SavedPassword},
     settings_store::SettingsStore,
-    site::{ConnectionKind, Encoding, SCHEME, Site},
+    site::{ConnectionKind, Encoding, LoginError, SCHEME, Site},
     site_changes::{PasswordChoice, SiteChangeError, put_site},
 };
 
 pub const ADDRESS_FIELD: &str = "site-address";
 pub const PASSWORD_FIELD: &str = "site-password";
 pub const SAVE_PASSWORD_BOX: &str = "save-password";
+pub const ACCOUNT_FIELD: &str = "bbs-account";
+pub const AUTO_LOGIN_BOX: &str = "auto-login";
 pub const FORM_ERROR: &str = "site-form-error";
 pub const SAVE_BUTTON: &str = "save-site";
 pub const CANCEL_BUTTON: &str = "cancel-site";
@@ -44,8 +46,10 @@ pub struct SiteForm {
     address: Entity<InputState>,
     saves_password: bool,
     password: Entity<InputState>,
+    account: Entity<InputState>,
+    logs_in: bool,
     error: Option<&'static str>,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 pub fn open(
@@ -109,7 +113,9 @@ impl SiteForm {
             SavedPassword::Unreadable => ("密碼", Some(UNREADABLE_PASSWORD)),
         };
         let password = cx.new(|cx| InputState::new(window, cx).masked(true).placeholder(hint));
-        let subscriptions = [&address, &password].map(|input| {
+        let typed_account = replacing.as_ref().map_or("", Site::account).to_owned();
+        let account = cx.new(|cx| InputState::new(window, cx).default_value(typed_account));
+        let subscriptions = [&address, &password, &account].map(|input| {
             cx.subscribe_in(input, window, |this, _, event, window, cx| match event {
                 InputEvent::PressEnter { .. } => this.save(window, cx),
                 InputEvent::Change => this.show_error(None, cx),
@@ -121,8 +127,10 @@ impl SiteForm {
             passwords,
             connection: replacing.as_ref().map(Site::connection).unwrap_or_default(),
             encoding: replacing.as_ref().map(Site::encoding).unwrap_or_default(),
+            logs_in: replacing.as_ref().is_some_and(Site::logs_in),
             replacing,
             address,
+            account,
             saves_password: saved != SavedPassword::Missing,
             password,
             error,
@@ -141,16 +149,25 @@ impl SiteForm {
         let address = self.address.read(cx).value();
         let site =
             Site::new(self.connection, self.encoding, &address).map_err(|error| error.message())?;
+        let site = site
+            .with_login(&self.account.read(cx).value(), self.logs_in)
+            .map_err(LoginError::message)?;
         let is_listed = self
             .store
             .read(cx)
             .settings()
             .listed_sites()
             .iter()
-            .filter(|listed| Some(*listed) != self.replacing.as_ref())
+            .filter(|listed| {
+                let old = self.replacing.as_ref();
+                !old.is_some_and(|old| listed.is_the_same_connection_as(old))
+            })
             .any(|listed| listed.password_name() == site.password_name());
         if is_listed {
             return Err("清單裡已經有這個位址的站台");
+        }
+        if self.logs_in && !self.saves_password {
+            return Err("要自動登入就要勾「存密碼」");
         }
         let choice = self.password_choice(&site, cx)?;
         put_site(
@@ -248,9 +265,19 @@ impl Render for SiteForm {
                     )
                     .child(
                         field()
+                            .label("BBS 帳號")
+                            .description("在登入頁打的代號，不是 SSH 位址裡的 bbsu。不自動登入可以不填")
+                            .child(
+                                Input::new(&self.account)
+                                    .id(ACCOUNT_FIELD)
+                                    .aria_label("BBS 帳號"),
+                            ),
+                    )
+                    .child(
+                        field()
                             .label("密碼")
                             .description(if can_save_passwords {
-                                "存在 Windows 認證管理員，不在設定檔裡。連上以後要自己按「送出密碼」才會送"
+                                "存在 Windows 認證管理員，不在設定檔裡。不自動登入時，要自己按「送出密碼」才會送"
                             } else {
                                 "這台電腦沒有 Windows 認證管理員，不能存密碼"
                             })
@@ -276,6 +303,20 @@ impl Render for SiteForm {
                                                 .aria_label("密碼"),
                                         )
                                     }),
+                            ),
+                    )
+                    .child(
+                        field()
+                            .label("登入")
+                            .description("開程式後第一次連上時，自動送出帳號和密碼")
+                            .child(
+                                Checkbox::new(AUTO_LOGIN_BOX)
+                                    .label("自動登入")
+                                    .checked(self.logs_in)
+                                    .on_change(cx.listener(|this, logs_in: &bool, _, cx| {
+                                        this.logs_in = *logs_in;
+                                        this.show_error(None, cx);
+                                    })),
                             ),
                     ),
                 ),
