@@ -410,6 +410,30 @@ fn a_prompt_away_from_the_cursor_is_not_answered(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_password_prompt_away_from_the_cursor_is_not_answered(cx: &mut TestAppContext) {
+    let away = format!("{PASSWORD_PROMPT}\x1b[10;1H");
+    let (server, ask_for_the_password) = asking_for_the_password_when_told(&away);
+    let mut started = Started::at(&server, cx);
+    started.wait_until_typed(&server, ACCOUNT_LINE);
+    ask_for_the_password.send(()).unwrap();
+    started.client.wait_for_page_with("請輸入您的密碼");
+    started.sends_nothing_after(&server, ACCOUNT_LINE);
+}
+
+#[gpui::test]
+fn a_paste_still_being_asked_about_stops_the_login(cx: &mut TestAppContext) {
+    let (server, ask_for_the_password) = asking_for_the_password_when_told(PASSWORD_PROMPT);
+    let mut started = Started::at(&server, cx);
+    started.wait_until_typed(&server, ACCOUNT_LINE);
+    let text = ClipboardItem::new_string("x🤫".to_owned());
+    started.client.cx.write_to_clipboard(text);
+    started.client.cx.simulate_keystrokes("ctrl-shift-v");
+    ask_for_the_password.send(()).unwrap();
+    started.client.wait_for_page_with("請輸入您的密碼");
+    started.sends_nothing_after(&server, ACCOUNT_LINE);
+}
+
+#[gpui::test]
 fn a_refused_password_turns_the_automatic_login_off(cx: &mut TestAppContext) {
     let server = asking_for_both_then(&refused_and_asked_again());
     let kept = saved_for(&[SITE]);

@@ -322,6 +322,9 @@ impl LiveWindow {
         if without_code.is_empty() {
             paste(cx);
         } else {
+            if !matches!(self.login, AutomaticLogin::WatchingForARefusal) {
+                self.login = AutomaticLogin::Over;
+            }
             let grid = self.grid.focus_handle(cx);
             self.paste_prompt = Some(ask_to_leave_out(&without_code, grid, paste, window, cx));
         }

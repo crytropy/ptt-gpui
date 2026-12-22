@@ -277,7 +277,7 @@ impl Render for SiteForm {
                         field()
                             .label("密碼")
                             .description(if can_save_passwords {
-                                "存在 Windows 認證管理員，不在設定檔裡。沒有自動登入時，連上以後要自己按「送出密碼」才會送"
+                                "存在 Windows 認證管理員，不在設定檔裡。不自動登入時，要自己按「送出密碼」才會送"
                             } else {
                                 "這台電腦沒有 Windows 認證管理員，不能存密碼"
                             })

@@ -90,10 +90,9 @@ impl Session {
     }
 
     pub fn send_password(&mut self, password: &Password, cx: &mut Context<Self>) {
-        if self.may_send_the_password() {
-            self.line.password_was_sent = true;
-            self.send(password.reveal().as_bytes().to_vec());
-            cx.notify();
+        let bytes = password.reveal().as_bytes().to_vec();
+        if self.send_the_only_password(bytes, cx) {
+            self.line.person_has_sent = true;
         }
     }
 
@@ -104,17 +103,19 @@ impl Session {
     }
 
     pub fn log_in_with(&mut self, password: &Password, cx: &mut Context<Self>) {
-        if self.may_send_the_password() {
-            self.line.password_was_sent = true;
-            self.line.upstream.send_typed(with_enter(password.reveal()));
-            cx.notify();
-        }
+        self.send_the_only_password(with_enter(password.reveal()), cx);
     }
 
-    fn may_send_the_password(&self) -> bool {
-        self.status == ConnectionStatus::Connected
+    fn send_the_only_password(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) -> bool {
+        let may_send = self.status == ConnectionStatus::Connected
             && !self.is_pasting()
-            && !self.line.password_was_sent
+            && !self.line.password_was_sent;
+        if may_send {
+            self.line.password_was_sent = true;
+            self.line.upstream.send_typed(bytes);
+            cx.notify();
+        }
+        may_send
     }
 
     pub fn person_has_sent(&self) -> bool {
