@@ -493,3 +493,43 @@ fn a_site_added_to_an_emptied_list_does_not_push_out_the_default_one() {
         ]
     );
 }
+
+const PTT_LOGGING_IN: &str = r#"[[sites]]
+connection = "websocket"
+address = "wss://ws.ptt.cc/bbs"
+encoding = "big5-uao"
+bbs_account = "Noir3068"
+auto_login = true
+"#;
+
+#[test]
+fn the_account_and_the_automatic_login_come_back_from_the_file() {
+    let folder = Folder::with(PTT_LOGGING_IN);
+    let mut file = SettingsFile::at(folder.path.clone());
+    let (settings, problem) = file.load();
+    assert_eq!(problem, None);
+    assert_eq!(settings.site().account(), "Noir3068");
+    assert!(settings.site().logs_in());
+    file.save(&settings).unwrap();
+    let written = fs::read_to_string(&folder.path).unwrap();
+    assert!(written.ends_with(PTT_LOGGING_IN), "{written}");
+}
+
+#[test]
+fn an_automatic_login_without_a_usable_account_is_off() {
+    let with = |account: &str| {
+        let line = format!("{account}\nauto_login = true");
+        let contents =
+            PTT_LOGGING_IN.replace("bbs_account = \"Noir3068\"\nauto_login = true", &line);
+        Folder::with(contents).load()
+    };
+    for account in [
+        "",
+        "bbs_account = \"\"",
+        "bbs_account = \"a b\"",
+        "bbs_account = \"帳號\"",
+    ] {
+        let (settings, problem) = with(account);
+        assert_eq!((settings.site(), problem), (Site::ptt(), None), "{account}");
+    }
+}

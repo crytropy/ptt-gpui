@@ -17,6 +17,7 @@ pub mod keys;
 pub mod launch;
 pub mod live_window;
 pub mod log_file;
+mod login;
 pub mod look;
 pub mod mouse_selection;
 pub mod paint_plan;

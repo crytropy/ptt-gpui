@@ -1,6 +1,7 @@
 mod closing;
 mod input_method;
 mod keyboard;
+mod logging_in;
 mod over_ssh;
 mod pasting;
 mod saved_password;
@@ -61,6 +62,14 @@ impl<'a> Client<'a> {
     }
 
     fn open_at(destination: Destination, cx: &'a mut TestAppContext) -> Self {
+        Self::open_prepared(destination, |_, _| {}, cx)
+    }
+
+    fn open_prepared(
+        destination: Destination,
+        prepare: impl FnOnce(&mut LiveWindow, &mut Context<LiveWindow>),
+        cx: &'a mut TestAppContext,
+    ) -> Self {
         cx.executor().allow_parking();
         cx.update(gpui_kit::init);
         cx.update(mouse_selection::bind_keys);
@@ -69,7 +78,11 @@ impl<'a> Client<'a> {
         let (window, cx) = cx.add_window_view({
             let (session, renders) = (session.clone(), renders.clone());
             move |window, cx| {
-                let live = cx.new(|cx| LiveWindow::new(session, window, cx));
+                let live = cx.new(|cx| {
+                    let mut live = LiveWindow::new(session, window, cx);
+                    prepare(&mut live, cx);
+                    live
+                });
                 CountsRenders {
                     live: live.clone(),
                     content: cx.new(|cx| Root::new(live, window, cx)).into(),

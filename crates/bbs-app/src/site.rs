@@ -1,3 +1,5 @@
+use std::ops::Not;
+
 use bbs_net::{Endpoint, SshEndpoint, Target};
 use serde::{Deserialize, Serialize};
 
@@ -78,6 +80,21 @@ impl SiteError {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoginError {
+    AccountNotTypeable,
+    NoAccount,
+}
+
+impl LoginError {
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::AccountNotTypeable => "BBS 帳號只能用半形的英文字母、數字和符號，不能有空格",
+            Self::NoAccount => "要自動登入就要填 BBS 帳號",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "Fields", into = "Fields")]
 pub struct Site {
@@ -92,6 +109,10 @@ struct Fields {
     connection: ConnectionKind,
     address: String,
     encoding: Encoding,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    bbs_account: String,
+    #[serde(skip_serializing_if = "Not::not")]
+    auto_login: bool,
 }
 
 impl Default for Fields {
@@ -100,6 +121,8 @@ impl Default for Fields {
             connection: ConnectionKind::default(),
             address: Endpoint::ptt().url().to_owned(),
             encoding: Encoding::default(),
+            bbs_account: String::new(),
+            auto_login: false,
         }
     }
 }
@@ -145,6 +168,8 @@ impl Site {
                 connection,
                 address: address.to_owned(),
                 encoding,
+                bbs_account: String::new(),
+                auto_login: false,
             },
             host,
             target,
@@ -153,6 +178,35 @@ impl Site {
             return Err(SiteError::TooLong);
         }
         Ok(site)
+    }
+
+    pub fn with_login(mut self, account: &str, logs_in: bool) -> Result<Self, LoginError> {
+        if !can_be_an_account(account) {
+            return Err(LoginError::AccountNotTypeable);
+        }
+        if logs_in && account.is_empty() {
+            return Err(LoginError::NoAccount);
+        }
+        self.fields.bbs_account = account.to_owned();
+        self.fields.auto_login = logs_in;
+        Ok(self)
+    }
+
+    pub fn account(&self) -> &str {
+        &self.fields.bbs_account
+    }
+
+    pub fn logs_in(&self) -> bool {
+        self.fields.auto_login
+    }
+
+    pub fn stop_logging_in(&mut self) {
+        self.fields.auto_login = false;
+    }
+
+    pub fn is_the_same_connection_as(&self, other: &Self) -> bool {
+        let connection = |site: &Self| (site.connection(), site.encoding());
+        connection(self) == connection(other) && self.address() == other.address()
     }
 
     pub fn connection(&self) -> ConnectionKind {
@@ -178,6 +232,10 @@ impl Site {
     pub fn target(&self) -> Target {
         self.target.clone()
     }
+}
+
+fn can_be_an_account(text: &str) -> bool {
+    text.chars().all(|character| character.is_ascii_graphic())
 }
 
 fn websocket_endpoint(address: &str, host: &str) -> Result<Endpoint, SiteError> {
@@ -252,7 +310,13 @@ impl TryFrom<Fields> for Site {
     type Error = &'static str;
 
     fn try_from(fields: Fields) -> Result<Self, Self::Error> {
-        Self::new(fields.connection, fields.encoding, &fields.address).map_err(SiteError::message)
+        let site = Self::new(fields.connection, fields.encoding, &fields.address)
+            .map_err(SiteError::message)?;
+        let has_an_account = !fields.bbs_account.is_empty();
+        Ok(site
+            .clone()
+            .with_login(&fields.bbs_account, fields.auto_login && has_an_account)
+            .unwrap_or(site))
     }
 }
 

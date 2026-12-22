@@ -70,7 +70,7 @@ impl Settings {
         let replaced = self
             .sites
             .iter_mut()
-            .find(|listed| Some(&**listed) == replacing);
+            .find(|listed| replacing.is_some_and(|old| listed.is_the_same_connection_as(old)));
         match replaced {
             Some(listed) => *listed = site,
             None => self.sites.push(site),
@@ -78,14 +78,30 @@ impl Settings {
     }
 
     pub fn remove_site(&mut self, site: &Site) {
-        self.sites.retain(|listed| listed != site);
+        self.sites
+            .retain(|listed| !listed.is_the_same_connection_as(site));
         self.sites = self.listed_sites();
     }
 
     pub fn connect_first_to(&mut self, site: &Site) {
         self.sites = self.listed_sites();
-        if let Some(index) = self.sites.iter().position(|listed| listed == site) {
+        let is_chosen = |listed: &Site| listed.is_the_same_connection_as(site);
+        if let Some(index) = self.sites.iter().position(is_chosen) {
             self.sites[..=index].rotate_right(1);
         }
+    }
+
+    pub fn site_logging_in_at(&self, password_name: &str) -> Option<&Site> {
+        self.sites
+            .iter()
+            .find(|listed| listed.password_name() == password_name)
+            .filter(|listed| listed.logs_in())
+    }
+
+    pub fn stop_logging_in_at(&mut self, password_name: &str) {
+        self.sites
+            .iter_mut()
+            .filter(|listed| listed.password_name() == password_name)
+            .for_each(Site::stop_logging_in);
     }
 }

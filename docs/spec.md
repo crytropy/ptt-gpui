@@ -25,7 +25,7 @@
 1. As a PTT 使用者, I want 用 WebSocket 加密連線連上 PTT, so that 我在只開放 443 的網路也能上站。
 2. As a PTT 使用者, I want 斷線時在狀態列看到提示, so that 我知道不是程式當掉。
 3. As a PTT 使用者, I want 手動按重連, so that 我自己決定什麼時候再連。
-4. As a PTT 使用者, I want 程式不自動重連、不自動登入、不防閒置, so that 我的帳號不會被站方當成機器人。
+4. As a PTT 使用者, I want 程式不自動重連、不防閒置，自動登入要我自己打開、而且每次開程式最多一次（#97）, so that 我的帳號不會被站方當成機器人。
 5. As a PTT 使用者, I want 用 SSH 加 UTF-8 當備援**站台**, so that WebSocket 有問題時還有路可走。
 6. As a PTT 使用者, I want 每個**站台**可以設定位址、連線方式、編碼, so that 我能調整連線。
 7. As a PTT 使用者, I want 連線中關視窗時先被問一次, so that 我不會誤關。
@@ -115,7 +115,7 @@
 - 主要路線：`wss://ws.ptt.cc/bbs`，處理 Origin 標頭。
 - telnet IAC 不能全丟：回應 NAWS（80×24）和 TTYPE（`VT100`／`ANSI`），其餘回 WONT／DONT。
 - 備援路線：SSH `bbsu@ptt.cc`（UTF-8），先要 80×24 的 vt100 pty 再開 shell。排在最後，時間不夠就砍。
-- **站台**是一組連線設定（位址、連線方式、編碼）。PTT 的 WebSocket 和 PTT 的 SSH 是清單裡的兩筆。MVP 只保證 PTT。
+- **站台**是一組連線設定（位址、連線方式、編碼），可以另外記 BBS 帳號和要不要自動登入。PTT 的 WebSocket 和 PTT 的 SSH 是清單裡的兩筆。MVP 只保證 PTT。
 
 **格子畫面**
 
@@ -209,7 +209,7 @@ CI：`cargo fmt`、`clippy`、單元測試跑在 Windows runner。
 ## Out of Scope
 
 - 推文對齊、圖片和連結預覽、文章收藏、推文追蹤、黑名單、多分頁、多站台同時連線。
-- 自動登入、自動重連、防閒置、任何自動化腳本。
+- 自動重連、防閒置、任何自動化腳本。自動登入只做開程式時的那一次（#97，見 ADR 0005），不代按登入後的提示。
 - macOS、Linux 版本（程式碼不刻意綁 Windows，但只在 Windows 驗證）。
 - 安裝程式、自動更新、自我更新的設計。
 - 滑鼠點選操作、網址點擊開瀏覽器、匯入自訂色盤。

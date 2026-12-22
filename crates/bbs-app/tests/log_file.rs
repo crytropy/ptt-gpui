@@ -122,6 +122,43 @@ fn send_a_saved_password(cx: &mut TestAppContext) {
     server.wait_for_upstream(|bytes| bytes == b"correcthorse", TIMEOUT);
 }
 
+fn log_in_automatically(cx: &mut TestAppContext) {
+    let server = FakeServer::start(Recording {
+        chunks: ["請輸入代號: ", "\r\n請輸入您的密碼: ", "\r\n密碼不對喔！"]
+            .map(|text| Chunk {
+                at: Duration::ZERO,
+                bytes: bbs_codec::encode(text).unwrap(),
+            })
+            .to_vec(),
+    });
+    let site = Site::ptt().with_login("batterystaple", true).unwrap();
+    let saved = Passwords::kept_in(PasswordsInMemory::default());
+    saved
+        .save(&site, &Password::new("correcthorse").unwrap())
+        .unwrap();
+    let session = cx.new(|cx| Session::start(to(server.endpoint()), cx));
+    let store = cx.new(|_| {
+        SettingsStore::unsaved(Settings {
+            sites: vec![site],
+            ..Settings::default()
+        })
+    });
+    let (settings, passwords) = (store.clone(), cx.new(|_| saved));
+    let (_, window) = cx.add_window_view(|window, cx| {
+        let mut live = LiveWindow::new(session, window, cx);
+        live.give_settings(settings, passwords, cx);
+        live.log_in_once(cx);
+        live
+    });
+    let deadline = Instant::now() + TIMEOUT;
+    while store.read_with(window, |store, _| store.settings().site().logs_in()) {
+        assert!(Instant::now() < deadline, "the refusal is not noticed");
+        window.run_until_parked();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    server.wait_for_upstream(|bytes| bytes == b"batterystaple\rcorrecthorse\r", TIMEOUT);
+}
+
 fn type_before_the_hang_up_shows(session: &Entity<Session>, log: &Path, cx: &mut TestAppContext) {
     let deadline = Instant::now() + TIMEOUT;
     while !std::fs::read_to_string(log)
@@ -189,6 +226,7 @@ fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppCo
 
     type_password_in_the_window(&path, cx);
     send_a_saved_password(cx);
+    log_in_automatically(cx);
     panic_quoting_the_screen();
     let usual_panic_output = std::mem::take(&mut *usual_panic_output.lock().unwrap());
     assert_eq!(usual_panic_output.message, "cannot draw private-mail");
@@ -213,6 +251,8 @@ fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppCo
         "hunter2",
         "swordfish",
         "correcthorse",
+        "batterystaple",
+        "[98, 97",
         "[99, 111",
         "[104]",
         "[115",

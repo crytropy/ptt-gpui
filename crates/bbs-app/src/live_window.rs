@@ -14,7 +14,10 @@ use crate::{
     close_prompt::ask_to_close,
     grid_view::GridView,
     keys::TextToSend,
-    passwords::{Passwords, SavedPassword, StoreFailed},
+    login::{
+        AutomaticLogin, asks_for_the_account, asks_for_the_password, says_the_password_is_wrong,
+    },
+    passwords::{Password, Passwords, SavedPassword, StoreFailed},
     paste_prompt::ask_to_leave_out,
     pasted_text::text_to_paste,
     session::{ConnectionStatus, Session},
@@ -29,6 +32,7 @@ pub const NOT_SENT_NOTICE: &str = "not-sent";
 pub const PASTE_NOTICE: &str = "pasting";
 pub const SEND_PASSWORD_BUTTON: &str = "send-password";
 pub const PASSWORD_NOTICE: &str = "password-not-sent";
+pub const LOGIN_NOTICE: &str = "login-refused";
 pub const STOP_PASTING_BUTTON: &str = "stop-pasting";
 
 const LONGEST_HOST: f32 = 240.0;
@@ -42,6 +46,8 @@ pub struct LiveWindow {
     last_status: ConnectionStatus,
     saved_password: SavedPassword,
     password_notice: Option<&'static str>,
+    login: AutomaticLogin,
+    login_was_refused: bool,
     paste_prompt: Option<DialogId>,
     close_prompt: Option<DialogId>,
 }
@@ -59,6 +65,8 @@ impl LiveWindow {
                 .unwrap_or(true)
         });
         let model = session.read(cx).model().clone();
+        cx.observe(&model, |this, _, cx| this.follow_the_login(cx))
+            .detach();
         let grid = cx.new(|cx| {
             let typed_to = session.clone();
             let asked = session.clone();
@@ -66,7 +74,11 @@ impl LiveWindow {
                 .on_typed(move |bytes, cx| typed_to.update(cx, |session, _| session.send(bytes)))
                 .encoding_from(move |cx| asked.read(cx).site().encoding())
         });
-        cx.observe(&grid, |_, _, cx| cx.notify()).detach();
+        cx.observe(&grid, |this, _, cx| {
+            this.follow_the_login(cx);
+            cx.notify();
+        })
+        .detach();
         window.focus(&grid.focus_handle(cx), cx);
         Self {
             last_status: session.read(cx).status(),
@@ -75,6 +87,8 @@ impl LiveWindow {
             settings: None,
             saved_password: SavedPassword::Missing,
             password_notice: None,
+            login: AutomaticLogin::Over,
+            login_was_refused: false,
             paste_prompt: None,
             close_prompt: None,
         }
@@ -99,6 +113,13 @@ impl LiveWindow {
         self.look_for_the_password(cx);
     }
 
+    pub fn log_in_once(&mut self, cx: &mut Context<Self>) {
+        self.login = AutomaticLogin::WaitingForTheConnection {
+            password_name: self.session.read(cx).site().password_name(),
+        };
+        self.follow_the_login(cx);
+    }
+
     pub fn grid(&self) -> &Entity<GridView> {
         &self.grid
     }
@@ -111,6 +132,7 @@ impl LiveWindow {
         }
         window.close_all_dialogs(cx);
         self.password_notice = None;
+        self.login_was_refused = false;
         self.grid.update(cx, |grid, cx| grid.start_over(window, cx));
         self.session
             .update(cx, |session, cx| session.connect_to(site, cx));
@@ -146,6 +168,89 @@ impl LiveWindow {
             self.last_status = status;
             self.look_for_the_password(cx);
         }
+        self.follow_the_login(cx);
+        cx.notify();
+    }
+
+    fn follow_the_login(&mut self, cx: &mut Context<Self>) {
+        let session = self.session.read(cx);
+        let is_connected = session.status() == ConnectionStatus::Connected;
+        if let AutomaticLogin::WaitingForTheConnection { password_name } = &self.login {
+            if *password_name != session.site().password_name() {
+                self.login = AutomaticLogin::Over;
+            } else if is_connected {
+                self.login = match self.account_to_log_in_with(cx) {
+                    Some(_) => AutomaticLogin::SendingTheAccount,
+                    None => AutomaticLogin::Over,
+                };
+            } else {
+                return;
+            }
+        }
+        if !is_connected || session.person_has_sent() {
+            self.login = AutomaticLogin::Over;
+        }
+        let page = session.model().read(cx);
+        let is_composing = self.grid.read(cx).is_composing();
+        match self.login {
+            AutomaticLogin::SendingTheAccount | AutomaticLogin::SendingThePassword
+                if is_composing =>
+            {
+                self.login = AutomaticLogin::Over;
+            }
+            AutomaticLogin::SendingTheAccount if asks_for_the_account(page) => {
+                self.log_in_with_the_account(cx);
+            }
+            AutomaticLogin::SendingThePassword if asks_for_the_password(page) => {
+                self.log_in_with_the_password(cx);
+            }
+            AutomaticLogin::WatchingForARefusal if says_the_password_is_wrong(page) => {
+                self.turn_the_automatic_login_off(cx);
+            }
+            _ => {}
+        }
+    }
+
+    fn account_to_log_in_with(&self, cx: &App) -> Option<String> {
+        let settings = self.settings.as_ref()?;
+        if self.saved_password != SavedPassword::Present {
+            return None;
+        }
+        let name = self.session.read(cx).site().password_name();
+        let site = settings.store.read(cx).settings().site_logging_in_at(&name);
+        site.map(|site| site.account().to_owned())
+    }
+
+    fn log_in_with_the_account(&mut self, cx: &mut Context<Self>) {
+        self.login = AutomaticLogin::Over;
+        if let Some(account) = self.account_to_log_in_with(cx) {
+            self.session
+                .update(cx, |session, _| session.log_in_as(&account));
+            self.login = AutomaticLogin::SendingThePassword;
+        }
+    }
+
+    fn log_in_with_the_password(&mut self, cx: &mut Context<Self>) {
+        self.login = AutomaticLogin::Over;
+        if self.account_to_log_in_with(cx).is_some()
+            && let Some(password) = self.read_the_password(cx)
+        {
+            self.session
+                .update(cx, |session, cx| session.log_in_with(&password, cx));
+            self.login = AutomaticLogin::WatchingForARefusal;
+        }
+        cx.notify();
+    }
+
+    fn turn_the_automatic_login_off(&mut self, cx: &mut Context<Self>) {
+        self.login = AutomaticLogin::Over;
+        self.login_was_refused = true;
+        let name = self.session.read(cx).site().password_name();
+        if let Some(settings) = &self.settings {
+            settings.store.update(cx, |store, cx| {
+                store.change(|settings| settings.stop_logging_in_at(&name), cx);
+            });
+        }
         cx.notify();
     }
 
@@ -167,31 +272,34 @@ impl LiveWindow {
     }
 
     fn send_password(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(settings) = self.settings.as_ref().filter(|_| self.can_send(cx)) else {
+        if !self.can_send(cx) {
             return;
-        };
-        let password = settings
-            .passwords
-            .read(cx)
-            .read(self.session.read(cx).site());
+        }
+        if let Some(password) = self.read_the_password(cx) {
+            self.session
+                .update(cx, |session, cx| session.send_password(&password, cx));
+        }
+        window.focus(&self.grid.focus_handle(cx), cx);
+        cx.notify();
+    }
+
+    fn read_the_password(&mut self, cx: &App) -> Option<Password> {
+        let passwords = self.settings.as_ref()?.passwords.read(cx);
+        let password = passwords.read(self.session.read(cx).site());
         self.password_notice = match password {
-            Ok(Some(password)) => {
-                self.session
-                    .update(cx, |session, cx| session.send_password(&password, cx));
-                None
-            }
+            Ok(Some(_)) => None,
             Ok(None) => {
                 self.saved_password = SavedPassword::Missing;
                 Some("認證管理員裡已經沒有這個站台的密碼")
             }
             Err(StoreFailed) => Some("讀不到存的密碼，沒有送出"),
         };
-        window.focus(&self.grid.focus_handle(cx), cx);
-        cx.notify();
+        password.ok().flatten()
     }
 
     pub fn reconnect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.password_notice = None;
+        self.login_was_refused = false;
         self.grid.update(cx, |grid, cx| grid.start_over(window, cx));
         self.session.update(cx, |session, cx| session.reconnect(cx));
     }
@@ -256,6 +364,13 @@ impl LiveWindow {
                     div()
                         .debug_selector(|| PASSWORD_NOTICE.to_owned())
                         .child(notice),
+                )
+            })
+            .when(self.login_was_refused, |bar| {
+                bar.left(
+                    div()
+                        .debug_selector(|| LOGIN_NOTICE.to_owned())
+                        .child("密碼不對，已關掉這個站台的自動登入"),
                 )
             })
             .when_some(notice, |bar, notice| {
