@@ -1,5 +1,5 @@
 use bbs_codec::{Decoder, Encoding};
-use bbs_screen::ScreenModel;
+use bbs_screen::{Color, ScreenEvent, ScreenModel, Style};
 
 fn snapshot_of_packets(packets: &[&[u8]]) -> String {
     let mut decoder = Decoder::for_encoding(Encoding::Utf8);
@@ -138,5 +138,46 @@ fn a_character_without_width_leaves_no_trace() {
     assert_snapshot(
         "e\u{301}x\u{200b}y".as_bytes(),
         &["cursor 0,3", "00 text    |exy|"],
+    );
+}
+
+#[test]
+fn every_character_decodes_to_itself_in_its_own_color_and_the_expected_number_of_cells() {
+    let red = Style {
+        foreground: Color::Red,
+        ..Style::default()
+    };
+    let (mut without_width, mut narrow, mut wide) = (0, 0, 0);
+    for character in '\u{80}'..=char::MAX {
+        let in_one_cell = ScreenEvent::PrintNarrow {
+            character,
+            style: red,
+        };
+        let in_two_cells = ScreenEvent::PrintWide {
+            character,
+            left_style: red,
+            right_style: red,
+        };
+        let bytes = format!("\x1b[31m{character}").into_bytes();
+        match Decoder::for_encoding(Encoding::Utf8)
+            .decode(&bytes)
+            .as_slice()
+        {
+            [ScreenEvent::Unsupported(_)] => without_width += 1,
+            [event] if *event == in_one_cell => narrow += 1,
+            [event] if *event == in_two_cells => wide += 1,
+            events => panic!("{character:?} decodes to {events:?}"),
+        }
+    }
+
+    assert_eq!((without_width, narrow, wide), (6_362, 783_294, 322_280));
+}
+
+#[test]
+fn the_ambiguous_width_table_was_compared_with_the_unicode_version_of_unicode_width() {
+    assert_eq!(
+        unicode_width::UNICODE_VERSION,
+        (18, 0, 0),
+        "docs/adr/0008-ambiguous-width-characters-take-two-cells.md says what to do"
     );
 }
