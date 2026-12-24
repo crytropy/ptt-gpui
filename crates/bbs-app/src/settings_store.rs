@@ -115,12 +115,19 @@ impl SettingsFile {
         let unfinished = self.path.with_file_name(UNFINISHED_FILE);
         fs::write(&unfinished, &text)?;
         if self.is_broken {
-            fs::rename(&self.path, self.path.with_file_name(BROKEN_FILE))?;
+            self.keep_the_broken_file()?;
             self.is_broken = false;
         }
         fs::rename(&unfinished, &self.path)?;
         let (_, problem) = self.parse(&text).map_err(io::Error::other)?;
         Ok(problem)
+    }
+
+    fn keep_the_broken_file(&self) -> io::Result<()> {
+        match fs::rename(&self.path, self.path.with_file_name(BROKEN_FILE)) {
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            result => result,
+        }
     }
 }
 

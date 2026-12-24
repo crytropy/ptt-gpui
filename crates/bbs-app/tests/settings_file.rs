@@ -282,6 +282,21 @@ fn saving_over_a_broken_file_keeps_it_next_to_the_new_one() {
 }
 
 #[test]
+fn a_broken_file_that_was_deleted_meanwhile_does_not_stop_the_settings_from_being_saved() {
+    let folder = Folder::with("cursor_blinks = ");
+    let mut file = SettingsFile::at(folder.path.clone());
+    file.load();
+    fs::remove_file(&folder.path).unwrap();
+    let saved = [(); 2].map(|()| {
+        file.save(&everything_changed())
+            .map_err(|error| error.kind())
+    });
+    assert_eq!(saved, [Ok(None), Ok(None)], "{:?}", folder.files());
+    assert_eq!(folder.load(), (everything_changed(), None));
+    assert_eq!(folder.files(), ["settings.toml"]);
+}
+
+#[test]
 fn a_password_in_the_file_is_not_carried_into_the_next_one() {
     let folder = Folder::with(
         "password = \"hunter2\"\n[[sites]]\naddress = \"wss://one.invalid\"\npassword = \"hunter2\"",
