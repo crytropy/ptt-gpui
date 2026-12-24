@@ -261,23 +261,23 @@ fn login_page_at_once() -> Recording {
 #[gpui::test]
 fn the_grid_shows_each_page_as_it_is_replayed(cx: &mut TestAppContext) {
     let (login, main_menu) = (RecordedPage::LOGIN, RecordedPage::MAIN_MENU);
-    let chunks = login_recording()
+    let after_the_login_page: Vec<u8> = login_recording()
         .chunks_until(main_menu.at)
-        .map(|chunk| Chunk {
-            at: if chunk.at <= login.at {
-                Duration::ZERO
-            } else {
-                Duration::from_millis(500)
-            },
-            bytes: chunk.bytes.clone(),
-        })
+        .filter(|chunk| chunk.at > login.at)
+        .flat_map(|chunk| chunk.bytes.clone())
         .collect();
-    let site = FakeServer::start(Recording { chunks });
+    let site = FakeServer::start_answering(login_page_at_once(), move |upstream| match upstream {
+        b"x" => after_the_login_page.clone(),
+        _ => Vec::new(),
+    });
     let mut client = Client::open(ConnectOptions::new(site.endpoint()), cx);
-    for page in [login, main_menu] {
+    let shows = |page: RecordedPage| {
         let expected = page.snapshot();
-        client.wait_until(page.name, |client| client.page() == expected);
-    }
+        move |client: &Client| client.page() == expected
+    };
+    client.wait_until(login.name, shows(login));
+    client.cx.simulate_input("x");
+    client.wait_until(main_menu.name, shows(main_menu));
     assert_eq!(client.status(), ConnectionStatus::Connected);
 }
 
