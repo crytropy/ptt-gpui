@@ -1,3 +1,5 @@
+#![cfg_attr(not(test), windows_subsystem = "windows")]
+
 use std::{io, ops::ControlFlow, process::ExitCode, sync::mpsc};
 
 use bbs_app::{
@@ -97,10 +99,21 @@ fn claim_the_only_window(launch: Launch) -> ControlFlow<(), Option<Doorbell>> {
     }
 }
 
+#[cfg(windows)]
+fn reach_the_terminal_it_was_started_from() {
+    use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+
+    let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+}
+
+#[cfg(not(windows))]
+fn reach_the_terminal_it_was_started_from() {}
+
 fn main() -> ExitCode {
     let launch = match launch::parse(std::env::args_os().skip(1)) {
         Ok(launch) => launch,
         Err(usage) => {
+            reach_the_terminal_it_was_started_from();
             eprintln!("{usage}");
             return ExitCode::FAILURE;
         }

@@ -17,6 +17,10 @@ use bbs_app::single_instance::names_of;
 
 const LONG_ENOUGH_TO_START: Duration = Duration::from_secs(30);
 const LONG_ENOUGH_TO_COME_FORWARD: Duration = Duration::from_secs(10);
+const WHERE_THE_PE_HEADER_IS_WRITTEN: usize = 0x3c;
+const PE_SIGNATURE: &[u8] = b"PE\0\0";
+const FROM_THE_PE_HEADER_TO_THE_SUBSYSTEM: usize = 24 + 68;
+const PROGRAM_WITHOUT_A_CONSOLE: u16 = 2;
 
 static THE_FAKE_PAGE_DOOR: Mutex<()> = Mutex::new(());
 
@@ -142,4 +146,18 @@ fn a_door_held_by_another_program_does_not_keep_the_window_from_opening() {
     wait_until("the window", LONG_ENOUGH_TO_START, || {
         !visible_windows_of(started.0.id()).is_empty()
     });
+}
+
+#[test]
+fn starting_the_program_opens_no_console_window_beside_it() {
+    let program = std::fs::read(env!("CARGO_BIN_EXE_bbs-app")).unwrap();
+    let position = program[WHERE_THE_PE_HEADER_IS_WRITTEN..]
+        .first_chunk()
+        .unwrap();
+    let header = &program[u32::from_le_bytes(*position) as usize..];
+    assert!(header.starts_with(PE_SIGNATURE));
+    let subsystem = header[FROM_THE_PE_HEADER_TO_THE_SUBSYSTEM..]
+        .first_chunk()
+        .unwrap();
+    assert_eq!(u16::from_le_bytes(*subsystem), PROGRAM_WITHOUT_A_CONSOLE);
 }

@@ -1,3 +1,5 @@
+use std::process::Command;
+
 use bbs_app::launch::{Launch, LaunchMode, USAGE, parse};
 
 fn parsed(arguments: &[&str]) -> Result<Launch, &'static str> {
@@ -68,4 +70,15 @@ fn each_way_of_starting_has_its_own_single_window() {
 
     assert_eq!(names[0], "ptt-gpui");
     assert!(names[0] != names[1] && names[1] != names[2] && names[0] != names[2]);
+}
+
+#[test]
+fn an_unknown_option_shows_the_usage_and_fails() {
+    let ended = Command::new(env!("CARGO_BIN_EXE_bbs-app"))
+        .arg("--unknown")
+        .output()
+        .unwrap();
+    assert_eq!(ended.status.code(), Some(1));
+    let shown = String::from_utf8(ended.stderr).unwrap();
+    assert_eq!(shown.trim_end(), USAGE);
 }
