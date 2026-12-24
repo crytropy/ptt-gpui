@@ -129,12 +129,17 @@ impl Recording {
     pub fn shown_text(&self) -> Vec<u8> {
         let mut passages = self.passages();
         passages.retain(|passage| !passage.corrected_later);
-        one_per_line(&passages)
+        one_per_line(passages.iter().map(|passage| &passage.bytes[..]))
     }
 
     /// Every distinct IPv4 address shown on screen, in order of first appearance.
     pub fn ipv4(&self) -> Vec<Ipv4Addr> {
-        find_ipv4(&one_per_line(&self.passages()))
+        let passages = self.passages();
+        let whole_and_in_pieces = passages.iter().flat_map(|Passage { bytes, .. }| {
+            let pieces = bytes.chunk_by(ShownByte::is_right_before);
+            std::iter::once(&bytes[..]).chain(pieces)
+        });
+        find_ipv4(&one_per_line(whole_and_in_pieces))
     }
 
     /// [`Self::ipv4`] without [`PTT_ADDRESS`]: addresses that must be masked.
@@ -172,10 +177,9 @@ fn find_ipv4(bytes: &[u8]) -> Vec<Ipv4Addr> {
     found
 }
 
-fn one_per_line(passages: &[Passage]) -> Vec<u8> {
-    let lines: Vec<Vec<u8>> = passages
-        .iter()
-        .map(|passage| passage.bytes.iter().map(|shown| shown.byte).collect())
+fn one_per_line<'a>(texts: impl Iterator<Item = &'a [ShownByte]>) -> Vec<u8> {
+    let lines: Vec<Vec<u8>> = texts
+        .map(|text| text.iter().map(|shown| shown.byte).collect())
         .collect();
     lines.join(&b'\n')
 }
@@ -188,10 +192,11 @@ fn is_whole_text(found: &[ShownByte]) -> bool {
 fn has_a_digit_beside(bytes: &[ShownByte], found: Range<usize>) -> bool {
     let before = bytes[..found.start].last();
     let after = bytes.get(found.end);
-    before
-        .into_iter()
-        .chain(after)
-        .any(|shown| shown.byte.is_ascii_digit())
+    before.is_some_and(|before| {
+        before.byte.is_ascii_digit() && before.is_right_before(&bytes[found.start])
+    }) || after.is_some_and(|after| {
+        after.byte.is_ascii_digit() && bytes[found.end - 1].is_right_before(after)
+    })
 }
 
 pub struct Recorder<W: Write> {

@@ -398,3 +398,11 @@ fn masking_an_address_leaves_longer_addresses_alone() {
         )
     );
 }
+
+#[test]
+fn an_address_next_to_digits_in_another_color_is_masked() {
+    assert_eq!(
+        masked(b"203.0.113.7", b"0:31\x1b[33m203.0.113.7\x1b[m12/15"),
+        (1, b"0:31\x1b[33mxxxxxxxxxxx\x1b[m12/15".to_vec())
+    );
+}

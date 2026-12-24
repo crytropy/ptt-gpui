@@ -13,6 +13,12 @@ pub(crate) struct ShownByte {
     pub ends_character: bool,
 }
 
+impl ShownByte {
+    pub fn is_right_before(&self, next: &Self) -> bool {
+        self.at + 1 == next.at
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct Passage {
     pub bytes: Vec<ShownByte>,

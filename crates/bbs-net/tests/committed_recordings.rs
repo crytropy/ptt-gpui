@@ -49,6 +49,21 @@ fn an_address_with_a_color_change_inside_is_found() {
 }
 
 #[test]
+fn an_address_next_to_digits_in_another_color_is_found() {
+    for page in [&b"203.0.113.7\x1b[m12/15"[..], b"0:31\x1b[33m203.0.113.7"] {
+        let found = recording(&[page]).foreign_ipv4();
+        assert_eq!(found, vec![Ipv4Addr::new(203, 0, 113, 7)]);
+    }
+}
+
+#[test]
+fn an_address_that_was_erased_again_is_found() {
+    let erased = b"\x08 \x08".repeat(11);
+    let found = recording(&[b"203.0.113.7", &erased]).foreign_ipv4();
+    assert_eq!(found, vec![Ipv4Addr::new(203, 0, 113, 7)]);
+}
+
+#[test]
 fn an_address_next_to_full_stops_is_found() {
     for page in [&b"from 203.0.113.7."[..], b"from...203.0.113.7 ok"] {
         let found = recording(&[page]).foreign_ipv4();
