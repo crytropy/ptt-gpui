@@ -72,6 +72,31 @@ fn a_site_is_added_changed_and_removed(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn what_is_typed_without_clicking_a_field_goes_after_what_is_already_in_it(
+    cx: &mut TestAppContext,
+) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.click_on(ADD_BUTTON);
+    program.cx.simulate_input("example.invalid/bbs");
+    program.press("enter");
+    assert!(!program.has_form());
+    assert_eq!(program.addresses(), [PTT, PTT_SSH, OTHER]);
+
+    program.click(&format!("編輯 {OTHER}"));
+    program.type_into(ACCOUNT_FIELD, "Noir");
+    program.press("enter");
+    program.click(&format!("編輯 {OTHER}"));
+    program.cx.simulate_input("?a=b");
+    program.press("tab tab tab");
+    program.cx.simulate_input("3068");
+    program.press("enter");
+    let changed = program.after_a_restart().sites.remove(2);
+    assert_eq!(changed.address(), format!("{OTHER}?a=b"));
+    assert_eq!(changed.account(), "Noir3068");
+}
+
+#[gpui::test]
 fn the_list_is_also_the_connection_page_of_the_settings(cx: &mut TestAppContext) {
     let mut program = Program::start(cx);
     program.open_settings();

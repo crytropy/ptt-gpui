@@ -94,6 +94,14 @@ pub fn open(
     address.update(cx, |address, cx| address.focus(window, cx));
 }
 
+fn filled_in_with(text: &str, window: &mut Window, cx: &mut App) -> Entity<InputState> {
+    cx.new(|cx| {
+        let mut input = InputState::new(window, cx);
+        input.set_value(text.to_owned(), window, cx);
+        input
+    })
+}
+
 impl SiteForm {
     fn new(
         replacing: Option<Site>,
@@ -102,8 +110,8 @@ impl SiteForm {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let shown = replacing.as_ref().map_or(SCHEME, Site::address).to_owned();
-        let address = cx.new(|cx| InputState::new(window, cx).default_value(shown));
+        let shown = replacing.as_ref().map_or(SCHEME, Site::address);
+        let address = filled_in_with(shown, window, cx);
         let saved = replacing.as_ref().map_or(SavedPassword::Missing, |site| {
             passwords.read(cx).look_for(site)
         });
@@ -113,8 +121,8 @@ impl SiteForm {
             SavedPassword::Unreadable => ("密碼", Some(UNREADABLE_PASSWORD)),
         };
         let password = cx.new(|cx| InputState::new(window, cx).masked(true).placeholder(hint));
-        let typed_account = replacing.as_ref().map_or("", Site::account).to_owned();
-        let account = cx.new(|cx| InputState::new(window, cx).default_value(typed_account));
+        let typed_account = replacing.as_ref().map_or("", Site::account);
+        let account = filled_in_with(typed_account, window, cx);
         let subscriptions = [&address, &password, &account].map(|input| {
             cx.subscribe_in(input, window, |this, _, event, window, cx| match event {
                 InputEvent::PressEnter { .. } => this.save(window, cx),
