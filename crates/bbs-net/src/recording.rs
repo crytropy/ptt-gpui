@@ -128,7 +128,7 @@ impl Recording {
 
     pub fn shown_text(&self) -> Vec<u8> {
         let mut passages = self.passages();
-        passages.retain(|passage| !passage.corrected_later);
+        passages.retain(|passage| passage.in_shown_text);
         one_per_line(passages.iter().map(|passage| &passage.bytes[..]))
     }
 
