@@ -130,13 +130,17 @@ fn bold_brightens_the_foreground_and_leaves_the_background_alone() {
 }
 
 #[test]
-fn bold_on_an_already_bright_color_changes_nothing() {
-    let style = Style {
-        foreground: Color::BrightCyan,
-        bold: true,
-        ..Style::default()
-    };
-    assert_eq!(style.visible_foreground(), Color::BrightCyan);
+fn bold_turns_each_of_the_eight_dark_colors_into_its_bright_one() {
+    let (dark, bright) = Color::ALL.split_at(8);
+    for (&dark, &bright) in dark.iter().zip(bright) {
+        for color in [dark, bright] {
+            let style = Style {
+                bold: true,
+                ..foreground(color)
+            };
+            assert_eq!(style.visible_foreground(), bright, "bold {color:?}");
+        }
+    }
 }
 
 #[test]
