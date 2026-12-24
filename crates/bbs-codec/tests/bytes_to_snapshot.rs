@@ -154,6 +154,33 @@ fn a_full_line_wraps_only_when_the_next_character_arrives() {
 }
 
 #[test]
+fn a_carriage_return_or_a_line_feed_either_way_cancels_the_waiting_wrap() {
+    let line = "x".repeat(80);
+    let blanks = " ".repeat(79);
+
+    assert_snapshot(
+        format!("{line}\ry").as_bytes(),
+        &["cursor 0,1", &format!("00 text    |y{}|", "x".repeat(79))],
+    );
+    assert_snapshot(
+        format!("\x1b[24;1H{line}\ny").as_bytes(),
+        &[
+            "cursor 23,79",
+            &format!("22 text    |{line}|"),
+            &format!("23 text    |{blanks}y|"),
+        ],
+    );
+    assert_snapshot(
+        format!("{line}\x1bMy").as_bytes(),
+        &[
+            "cursor 0,79",
+            &format!("00 text    |{blanks}y|"),
+            &format!("01 text    |{line}|"),
+        ],
+    );
+}
+
+#[test]
 fn a_wide_character_that_does_not_fit_moves_to_the_next_row() {
     assert_snapshot(
         b"\x1b[1;79Ha\xa4\xa4",
@@ -192,6 +219,16 @@ fn with_wrapping_off_text_past_the_edge_overwrites_the_end_of_the_row() {
             &format!("00 text    |{line}c|"),
             "01 text    |d|",
         ],
+    );
+}
+
+#[test]
+fn turning_wrapping_off_cancels_the_waiting_wrap() {
+    let line = "x".repeat(79);
+
+    assert_snapshot(
+        format!("{line}x\x1b[?7l\x1b[?7hy").as_bytes(),
+        &["cursor 0,79", &format!("00 text    |{line}y|")],
     );
 }
 
