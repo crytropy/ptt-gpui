@@ -40,7 +40,10 @@ fn open_window<V: Render>(
                 come_forward_at_each_ring(window, doorbell, cx).await;
             }
         }
-        Err(error) => tracing::error!("could not open the window: {error:#}"),
+        Err(error) => {
+            tracing::error!("could not open the window: {error:#}");
+            std::process::exit(1);
+        }
     })
     .detach();
 }
