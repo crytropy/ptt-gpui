@@ -74,7 +74,7 @@ fn a_chosen_font_size_is_used_until_the_window_is_too_small_for_it() {
         );
     }
     assert_eq!(
-        CellMetrics::fitting(None, 960, 720),
+        CellMetrics::fitting(Some(48.0), 960, 720),
         CellMetrics::fitting(None, 960, 720)
     );
 }

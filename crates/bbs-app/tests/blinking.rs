@@ -181,6 +181,19 @@ fn a_page_that_keeps_changing_does_not_hold_up_the_blinking(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+fn a_steady_cursor_that_keeps_moving_does_not_hold_up_blinking_text(cx: &mut TestAppContext) {
+    let mut grid = Grid::open(page_with_blinking_text(), cx);
+    grid.let_the_cursor_blink(false);
+    let mut seen_without_text = false;
+    for column in 0..8 {
+        grid.change_page(|page| page.set_cursor(Position { row: 1, column }));
+        grid.pass(BLINK_INTERVAL / 4);
+        seen_without_text |= grid.visible() == CURSOR_ONLY;
+    }
+    assert!(seen_without_text);
+}
+
+#[gpui::test]
 fn a_still_grid_never_changes(cx: &mut TestAppContext) {
     for shown in [EVERYTHING, NOTHING_THAT_BLINKS] {
         let model = cx.new(|_| page_with_blinking_text());

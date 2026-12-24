@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use bbs_app::grid_view::GridView;
 use bbs_app::live_window::LiveWindow;
+use bbs_app::look::Look;
 use bbs_app::passwords::Passwords;
 use bbs_app::settings::Settings;
 use bbs_app::settings_store::SettingsStore;
@@ -69,6 +70,19 @@ impl TypingInto {
         }
     }
 
+    fn draw_with_font_size(&self, font_size: Option<u16>, cx: &mut AsyncApp) -> f32 {
+        cx.update_window(self.window.gpui, |_, window, cx| {
+            let look = Look {
+                font_size,
+                ..Look::default()
+            };
+            self.grid.update(cx, |grid, cx| grid.set_look(look, cx));
+            window.draw(cx).clear(cx);
+            window.scale_factor()
+        })
+        .unwrap()
+    }
+
     fn page(&self, cx: &mut AsyncApp) -> String {
         self.grid
             .read_with(cx, |grid, cx| grid.shown_page(cx).snapshot())
@@ -97,12 +111,14 @@ fn keys(keys: &[VIRTUAL_KEY]) -> Vec<KeyWithHeld> {
     keys.iter().map(|key| (*key, None)).collect()
 }
 
-pub async fn candidates_belong_next_to_the_cursor(cx: &mut AsyncApp) {
+pub async fn candidates_belong_next_to_the_cursor(font_size: Option<u16>, cx: &mut AsyncApp) {
     let mut positions = Vec::new();
     let mut client = RECT::default();
+    let mut scale_factor = 1.0;
     for page in [&b"\x1b[1;1Hx\x1b[1;1H"[..], b"\x1b[24;80Hx\x1b[24;80H"] {
         let typing = TypingInto::open(page, cx).await;
         typing.wait_for_page_with("x|", cx).await;
+        scale_factor = typing.draw_with_font_size(font_size, cx);
         unsafe {
             SendMessageW(typing.window.win32, WM_IME_STARTCOMPOSITION, None, None);
             GetClientRect(typing.window.win32, &mut client).unwrap();
@@ -118,9 +134,15 @@ pub async fn candidates_belong_next_to_the_cursor(cx: &mut AsyncApp) {
     assert_eq!(across, cell_width * (columns - 1), "whole cells across");
     assert_eq!(down, line_height * (rows - 1), "whole cells down");
     assert!((21..=24).contains(&(line_height * 10 / cell_width)));
+    if let Some(font_size) = font_size {
+        let half_an_em = f32::from(font_size) * scale_factor / 2.0;
+        assert_eq!(cell_width, half_an_em as i32, "font size {font_size}");
+    }
     let right_margin = client.right - (last.x + cell_width);
     assert!((first.x - right_margin).abs() <= 1, "the grid is centered");
-    println!("candidates belong at {first:?} for the first cell and {last:?} for the last");
+    println!(
+        "candidates belong at {first:?} for the first cell and {last:?} for the last with font size {font_size:?}"
+    );
 }
 
 pub fn use_the_plain_us_layout() {

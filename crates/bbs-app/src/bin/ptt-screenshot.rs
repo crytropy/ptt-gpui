@@ -158,9 +158,9 @@ fn run(request: &Request) -> Result<()> {
         site_dialog: request.site_dialog,
         title_bar: request.title_bar,
         scale_factor: request.scale_factor,
-        size: request
-            .size
-            .unwrap_or_else(|| screenshot::first_window_size(request.scale_factor)),
+        size: request.size.unwrap_or_else(|| {
+            screenshot::first_window_size(request.scale_factor, request.title_bar)
+        }),
     };
     screenshot::capture(shot)?.save(&request.path)?;
     Ok(())

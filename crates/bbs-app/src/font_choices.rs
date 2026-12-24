@@ -31,6 +31,10 @@ fn is_aligned(family: &str, text_system: &TextSystem) -> bool {
 pub fn is_installed(family: &str, text_system: &TextSystem) -> bool {
     let id_of = |family: &str| text_system.resolve_font(&font(family.to_owned()));
     id_of(family) != id_of(NOT_INSTALLED)
+        || text_system
+            .all_font_names()
+            .iter()
+            .any(|name| name == family)
 }
 
 pub fn installed_or_bundled(family: &str, text_system: &TextSystem) -> String {

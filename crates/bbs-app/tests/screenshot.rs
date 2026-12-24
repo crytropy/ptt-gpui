@@ -1,11 +1,14 @@
 use std::ops::Range;
 use std::path::PathBuf;
 use std::process::{Command, Output};
+use std::time::Duration;
 
+use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{RecordedPage, login_recording_path};
 use image::RgbaImage;
 
 const BLACK: [u8; 4] = [0, 0, 0, 255];
+const BRIGHT_MAGENTA: [u8; 4] = [255, 0, 255, 255];
 const HALF_INTENSITY: u8 = 128;
 const BACKGROUNDS_AFTER_BLACK: [[u8; 4]; 7] = [
     [0x80, 0, 0, 255],
@@ -109,6 +112,12 @@ fn in_every_window(test: &str, page: &[&str]) -> Vec<Screenshot> {
         .collect()
 }
 
+fn file_for_the_test(name: &str, content: &str) -> String {
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    std::fs::write(&path, content).unwrap();
+    path.to_str().unwrap().to_owned()
+}
+
 fn take_screenshot(test: &str, window: &WindowSize, page: &[&str]) -> Screenshot {
     let mut arguments = [page, &["--scale", window.scale]].concat();
     let mut name = format!("{test}-{}", window.scale);
@@ -151,6 +160,17 @@ fn the_png_is_as_large_as_the_window() {
             (1601, 903),
         ]
     );
+}
+
+#[test]
+fn a_png_with_the_title_bar_is_as_large_as_the_whole_first_window() {
+    let sizes: Vec<_> = WINDOWS
+        .iter()
+        .filter(|window| window.size.is_none())
+        .map(|window| take_screenshot("size-with-title-bar", window, &["--title-bar"]))
+        .map(|page| page.image.dimensions())
+        .collect();
+    assert_eq!(sizes, [(960, 752), (1200, 940), (1440, 1128), (1920, 1504)]);
 }
 
 type Table = (u32, &'static [u32], &'static [u32]);
@@ -214,6 +234,44 @@ fn single_border_lines_continue_even_when_the_window_is_tiny() {
 }
 
 #[test]
+fn shades_are_painted_in_their_share_of_the_color() {
+    for page in fake_page_in_every_window("shades") {
+        for (cells, share) in [(51..53, 64), (53..55, 128), (55..57, 191), (57..59, 255)] {
+            for column in cells {
+                let expected = std::iter::repeat([share, 0, share, 255]);
+                assert!(
+                    look_the_same(page.pixels(19, column), expected),
+                    "column {column} in {}",
+                    page.window
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn triangles_and_diagonals_are_painted() {
+    for page in fake_page_in_every_window("triangles") {
+        let (columns, lines) = (page.columns(4..6), page.lines(18..19));
+        let outside = page.image.get_pixel(columns.start, lines.start).0;
+        let inside = page.image.get_pixel(columns.end - 1, lines.end - 1).0;
+        assert_eq!(
+            (outside, inside),
+            (BLACK, BRIGHT_MAGENTA),
+            "{}",
+            page.window
+        );
+        for column in 59..63 {
+            assert!(
+                page.has_ink(7, column..column + 1),
+                "no diagonal in column {column} in {}",
+                page.window
+            );
+        }
+    }
+}
+
+#[test]
 fn colored_cells_start_and_end_exactly_on_the_grid() {
     for page in fake_page_in_every_window("backgrounds") {
         let y = page.lines(12..13).end - 1;
@@ -263,6 +321,33 @@ fn a_full_width_character_and_the_letter_after_it_fill_their_own_cells() {
                 page.window
             );
         }
+    }
+}
+
+#[test]
+fn characters_next_to_each_other_look_the_same_as_alone() {
+    let together = "-> != == <=";
+    let mut bytes = together.as_bytes().to_vec();
+    for (index, character) in together.chars().enumerate() {
+        let (row, column) = (index + 2, index + 1);
+        bytes.extend(format!("\x1b[{row};{column}H{character}").bytes());
+    }
+    bytes.extend(b"\x1b[24;80H");
+    let recording = Recording {
+        chunks: vec![Chunk {
+            at: Duration::ZERO,
+            bytes,
+        }],
+    };
+    let path = file_for_the_test("side-by-side.rec", &recording.to_text());
+    let window = resized("960x720", "1", 12, 27);
+    let page = take_screenshot("side-by-side", &window, &["--replay", &path]);
+    for (column, character) in (0..).zip(together.chars()) {
+        assert_eq!(page.has_ink(0, column..column + 1), character != ' ');
+        assert!(
+            page.pixels(0, column).eq(page.pixels(column + 1, column)),
+            "{character:?} in column {column}"
+        );
     }
 }
 
@@ -579,19 +664,64 @@ fn a_bad_request_prints_the_usage_and_fails() {
 fn the_grid_is_drawn_with_the_chosen_palette_and_font_size() {
     const CAMPBELL_BLACK: [u8; 4] = [0x0c, 0x0c, 0x0c, 255];
     const CAMPBELL_BLUE: [u8; 4] = [0, 0x37, 0xda, 255];
-    let settings = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("chosen-look.toml");
-    std::fs::write(&settings, "palette = \"campbell\"\n[font]\nsize = 16\n").unwrap();
-    let window = resized("960x720", "1", 8, 18);
-    let page = take_screenshot(
-        "chosen-look",
-        &window,
-        &["--settings", settings.to_str().unwrap()],
+    const CAMPBELL_GREEN: [u8; 4] = [0x13, 0xa1, 0x0e, 255];
+    const CAMPBELL_BRIGHT_MAGENTA: [u8; 4] = [0xb4, 0, 0x9e, 255];
+    let settings = file_for_the_test(
+        "chosen-look.toml",
+        "palette = \"campbell\"\n[font]\nsize = 16\n",
     );
+    let window = resized("960x720", "1", 8, 18);
+    let page = take_screenshot("chosen-look", &window, &["--settings", &settings]);
     let (left, top) = (page.columns(0..1).start, page.lines(0..1).start);
     assert_eq!((left, top), (160, 144));
     assert_eq!(page.image.get_pixel(left - 1, top).0, CAMPBELL_BLACK);
     assert_eq!(page.image.get_pixel(left, top - 1).0, CAMPBELL_BLACK);
     assert_eq!(page.image.get_pixel(left, top).0, CAMPBELL_BLUE);
+
+    let green_text = SnapshotCell {
+        character: '字',
+        foreground: CAMPBELL_GREEN,
+        background: CAMPBELL_BLACK,
+    };
+    assert!(page.pixels(11, 13).any(|pixel| pixel != CAMPBELL_BLACK));
+    assert!(page.pixels(11, 13).all(|pixel| green_text.allows(pixel)));
+    let mut block = page.pixels(20, 16);
+    assert!(block.all(|pixel| pixel == CAMPBELL_BRIGHT_MAGENTA));
+    let cursor = (page.columns(79..80).start, page.lines(23..24).end - 1);
+    assert_eq!(page.image.get_pixel(cursor.0, cursor.1).0, CAMPBELL_BLACK);
+}
+
+fn fake_page_in_font(test: &str, family: &str) -> Screenshot {
+    let name = format!("{test}-{}", family.replace(' ', "-"));
+    let settings = file_for_the_test(
+        &format!("{name}.toml"),
+        &format!("[font]\nfamily = \"{family}\"\n"),
+    );
+    let window = resized("960x720", "1", 12, 27);
+    take_screenshot(&name, &window, &["--settings", &settings])
+}
+
+#[test]
+fn a_chosen_font_is_drawn_in_the_same_cells() {
+    let (row, letter, blank_after_it) = (11, 11, 12);
+    let bundled = fake_page_in_font("chosen-font", "Sarasa Mono TC");
+    let chosen = fake_page_in_font("chosen-font", "Arial");
+    assert!(chosen.has_ink(row, letter..letter + 1));
+    assert!(!chosen.pixels(row, letter).eq(bundled.pixels(row, letter)));
+    assert!(!chosen.has_ink(row, blank_after_it..blank_after_it + 1));
+    for column in 0..10 {
+        assert!(
+            chosen.pixels(5, column).eq(bundled.pixels(5, column)),
+            "border in column {column}"
+        );
+    }
+}
+
+#[test]
+fn a_font_that_is_not_installed_is_replaced_by_the_bundled_one() {
+    let bundled = fake_page_in_font("missing-font", "Sarasa Mono TC");
+    let missing = fake_page_in_font("missing-font", "No Such Font");
+    assert!(bundled.image == missing.image);
 }
 
 #[test]
