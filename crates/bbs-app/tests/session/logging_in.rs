@@ -8,6 +8,7 @@ use bbs_app::passwords::{Password, PasswordStore, Passwords};
 use bbs_app::passwords_in_memory::PasswordsInMemory;
 use bbs_app::paste_prompt::PROMPT;
 use bbs_app::settings_store::SettingsStore;
+use bbs_app::upstream::PAUSE_BETWEEN_PIECES;
 use bbs_net::telnet::TelnetFilter;
 use bbs_net::test_support::{FakeSshServer, HostKey, LogIn};
 use gpui::ClipboardItem;
@@ -361,6 +362,7 @@ fn a_paste_before_the_account_stops_the_login(cx: &mut TestAppContext) {
         let text = ClipboardItem::new_string("x".to_owned());
         client.cx.write_to_clipboard(text);
         client.cx.simulate_keystrokes("ctrl-shift-v");
+        client.pass(PAUSE_BETWEEN_PIECES);
     };
     typing_first_stops_the_login(paste, cx);
 }
