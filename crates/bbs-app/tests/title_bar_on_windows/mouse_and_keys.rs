@@ -2,14 +2,15 @@ use std::time::{Duration, Instant};
 
 use bbs_app::titled_window::{self, TITLE_BAR_HEIGHT};
 use gpui::{AsyncApp, TitlebarOptions, WindowOptions};
-use windows::Win32::Foundation::POINT;
+use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GUI_INMOVESIZE, GUITHREADINFO, GetGUIThreadInfo, HTCAPTION, HTCLOSE,
-    HTMAXBUTTON, HTMINBUTTON, IsIconic, IsWindow, IsWindowVisible, IsZoomed, SW_RESTORE,
-    ShowWindow,
+    FindWindowExW, GUI_INMOVESIZE, GUITHREADINFO, GetGUIThreadInfo, GetMenuState, GetSystemMenu,
+    GetWindowRect, GetWindowThreadProcessId, HTCAPTION, HTCLOSE, HTMAXBUTTON, HTMINBUTTON,
+    IsIconic, IsWindow, IsWindowVisible, IsZoomed, MF_BYCOMMAND, MF_GRAYED, SC_CLOSE, SC_MAXIMIZE,
+    SC_MINIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE, SW_MAXIMIZE, SW_RESTORE, ShowWindow,
 };
 use windows::core::{PCWSTR, w};
 
@@ -23,6 +24,7 @@ const LONG_ENOUGH_IN_FRONT_FOR_WINDOWS_TO_NOTICE: Duration = Duration::from_mill
 const LONG_ENOUGH_TO_SETTLE_IN_FRONT: Duration = Duration::from_secs(20);
 const LONG_ENOUGH_FOR_THE_MOUSE_MOVE_TO_ARRIVE: Duration = Duration::from_millis(500);
 const LEFT_PADDING_OF_THE_TITLE: f32 = 12.0;
+const BESIDE_THE_MOUSE: f32 = 16.0;
 const MAXIMIZE_IN_THE_SYSTEM_MENU: VIRTUAL_KEY = VIRTUAL_KEY(b'X' as u16);
 const RESTORE_IN_THE_SYSTEM_MENU: VIRTUAL_KEY = VIRTUAL_KEY(b'R' as u16);
 const MOVE_IN_THE_SYSTEM_MENU: VIRTUAL_KEY = VIRTUAL_KEY(b'M' as u16);
@@ -57,20 +59,36 @@ fn a_window_is_moving() -> bool {
     unsafe { GetGUIThreadInfo(0, &mut info) }.is_ok() && info.flags.contains(GUI_INMOVESIZE)
 }
 
-fn a_menu_is_open() -> bool {
+fn open_menu() -> Option<HWND> {
     let mut after = None;
     while let Ok(menu) = unsafe { FindWindowExW(None, after, w!("#32768"), PCWSTR::null()) } {
-        if unsafe { IsWindowVisible(menu) }.as_bool() {
-            return true;
+        let mut owner = 0;
+        unsafe { GetWindowThreadProcessId(menu, Some(&mut owner)) };
+        if owner == std::process::id() && unsafe { IsWindowVisible(menu) }.as_bool() {
+            return Some(menu);
         }
         after = Some(menu);
     }
-    false
+    None
+}
+
+fn a_menu_is_open() -> bool {
+    open_menu().is_some()
 }
 
 async fn open_the_system_menu(at: POINT, cx: &mut AsyncApp) {
     right_click(at, cx).await;
     wait_until("system menu", cx, a_menu_is_open).await;
+}
+
+fn assert_the_menu_is_beside(at: POINT, window: &TestWindow) {
+    let mut menu = RECT::default();
+    unsafe { GetWindowRect(open_menu().expect("the menu is open"), &mut menu) }.unwrap();
+    let nearby = window.scaled(BESIDE_THE_MOUSE);
+    assert!(
+        (menu.left - at.x).abs() <= nearby && (menu.top - at.y).abs() <= nearby,
+        "right clicked at {at:?}, but the menu is at {menu:?}"
+    );
 }
 
 async fn choose_from_the_system_menu(window: &TestWindow, item: VIRTUAL_KEY, cx: &mut AsyncApp) {
@@ -97,6 +115,7 @@ pub async fn right_clicking_the_title_bar_shows_the_system_menu(
     let before = window.outer();
     for at in [middle_of(&window, HTCAPTION), over_the_title(&window)] {
         open_the_system_menu(at, cx).await;
+        assert_the_menu_is_beside(at, &window);
         press(VK_ESCAPE);
         wait_until("system menu closed by Esc", cx, || !a_menu_is_open()).await;
         assert_eq!(window.outer(), before);
@@ -112,6 +131,44 @@ pub async fn right_clicking_the_title_bar_shows_the_system_menu(
     }
     window.close(cx);
     println!("right clicking the title bar showed the system menu, dialog: {dialog:?}");
+}
+
+async fn what_the_system_menu_offers(window: &TestWindow, cx: &mut AsyncApp) -> Vec<&'static str> {
+    open_the_system_menu(middle_of(window, HTCAPTION), cx).await;
+    let menu = unsafe { GetSystemMenu(window.win32, false) };
+    let offered = [
+        ("Restore", SC_RESTORE),
+        ("Move", SC_MOVE),
+        ("Size", SC_SIZE),
+        ("Minimize", SC_MINIMIZE),
+        ("Maximize", SC_MAXIMIZE),
+        ("Close", SC_CLOSE),
+    ]
+    .into_iter()
+    .filter(|(_, item)| unsafe { GetMenuState(menu, *item, MF_BYCOMMAND) } & MF_GRAYED.0 == 0)
+    .map(|(name, _)| name)
+    .collect();
+    press(VK_ESCAPE);
+    wait_until("system menu closed by Esc", cx, || !a_menu_is_open()).await;
+    offered
+}
+
+pub async fn the_system_menu_offers_only_what_the_window_can_do(cx: &mut AsyncApp) {
+    let window = open_in_front(cx).await;
+    let when_normal = what_the_system_menu_offers(&window, cx).await;
+    assert_eq!(
+        when_normal,
+        ["Move", "Size", "Minimize", "Maximize", "Close"]
+    );
+
+    let _ = unsafe { ShowWindow(window.win32, SW_MAXIMIZE) };
+    wait_until("maximized window", cx, || is_maximized(&window)).await;
+    let when_maximized = what_the_system_menu_offers(&window, cx).await;
+    assert_eq!(when_maximized, ["Restore", "Minimize", "Close"]);
+    window.close(cx);
+    println!(
+        "the system menu offered {when_normal:?}, and {when_maximized:?} on a maximized window"
+    );
 }
 
 pub async fn the_system_menu_maximizes_restores_moves_and_closes(cx: &mut AsyncApp) {
