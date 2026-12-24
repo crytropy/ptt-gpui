@@ -254,6 +254,25 @@ fn single_lines_join_without_gaps_across_cells_and_rows() {
 }
 
 #[test]
+fn a_short_line_ends_in_the_middle_of_its_cell() {
+    let mut model = ScreenModel::new();
+    put_wide_text(&mut model, at(0, 0), "─╴", Style::default());
+
+    let plan = plan_of(&model, TINY_METRICS, Visible::EVERYTHING);
+
+    assert_eq!(
+        filled_pixels(&plan, 12, 5),
+        [
+            "............",
+            "............",
+            "#########...",
+            "............",
+            "............",
+        ]
+    );
+}
+
+#[test]
 fn heavy_lines_join_without_gaps_across_cells_and_rows() {
     let mut model = ScreenModel::new();
     for (row, text) in ["━━", "┃┃", "┃┃"].into_iter().enumerate() {
@@ -432,11 +451,24 @@ fn diagonals_run_from_corner_to_corner() {
 #[test]
 fn block_characters_fill_their_share_of_the_cell() {
     let cases = [
-        ('█', rect(0, 0, 20, 25)),
-        ('▄', rect(0, 12, 20, 13)),
         ('▔', rect(0, 0, 20, 3)),
+        ('▀', rect(0, 0, 20, 12)),
+        ('▁', rect(0, 21, 20, 4)),
+        ('▂', rect(0, 18, 20, 7)),
+        ('▃', rect(0, 15, 20, 10)),
+        ('▄', rect(0, 12, 20, 13)),
+        ('▅', rect(0, 9, 20, 16)),
+        ('▆', rect(0, 6, 20, 19)),
+        ('▇', rect(0, 3, 20, 22)),
+        ('█', rect(0, 0, 20, 25)),
+        ('▉', rect(0, 0, 17, 25)),
+        ('▊', rect(0, 0, 15, 25)),
+        ('▋', rect(0, 0, 12, 25)),
         ('▌', rect(0, 0, 10, 25)),
+        ('▍', rect(0, 0, 7, 25)),
         ('▎', rect(0, 0, 5, 25)),
+        ('▏', rect(0, 0, 2, 25)),
+        ('▐', rect(10, 0, 10, 25)),
         ('▕', rect(17, 0, 3, 25)),
     ];
     for (character, expected) in cases {
