@@ -78,6 +78,7 @@ impl Settings {
     }
 
     pub fn remove_site(&mut self, site: &Site) {
+        self.sites = self.listed_sites();
         self.sites
             .retain(|listed| !listed.is_the_same_connection_as(site));
         self.sites = self.listed_sites();

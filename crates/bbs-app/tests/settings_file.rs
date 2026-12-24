@@ -494,6 +494,18 @@ fn a_site_added_to_an_emptied_list_does_not_push_out_the_default_one() {
     );
 }
 
+#[test]
+fn a_default_site_removed_from_an_emptied_list_leaves_only_the_other_one() {
+    for contents in [
+        "sites = []",
+        "[[sites]]\naddress = \"ws://example.invalid\"",
+    ] {
+        let (mut settings, _) = Folder::with(contents).load();
+        settings.remove_site(&Site::ptt_ssh());
+        assert_eq!(settings.listed_sites(), [Site::ptt()], "{contents}");
+    }
+}
+
 const PTT_LOGGING_IN: &str = r#"[[sites]]
 connection = "websocket"
 address = "wss://ws.ptt.cc/bbs"
