@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use bbs_app::{bundled_font, font_choices};
-use gpui::TextSystem;
+use gpui::{TextSystem, font};
 
 const HEADLESS_HAS_NO_FONTS: bool = cfg!(windows);
 
@@ -13,6 +13,7 @@ fn main() {
         .unwrap();
     only_aligned_fonts_are_offered_and_the_bundled_one_is_left_out(&text_system);
     a_font_is_found_by_any_of_its_names(&text_system);
+    an_installed_font_is_found_even_when_gpui_falls_back_to_it(&text_system);
 }
 
 fn only_aligned_fonts_are_offered_and_the_bundled_one_is_left_out(text_system: &TextSystem) {
@@ -46,4 +47,21 @@ fn a_font_is_found_by_any_of_its_names(text_system: &TextSystem) {
     } else {
         println!("skipped: MingLiU is not installed");
     }
+}
+
+fn an_installed_font_is_found_even_when_gpui_falls_back_to_it(text_system: &TextSystem) {
+    let used_when_missing = text_system.resolve_font(&font("No Such Font"));
+    let fallback = text_system.get_font_for_id(used_when_missing).unwrap();
+    let family = fallback.family.as_ref();
+    println!("GPUI falls back to {family}");
+    assert!(
+        text_system
+            .all_font_names()
+            .iter()
+            .any(|name| name == family)
+    );
+    assert_eq!(
+        font_choices::installed_or_bundled(family, text_system),
+        family
+    );
 }
