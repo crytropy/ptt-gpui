@@ -4,6 +4,7 @@ use std::sync::mpsc::{Sender, channel};
 use bbs_app::live_window::{
     LOGIN_NOTICE, LOGIN_STAYS_ON_NOTICE, PASSWORD_NOTICE, SEND_PASSWORD_BUTTON,
 };
+use bbs_app::palette::Palette;
 use bbs_app::passwords::{Password, PasswordStore, Passwords};
 use bbs_app::passwords_in_memory::PasswordsInMemory;
 use bbs_app::paste_prompt::PROMPT;
@@ -127,6 +128,12 @@ impl<'a> Started<'a> {
 
     fn settings_file(&self) -> String {
         std::fs::read_to_string(self.settings.path().join("settings.toml")).unwrap()
+    }
+
+    fn choose(&mut self, palette: Palette) {
+        self.store.update(self.client.cx, |store, cx| {
+            store.change(|settings| settings.palette = palette, cx);
+        });
     }
 
     fn wait_until_typed(&mut self, server: &FakeServer, expected: &[u8]) {
@@ -545,10 +552,48 @@ fn an_automatic_login_that_could_not_be_turned_off_in_the_file_is_not_reported_a
     let server = asking_for_both_then("");
     let mut started = Started::at(&server, cx);
     started.wait_until_typed(&server, BOTH_LINES);
-    std::fs::create_dir(started.settings.path().join("settings.toml.new")).unwrap();
+    let in_the_way = started.settings.path().join("settings.toml.new");
+    std::fs::create_dir(&in_the_way).unwrap();
     started.client.page_gets(&big5(&refused_and_asked_again()));
     started.sends_nothing_after(&server, BOTH_LINES);
-    assert_eq!(started.settings_file(), logging_in_at(SITE));
+    for palette in [Palette::Vga, Palette::Campbell] {
+        assert_eq!(started.settings_file(), logging_in_at(SITE));
+        assert!(!started.client.shows(LOGIN_NOTICE));
+        assert!(started.client.shows(LOGIN_STAYS_ON_NOTICE));
+        started.choose(palette);
+    }
+
+    std::fs::remove_dir(&in_the_way).unwrap();
+    started.choose(Palette::Vga);
+    let file = started.settings_file();
+    assert!(!file.contains("auto_login"), "{file}");
+    assert!(started.client.shows(LOGIN_NOTICE));
+    assert!(!started.client.shows(LOGIN_STAYS_ON_NOTICE));
+
+    started.client.click_reconnect();
+    assert!(!started.client.shows(LOGIN_NOTICE));
+}
+
+#[gpui::test]
+fn a_file_changed_elsewhere_that_still_logs_in_is_not_reported_as_off(cx: &mut TestAppContext) {
+    let server = asking_for_both_then("");
+    let mut started = Started::at(&server, cx);
+    started.wait_until_typed(&server, BOTH_LINES);
+    let in_the_way = started.settings.path().join("settings.toml.new");
+    std::fs::create_dir(&in_the_way).unwrap();
+    started.client.page_gets(&big5(REFUSED));
+    assert!(started.client.shows(LOGIN_STAYS_ON_NOTICE));
+
+    std::fs::remove_dir(&in_the_way).unwrap();
+    let changed_elsewhere = format!("cursor_blinks = false\n{}", logging_in_at(SITE));
+    std::fs::write(
+        started.settings.path().join("settings.toml"),
+        changed_elsewhere,
+    )
+    .unwrap();
+    started.choose(Palette::Vga);
+    let file = started.settings_file();
+    assert!(file.contains("auto_login = true"), "{file}");
     assert!(!started.client.shows(LOGIN_NOTICE));
     assert!(started.client.shows(LOGIN_STAYS_ON_NOTICE));
 

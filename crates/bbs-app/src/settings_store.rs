@@ -190,15 +190,18 @@ impl SettingsStore {
         self.problem
     }
 
+    pub fn reread(&mut self, cx: &mut Context<Self>) {
+        if self.take_over_what_was_saved_meanwhile() {
+            cx.notify();
+        }
+    }
+
     pub fn change(&mut self, change: impl FnOnce(&mut Settings), cx: &mut Context<Self>) {
-        let was_changed_elsewhere = self.take_over_what_was_saved_meanwhile();
+        self.reread(cx);
         let before = self.settings.clone();
         change(&mut self.settings);
-        let is_changed = self.settings != before;
-        if is_changed {
+        if self.settings != before {
             self.save();
-        }
-        if is_changed || was_changed_elsewhere {
             cx.notify();
         }
     }

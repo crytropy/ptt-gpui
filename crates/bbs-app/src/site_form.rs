@@ -18,7 +18,7 @@ use crate::{
     dialog_buttons::{KEY_CONTEXT, let_enter_press_the_focused_one},
     passwords::{Password, PasswordError, Passwords, SavedPassword},
     settings_store::SettingsStore,
-    site::{ConnectionKind, Encoding, LoginError, SCHEME, Site},
+    site::{ConnectionKind, Encoding, LoginError, SCHEME, Site, without_a_scheme_before_another},
     site_changes::{PasswordChoice, SiteChangeError, put_site},
 };
 
@@ -155,20 +155,23 @@ impl SiteForm {
 
     fn try_to_save(&self, cx: &mut App) -> Result<(), &'static str> {
         let address = self.address.read(cx).value();
+        let address = without_a_scheme_before_another(&address);
         let site =
-            Site::new(self.connection, self.encoding, &address).map_err(|error| error.message())?;
+            Site::new(self.connection, self.encoding, address).map_err(|error| error.message())?;
         let site = site
             .with_login(&self.account.read(cx).value(), self.logs_in)
             .map_err(LoginError::message)?;
-        let is_listed = self
-            .store
-            .read(cx)
-            .settings()
+        let settings = self.store.read(cx).settings();
+        let old = self
+            .replacing
+            .as_ref()
+            .and_then(|old| settings.listed_as(old));
+        let is_listed = settings
             .listed_sites()
             .iter()
             .filter(|listed| {
-                let old = self.replacing.as_ref();
-                !old.is_some_and(|old| listed.is_the_same_connection_as(old))
+                !old.as_ref()
+                    .is_some_and(|old| listed.is_the_same_connection_as(old))
             })
             .any(|listed| listed.password_name() == site.password_name());
         if is_listed {

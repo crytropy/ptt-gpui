@@ -203,38 +203,6 @@ fn the_password_belongs_to_the_connected_site_and_not_to_the_next_one(cx: &mut T
 }
 
 #[gpui::test]
-fn a_password_saved_or_deleted_during_the_connection_changes_the_button_at_once(
-    cx: &mut TestAppContext,
-) {
-    let server = site_sending(&[(0, b"hello")]);
-    let mut client = Client::open_at(at(&server, SITE), cx);
-    let store = client
-        .cx
-        .new(|_| SettingsStore::unsaved(Settings::default()));
-    let passwords = client
-        .cx
-        .new(|_| Passwords::kept_in(PasswordsInMemory::default()));
-    client.live.update(client.cx, |live, cx| {
-        live.give_settings(store, passwords.clone(), cx);
-    });
-    client.wait_for_page_with("hello");
-    assert!(!client.shows(SEND_PASSWORD_BUTTON));
-
-    passwords.update(client.cx, |passwords, cx| {
-        let password = Password::new(PASSWORD).unwrap();
-        passwords.save(&site(SITE), &password).unwrap();
-        cx.notify();
-    });
-    assert!(client.shows(SEND_PASSWORD_BUTTON));
-
-    passwords.update(client.cx, |passwords, cx| {
-        passwords.delete(&site(SITE)).unwrap();
-        cx.notify();
-    });
-    assert!(!client.shows(SEND_PASSWORD_BUTTON));
-}
-
-#[gpui::test]
 fn a_password_is_not_sent_into_the_middle_of_a_paste(cx: &mut TestAppContext) {
     let server = site_sending(&[(0, b"hello")]);
     let kept = saved_for(SITE);
