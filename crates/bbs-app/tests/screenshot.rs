@@ -664,6 +664,8 @@ fn a_bad_request_prints_the_usage_and_fails() {
 fn the_grid_is_drawn_with_the_chosen_palette_and_font_size() {
     const CAMPBELL_BLACK: [u8; 4] = [0x0c, 0x0c, 0x0c, 255];
     const CAMPBELL_BLUE: [u8; 4] = [0, 0x37, 0xda, 255];
+    const CAMPBELL_GREEN: [u8; 4] = [0x13, 0xa1, 0x0e, 255];
+    const CAMPBELL_BRIGHT_MAGENTA: [u8; 4] = [0xb4, 0, 0x9e, 255];
     let settings = file_for_the_test(
         "chosen-look.toml",
         "palette = \"campbell\"\n[font]\nsize = 16\n",
@@ -675,6 +677,18 @@ fn the_grid_is_drawn_with_the_chosen_palette_and_font_size() {
     assert_eq!(page.image.get_pixel(left - 1, top).0, CAMPBELL_BLACK);
     assert_eq!(page.image.get_pixel(left, top - 1).0, CAMPBELL_BLACK);
     assert_eq!(page.image.get_pixel(left, top).0, CAMPBELL_BLUE);
+
+    let green_text = SnapshotCell {
+        character: '字',
+        foreground: CAMPBELL_GREEN,
+        background: CAMPBELL_BLACK,
+    };
+    assert!(page.pixels(11, 13).any(|pixel| pixel != CAMPBELL_BLACK));
+    assert!(page.pixels(11, 13).all(|pixel| green_text.allows(pixel)));
+    let mut block = page.pixels(20, 16);
+    assert!(block.all(|pixel| pixel == CAMPBELL_BRIGHT_MAGENTA));
+    let cursor = (page.columns(79..80).start, page.lines(23..24).end - 1);
+    assert_eq!(page.image.get_pixel(cursor.0, cursor.1).0, CAMPBELL_BLACK);
 }
 
 fn fake_page_in_font(test: &str, family: &str) -> Screenshot {
