@@ -58,7 +58,11 @@ impl Client<'_> {
             ALREADY_ON_THE_CLIPBOARD.to_owned(),
         ));
         self.cx.simulate_keystrokes(key);
-        let copied = self.cx.read_from_clipboard()?.text()?;
+        let copied = self
+            .cx
+            .read_from_clipboard()
+            .and_then(|item| item.text())
+            .expect("the clipboard still has text");
         (copied != ALREADY_ON_THE_CLIPBOARD).then_some(copied)
     }
 
