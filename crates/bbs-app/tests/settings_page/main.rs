@@ -272,6 +272,39 @@ fn a_broken_file_is_mentioned_until_a_setting_is_changed(cx: &mut TestAppContext
 }
 
 #[gpui::test]
+fn choosing_what_is_already_chosen_leaves_a_broken_file_alone(cx: &mut TestAppContext) {
+    let mut program = Program::start_with(Some("palette = "), true, cx);
+    program.open_settings();
+    program.click("色盤: PCMan");
+    program.click("PCMan");
+    assert!(program.cx.debug_bounds(PROBLEM).is_some());
+    assert_eq!(fs::read_to_string(&program.path).unwrap(), "palette = ");
+}
+
+#[gpui::test]
+fn settings_that_cannot_be_saved_are_mentioned_and_leave_the_file_as_it_was(
+    cx: &mut TestAppContext,
+) {
+    let mut program = Program::start_with(Some("palette = \"vga\""), true, cx);
+    let in_the_way = program.path.with_file_name("settings.toml.new");
+    fs::create_dir(&in_the_way).unwrap();
+    program.open_settings();
+    assert!(program.cx.debug_bounds(PROBLEM).is_none());
+    program.click("色盤: VGA");
+    program.click("PCMan");
+    assert!(program.cx.debug_bounds(PROBLEM).is_some());
+    assert_eq!(program.look().palette, Palette::Pcman);
+    let file = fs::read_to_string(&program.path).unwrap();
+    assert_eq!(file, "palette = \"vga\"");
+
+    fs::remove_dir(&in_the_way).unwrap();
+    program.click("色盤: PCMan");
+    program.click("Campbell（Windows 終端機）");
+    assert!(program.cx.debug_bounds(PROBLEM).is_none());
+    assert_eq!(program.after_a_restart().palette, Palette::Campbell);
+}
+
+#[gpui::test]
 fn without_a_place_to_save_the_settings_still_work(cx: &mut TestAppContext) {
     let store = cx.new(|_| SettingsStore::open(None));
     store.update(cx, |store, cx| {
