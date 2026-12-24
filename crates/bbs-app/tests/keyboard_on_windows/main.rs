@@ -38,6 +38,7 @@ fn main() {
             let is_fast_enough = latency::measure_latency(cx).await;
             input_method::use_the_plain_us_layout();
             fast_typing::english_typed_fast_keeps_its_order("on the plain US layout", cx).await;
+            posted_keys::alt_f4_asks_before_closing_a_connected_window(cx).await;
             if input_method::use_microsoft_bopomofo(cx).await {
                 fast_typing::english_typed_fast_keeps_its_order("in Microsoft Bopomofo", cx).await;
                 input_method::bopomofo_writes_chinese_on_the_grid(cx).await;

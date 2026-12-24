@@ -11,6 +11,7 @@ use gpui::{
     Action, AppContext, AsyncApp, Context, Entity, InteractiveElement, IntoElement, ParentElement,
     Render, Styled, Window, div,
 };
+use gpui_kit::component::WindowExt;
 use windows::Win32::UI::Input::Ime::ImmGetContext;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_PAINT};
@@ -246,6 +247,25 @@ pub async fn reserved_keys_send_nothing(cx: &mut AsyncApp) {
         leaked.join("\n")
     );
     println!("{} reserved keys sent nothing", keys.len());
+}
+
+pub async fn alt_f4_asks_before_closing_a_connected_window(cx: &mut AsyncApp) {
+    let site = FakeServer::start(Recording::default());
+    let session = connected_session(&site, cx).await;
+    let window = TestWindow::open_in_front(cx, |window, cx| {
+        cx.new(|cx| LiveWindow::new(session, window, cx))
+    })
+    .await;
+    let asks = |cx: &mut AsyncApp| {
+        cx.update_window(window.gpui, |_, window, cx| window.has_active_dialog(cx))
+            .unwrap_or(false)
+    };
+    window.post(VK_F4, &[VK_MENU]);
+    wait_until("question after Alt+F4", cx, asks).await;
+    window.post(VK_ESCAPE, &[]);
+    wait_until("question closed by Esc", cx, |cx| !asks(cx)).await;
+    assert_sent(&window, &site, &[((VK_RETURN, vec![]), b"\r")], cx).await;
+    println!("Alt+F4 asked before closing a connected window");
 }
 
 pub async fn german_characters_reach_the_site(cx: &mut AsyncApp) {
