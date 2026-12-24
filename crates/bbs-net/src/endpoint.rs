@@ -1,5 +1,6 @@
 use std::fmt;
 
+const ENCRYPTED: &str = "wss://";
 const PTT_URL: &str = "wss://ws.ptt.cc/bbs";
 const PTT_ORIGIN: &str = "https://term.ptt.cc";
 
@@ -18,14 +19,12 @@ impl Endpoint {
     }
 
     pub fn secure(url: &str, origin: &str) -> Result<Self, EndpointError> {
-        let is_encrypted = url
-            .get(..6)
-            .is_some_and(|scheme| scheme.eq_ignore_ascii_case("wss://"));
-        if !is_encrypted {
-            return Err(EndpointError::NotEncrypted);
-        }
+        let (_, after_scheme) = url
+            .split_at_checked(ENCRYPTED.len())
+            .filter(|(scheme, _)| scheme.eq_ignore_ascii_case(ENCRYPTED))
+            .ok_or(EndpointError::NotEncrypted)?;
         Ok(Self {
-            url: url.to_owned(),
+            url: format!("{ENCRYPTED}{after_scheme}"),
             origin: origin.to_owned(),
         })
     }

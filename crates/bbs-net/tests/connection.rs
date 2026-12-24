@@ -228,6 +228,21 @@ fn connecting_gives_up_on_a_site_that_never_answers() {
 }
 
 #[test]
+fn an_encrypted_site_is_reached_whatever_the_case_of_its_scheme() {
+    const TLS_HANDSHAKE: u8 = 22;
+    for scheme in ["wss", "WSS", "Wss"] {
+        let site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("{scheme}://{}/bbs", site.local_addr().unwrap());
+        let _connection = connect(ConnectOptions::new(Endpoint::secure(&url, "").unwrap()));
+        let (mut visitor, _) = site.accept().unwrap();
+        visitor.set_read_timeout(Some(TIMEOUT)).unwrap();
+        let mut first_byte = [0];
+        let read = visitor.read(&mut first_byte).unwrap();
+        assert_eq!(first_byte[..read], [TLS_HANDSHAKE], "{url}");
+    }
+}
+
+#[test]
 fn hanging_up_during_the_handshake_closes_the_socket_at_once() {
     let hang_ups: [fn(Connection) -> Option<Connection>; 2] = [
         |connection| {

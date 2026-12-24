@@ -322,22 +322,32 @@ fn an_address_is_encrypted_names_a_host_and_has_no_login_in_it() {
 #[test]
 fn the_origin_is_the_one_ptt_wants_or_the_site_itself() {
     let cases = [
-        ("wss://ws.ptt.cc/bbs", "https://term.ptt.cc"),
-        ("WSS://WS.PTT.CC/bbs", "https://term.ptt.cc"),
         (
+            "wss://ws.ptt.cc/bbs",
+            "wss://ws.ptt.cc/bbs",
+            "https://term.ptt.cc",
+        ),
+        (
+            "WSS://WS.PTT.CC/bbs",
+            "wss://WS.PTT.CC/bbs",
+            "https://term.ptt.cc",
+        ),
+        (
+            "wss://example.invalid:8443/bbs?a=b",
             "wss://example.invalid:8443/bbs?a=b",
             "https://example.invalid:8443",
         ),
         (
             "wss://ws.ptt.cc.example.invalid",
+            "wss://ws.ptt.cc.example.invalid",
             "https://ws.ptt.cc.example.invalid",
         ),
     ];
-    for (address, origin) in cases {
+    for (address, url, origin) in cases {
         let Target::WebSocket(endpoint) = Site::websocket(address).unwrap().target() else {
             panic!("{address} is not a WebSocket site");
         };
-        assert_eq!((endpoint.url(), endpoint.origin()), (address, origin));
+        assert_eq!((endpoint.url(), endpoint.origin()), (url, origin));
     }
     assert_eq!(Site::ptt().target(), Target::WebSocket(Endpoint::ptt()));
 }
