@@ -1,7 +1,7 @@
 use std::slice;
 
 use bbs_app::{
-    passwords::{Password, PasswordStore},
+    passwords::{Password, PasswordStore, StoreFailed},
     site_changes::{PasswordChoice, put_site},
     site_form::{
         ACCOUNT_FIELD, ADDRESS_FIELD, AUTO_LOGIN_BOX, CANCEL_BUTTON, FORM_ERROR, PASSWORD_FIELD,
@@ -294,6 +294,18 @@ fn a_saved_password_stays_until_it_is_replaced_or_unticked(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn a_new_encoding_leaves_the_saved_password_alone(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.save_a_password_for_ptt("hunter2");
+    program.click(&format!("編輯 {PTT}"));
+    program.click("UTF-8");
+    program.click_on(SAVE_BUTTON);
+    assert_eq!(program.after_a_restart().site().encoding(), Encoding::Utf8);
+    assert_eq!(program.kept.password(PTT).as_deref(), Some("hunter2"));
+}
+
+#[gpui::test]
 fn a_saved_password_does_not_follow_the_site_to_a_new_address(cx: &mut TestAppContext) {
     let mut program = Program::start(cx);
     program.open_sites();
@@ -336,6 +348,44 @@ fn a_password_that_cannot_be_deleted_keeps_its_site(cx: &mut TestAppContext) {
     program.click_on(REMOVE_BUTTON);
     assert!(!program.shows(REMOVAL_ERROR));
     assert!(program.kept.names().is_empty());
+}
+
+struct RefusesToDeleteTheOneForPtt(PasswordsInMemory);
+
+impl PasswordStore for RefusesToDeleteTheOneForPtt {
+    fn read(&self, name: &str) -> Result<Option<Password>, StoreFailed> {
+        self.0.read(name)
+    }
+
+    fn write(&self, name: &str, password: &Password) -> Result<(), StoreFailed> {
+        self.0.write(name, password)
+    }
+
+    fn delete(&self, name: &str) -> Result<(), StoreFailed> {
+        if name == PTT {
+            return Err(StoreFailed);
+        }
+        self.0.delete(name)
+    }
+}
+
+#[gpui::test]
+fn a_password_typed_for_a_new_address_is_taken_back_when_the_old_one_cannot_be_deleted(
+    cx: &mut TestAppContext,
+) {
+    let kept = PasswordsInMemory::default();
+    let passwords = Passwords::kept_in(RefusesToDeleteTheOneForPtt(kept.clone()));
+    let mut program = Program::start_keeping(kept, passwords, None, true, cx);
+    program.open_sites();
+    program.save_a_password_for_ptt("hunter2");
+
+    program.click(&format!("編輯 {PTT}"));
+    program.type_into(ADDRESS_FIELD, OTHER);
+    program.type_into(PASSWORD_FIELD, "swordfish");
+    program.click_on(SAVE_BUTTON);
+    assert!(program.shows(FORM_ERROR));
+    assert_eq!(program.settings(), Settings::default());
+    assert_eq!(program.kept.names(), [PTT]);
 }
 
 #[gpui::test]
