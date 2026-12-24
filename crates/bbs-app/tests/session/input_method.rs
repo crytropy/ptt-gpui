@@ -129,6 +129,17 @@ fn text_being_composed_is_shown_at_the_cursor_and_not_sent(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn the_input_method_is_told_the_length_of_the_composition_in_utf_16(cx: &mut TestAppContext) {
+    let site = site_with_a_page();
+    let mut client = Client::on_a_page(&site, cx);
+    client.compose("𠮷a");
+    assert_eq!(
+        client.with_grid(|grid, window, cx| grid.marked_text_range(window, cx)),
+        Some(0..3)
+    );
+}
+
+#[gpui::test]
 fn a_composition_that_would_pass_the_right_edge_moves_left(cx: &mut TestAppContext) {
     let site = site_sending(&[(0, b"\x1b[5;11H"), (50, b"\x1b[24;78H")]);
     let mut client = Client::open(ConnectOptions::new(site.endpoint()), cx);
