@@ -184,7 +184,10 @@ scripts/check.sh
 
 ```bash
 cargo test --locked --workspace
+cargo test-screenshots
 ```
+
+第二行執行 `bbs-app` 需要 `screenshot` feature 的測試（例如 `session`、設定頁、密碼與截圖）；第一行會略過這些測試，而且不會提示。
 
 ### 架構決策紀錄（ADR）
 
