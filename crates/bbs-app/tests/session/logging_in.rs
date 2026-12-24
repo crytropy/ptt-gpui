@@ -596,6 +596,9 @@ fn a_file_changed_elsewhere_that_still_logs_in_is_not_reported_as_off(cx: &mut T
     assert!(file.contains("auto_login = true"), "{file}");
     assert!(!started.client.shows(LOGIN_NOTICE));
     assert!(started.client.shows(LOGIN_STAYS_ON_NOTICE));
+
+    started.client.click_reconnect();
+    assert!(!started.client.shows(LOGIN_STAYS_ON_NOTICE));
 }
 
 #[gpui::test]
