@@ -256,6 +256,25 @@ fn a_big5_pattern_that_ends_inside_a_character_is_not_masked() {
 }
 
 #[test]
+fn every_big5_lead_byte_takes_the_next_byte_as_its_trail() {
+    for lead in 0x81..=0xfe {
+        for trail in *b"@~" {
+            let character = [lead, trail];
+            assert_eq!(masked(&[trail], &character), (0, character.to_vec()));
+        }
+    }
+    assert_eq!(masked(b"@", b"\x80@"), (1, b"\x80x".to_vec()));
+}
+
+#[test]
+fn a_character_split_by_a_telnet_command_is_still_one_character() {
+    assert_eq!(
+        masked(b"\xa4\xa4", b"\xa4\xff\xf1\xa4"),
+        (1, b"x\xff\xf1x".to_vec())
+    );
+}
+
+#[test]
 fn text_right_after_a_two_color_character_is_masked() {
     let two_color_character = b"\xa4\x1b[1;31m\xa4";
     for text in [&b"alice"[..], b"203.0.113.7"] {
