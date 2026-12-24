@@ -30,7 +30,8 @@ usage:
       Copies the recording IN to OUT with every TEXT (ASCII) or HEX (raw bytes, e.g. Big5)
       replaced by the same number of 'x' bytes. Times and other bytes are kept.
       --ignore-case after a --text also matches it in other ASCII case (noir3068, Noir3068).
-      Only whole Big5 characters outside telnet commands are matched; give Chinese as --hex.";
+      Only whole Big5 characters outside telnet commands are matched; give Chinese as --hex,
+      without the color codes between its bytes.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -251,8 +252,7 @@ fn run_scan(args: &[String]) -> Result<(), String> {
         return Err(USAGE.to_owned());
     };
     let recording = read_recording(input)?;
-    let mut decoder = encoding_rs::BIG5.new_decoder();
-    let screen = screen_text(&decode_screen(&mut decoder, &recording.downstream_data()));
+    let screen = screen_text(&recording);
 
     println!("IP addresses:");
     let foreign = recording.foreign_ipv4();
@@ -298,27 +298,9 @@ fn run_scan(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// Decoded screen text without terminal escape sequences.
-fn screen_text(decoded: &str) -> String {
-    let mut text = String::with_capacity(decoded.len());
-    let mut chars = decoded.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c != '\x1b' {
-            text.push(c);
-            continue;
-        }
-        if chars.next_if_eq(&'[').is_some() {
-            // CSI: parameter and intermediate bytes, then one final byte.
-            for c in chars.by_ref() {
-                if ('\x40'..='\x7e').contains(&c) {
-                    break;
-                }
-            }
-        } else {
-            chars.next();
-        }
-    }
-    text
+fn screen_text(recording: &Recording) -> String {
+    let mut decoder = encoding_rs::BIG5.new_decoder();
+    decode_screen(&mut decoder, &recording.shown_text())
 }
 
 /// A PTT user ID: a letter, then letters or digits, 2 to 12 long.
@@ -340,7 +322,8 @@ fn status_line_ids(screen: &str) -> Vec<String> {
         let Some((field, after)) = rest.split_once('|') else {
             continue;
         };
-        let id = field.trim_matches(' ');
+        let field = field.replace(char::is_control, "");
+        let id = field.trim();
         if is_user_id(id) && after.trim_start().starts_with("線上") && !ids.contains(&id.to_owned())
         {
             ids.push(id.to_owned());
@@ -349,7 +332,6 @@ fn status_line_ids(screen: &str) -> Vec<String> {
     ids
 }
 
-/// IDs echoed after the login prompt, with backspaces applied.
 fn login_echo_ids(screen: &str) -> Vec<String> {
     const PROMPT: &str = "請輸入代號";
     const PASSWORD: &str = "請輸入您的密碼";
@@ -357,26 +339,14 @@ fn login_echo_ids(screen: &str) -> Vec<String> {
     for (index, _) in screen.match_indices(PROMPT) {
         let after = &screen[index + PROMPT.len()..];
         let typed = after.split(PASSWORD).next().unwrap_or(after);
-        let mut line: Vec<char> = Vec::new();
-        for c in typed.chars() {
-            match c {
-                '\x08' => {
-                    line.pop();
-                }
-                c if c.is_control() => {}
-                c => line.push(c),
-            }
-        }
-        let tail: String = line
-            .iter()
-            .rev()
-            .take_while(|c| c.is_ascii_alphanumeric())
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-            .collect();
-        if is_user_id(&tail) && !ids.contains(&tail) {
-            ids.push(tail);
+        let line = typed.replace(char::is_control, "");
+        let id = line
+            .trim_end()
+            .rsplit(|c: char| !c.is_ascii_alphanumeric())
+            .next()
+            .unwrap_or_default();
+        if is_user_id(id) && !ids.contains(&id.to_owned()) {
+            ids.push(id.to_owned());
         }
     }
     ids
@@ -434,6 +404,10 @@ fn parse_hex(hex: &str) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use bbs_net::recording::Chunk;
+
     use super::*;
 
     #[test]
@@ -504,20 +478,31 @@ mod tests {
         assert!(parse_patterns(&strings(&["--hex", "a4fd", "--ignore-case"])).is_err());
     }
 
-    #[test]
-    fn screen_text_drops_escape_sequences() {
-        assert_eq!(
-            screen_text("a\x1b[1;31mb\x1b[?2026hc\x1b[Kd\x1b7e"),
-            "abcde"
-        );
+    fn recording_of(screen: &str) -> Recording {
+        let (bytes, _, unmappable) = encoding_rs::BIG5.encode(screen);
+        assert!(!unmappable);
+        Recording {
+            chunks: vec![Chunk {
+                at: Duration::ZERO,
+                bytes: bytes.into_owned(),
+            }],
+        }
     }
 
     #[test]
     fn user_id_is_read_from_the_main_menu_status_line() {
-        let screen = screen_text(
+        let screen = screen_text(&recording_of(
             "主選單 \x1b[1;33;45m [ 牡羊時 ]   \x1b[0;30;47m 12/15 週二 0:31 | \
              \x1b[1;31mNoir3068\x1b[0;30;47m | 線上\x1b[1;31m22276\x1b[0;30;47m人",
-        );
+        ));
+        assert_eq!(status_line_ids(&screen), vec!["Noir3068"]);
+    }
+
+    #[test]
+    fn user_id_is_read_from_a_status_line_field_the_cursor_moves_into() {
+        let screen = screen_text(&recording_of(
+            "0:31 |\x1b[24;40HNoir3068\x1b[24;50H| 線上22276人",
+        ));
         assert_eq!(status_line_ids(&screen), vec!["Noir3068"]);
     }
 
@@ -528,11 +513,33 @@ mod tests {
 
     #[test]
     fn user_id_is_read_from_the_login_echo_after_backspaces() {
-        let screen = screen_text(
+        let screen = screen_text(&recording_of(
             "請輸入代號，或以 guest 參觀，或以 new 註冊: \x1b[7m   \x08\x08\x08\
              Nx\x08 \x08oir3068\x1b[m\x1b[22;1H\x1b[K\x1b[m請輸入您的密碼: ",
-        );
+        ));
         assert_eq!(login_echo_ids(&screen), vec!["Noir3068"]);
+    }
+
+    #[test]
+    fn a_user_id_shorter_than_its_field_is_read_from_the_login_echo() {
+        let field = " ".repeat(14) + &"\x08".repeat(14);
+        let screen = screen_text(&recording_of(&format!(
+            "請輸入代號，或以 new 註冊: \x1b[7m{field}bob\x1b[m\x1b[22;1H\x1b[K請輸入您的密碼: "
+        )));
+        assert_eq!(login_echo_ids(&screen), vec!["bob"]);
+    }
+
+    #[test]
+    fn a_user_id_with_a_corrected_typo_is_masked_in_the_login_echo() {
+        for typed in ["Nx\x08 \x08oir3068", "Noi\x07r3068", "Nor\x08ir3068"] {
+            let mut recording = recording_of(&format!(
+                "請輸入代號，或以 guest 參觀: {typed}\r\n請輸入您的密碼: "
+            ));
+            let ids_in = |recording: &Recording| login_echo_ids(&screen_text(recording));
+            assert_eq!(ids_in(&recording), vec!["Noir3068"]);
+            assert_eq!(recording.mask_ignore_ascii_case(b"noir3068"), 1);
+            assert_eq!(ids_in(&recording), vec!["xxxxxxxx"]);
+        }
     }
 
     #[test]

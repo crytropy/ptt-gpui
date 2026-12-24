@@ -1,9 +1,10 @@
+use std::collections::BTreeSet;
 use std::fmt;
 use std::io::{self, Write};
 use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
-use crate::telnet;
+use crate::shown_text::{Passage, ShownByte, passages};
 
 const HEADER: &str = "ptt-gpui-recording 1";
 const MASK_BYTE: u8 = b'x';
@@ -75,58 +76,58 @@ impl Recording {
     /// Replaces every whole-character, non-telnet match of `pattern` with `x`
     /// bytes of the same length. Returns how many matches were masked.
     pub fn mask(&mut self, pattern: &[u8]) -> usize {
-        self.mask_matching(pattern, |found| found == pattern)
+        self.mask_matching(pattern, u8::eq)
     }
 
     /// [`Self::mask`], but ASCII letters match in either case, so one
     /// `noir3068` also covers `Noir3068`.
     pub fn mask_ignore_ascii_case(&mut self, pattern: &[u8]) -> usize {
-        self.mask_matching(pattern, |found| found.eq_ignore_ascii_case(pattern))
+        self.mask_matching(pattern, u8::eq_ignore_ascii_case)
     }
 
-    fn mask_matching(&mut self, pattern: &[u8], matches_at: impl Fn(&[u8]) -> bool) -> usize {
+    fn mask_matching(&mut self, pattern: &[u8], is_same: fn(&u8, &u8) -> bool) -> usize {
         if pattern.is_empty() {
             return 0;
         }
-        let mut stream: Vec<u8> = self
+        let matches: BTreeSet<Vec<usize>> = self
+            .passages()
+            .iter()
+            .flat_map(|passage| passage.bytes.windows(pattern.len()))
+            .filter(|found| is_whole_text(found))
+            .filter(|found| {
+                let mut pairs = found.iter().zip(pattern);
+                pairs.all(|(shown, wanted)| is_same(&shown.byte, wanted))
+            })
+            .map(|found| found.iter().map(|shown| shown.at).collect())
+            .collect();
+        let masked: BTreeSet<usize> = matches.iter().flatten().copied().collect();
+        let bytes = self.chunks.iter_mut().flat_map(|chunk| &mut chunk.bytes);
+        for (at, byte) in bytes.enumerate() {
+            if masked.contains(&at) {
+                *byte = MASK_BYTE;
+            }
+        }
+        matches.len()
+    }
+
+    fn passages(&self) -> Vec<Passage> {
+        let stream: Vec<u8> = self
             .chunks
             .iter()
             .flat_map(|chunk| chunk.bytes.iter().copied())
             .collect();
-        let boundaries = CharBoundaries::scan(&stream);
-        let mut matches = 0;
-        let mut start = 0;
-        while start + pattern.len() <= stream.len() {
-            let end = start + pattern.len();
-            if matches_at(&stream[start..end]) && boundaries.is_whole_text(start, end) {
-                stream[start..end].fill(MASK_BYTE);
-                matches += 1;
-                start += pattern.len();
-            } else {
-                start += 1;
-            }
-        }
-        let mut rest = stream.as_slice();
-        for chunk in &mut self.chunks {
-            let (head, tail) = rest.split_at(chunk.bytes.len());
-            chunk.bytes.copy_from_slice(head);
-            rest = tail;
-        }
-        matches
+        passages(&stream)
     }
 
-    /// Every downstream byte with telnet commands removed, as the screen sees it.
-    pub fn downstream_data(&self) -> Vec<u8> {
-        let mut filter = telnet::TelnetFilter::new();
-        self.chunks
-            .iter()
-            .flat_map(|chunk| filter.feed(&chunk.bytes).downstream_data)
-            .collect()
+    pub fn shown_text(&self) -> Vec<u8> {
+        let mut passages = self.passages();
+        passages.retain(|passage| !passage.corrected_later);
+        one_per_line(&passages)
     }
 
     /// Every distinct IPv4 address shown on screen, in order of first appearance.
     pub fn ipv4(&self) -> Vec<Ipv4Addr> {
-        find_ipv4(&self.downstream_data())
+        find_ipv4(&one_per_line(&self.passages()))
     }
 
     /// [`Self::ipv4`] without [`PTT_ADDRESS`]: addresses that must be masked.
@@ -164,42 +165,17 @@ fn find_ipv4(bytes: &[u8]) -> Vec<Ipv4Addr> {
     found
 }
 
-/// Where characters begin and end in a raw downstream stream.
-///
-/// Telnet command bytes (IAC sequences) are never text. Text bytes are read as
-/// Big5: a lead byte 0x81..=0xFE takes the next text byte as its trail.
-struct CharBoundaries {
-    is_text: Vec<bool>,
-    starts_char: Vec<bool>,
-    ends_char: Vec<bool>,
+fn one_per_line(passages: &[Passage]) -> Vec<u8> {
+    let lines: Vec<Vec<u8>> = passages
+        .iter()
+        .map(|passage| passage.bytes.iter().map(|shown| shown.byte).collect())
+        .collect();
+    lines.join(&b'\n')
 }
 
-impl CharBoundaries {
-    fn scan(stream: &[u8]) -> Self {
-        let is_text = telnet::text_bytes(stream);
-        let mut starts_char = vec![false; stream.len()];
-        let mut ends_char = vec![false; stream.len()];
-        let mut awaiting_trail = false;
-        for (index, &byte) in stream.iter().enumerate() {
-            if !is_text[index] {
-                continue;
-            }
-            starts_char[index] = !awaiting_trail;
-            awaiting_trail = !awaiting_trail && (0x81..=0xfe).contains(&byte);
-            ends_char[index] = !awaiting_trail;
-        }
-        Self {
-            is_text,
-            starts_char,
-            ends_char,
-        }
-    }
-
-    fn is_whole_text(&self, start: usize, end: usize) -> bool {
-        self.is_text[start..end].iter().all(|&text| text)
-            && self.starts_char[start]
-            && self.ends_char[end - 1]
-    }
+fn is_whole_text(found: &[ShownByte]) -> bool {
+    found.first().is_some_and(|first| first.starts_character)
+        && found.last().is_some_and(|last| last.ends_character)
 }
 
 pub struct Recorder<W: Write> {

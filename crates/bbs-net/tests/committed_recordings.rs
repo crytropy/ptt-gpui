@@ -35,7 +35,19 @@ fn ptt_own_address_is_not_reported() {
 #[test]
 fn an_address_split_across_packets_and_telnet_commands_is_found() {
     // IAC NOP (255 241) sits in the middle of the address on the wire.
-    let found = recording(&[b"from 203.0", &[255, 241], b".113.7 ok"]).foreign_ipv4();
+    let found = recording(&[b"from 203.0", &[255], &[241], b".113.7 ok"]).foreign_ipv4();
+    assert_eq!(found, vec![Ipv4Addr::new(203, 0, 113, 7)]);
+}
+
+#[test]
+fn an_address_with_a_color_change_inside_is_found() {
+    let found = recording(&[b"from 203.0.\x1b[1;31m113.7 ok"]).foreign_ipv4();
+    assert_eq!(found, vec![Ipv4Addr::new(203, 0, 113, 7)]);
+}
+
+#[test]
+fn an_address_ends_where_the_cursor_moves_away() {
+    let found = recording(&[b"from 203.0.113.7\x1b[24;1H12/15"]).foreign_ipv4();
     assert_eq!(found, vec![Ipv4Addr::new(203, 0, 113, 7)]);
 }
 

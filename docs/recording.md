@@ -49,9 +49,9 @@ cargo run -p bbs-net --features cli --bin ptt-record -- connect --record recordi
 cargo run -p bbs-net --features cli --bin ptt-record -- scan recordings\login.rec
 ```
 
-- 去掉 IAC、用跟 connect 畫面一樣的 WHATWG Big5 解碼後，列出：
+- 去掉 IAC 和控制序列，倒退鍵算進去，再用跟 connect 一樣的 WHATWG Big5 解碼，列出：
   - 畫面上每個 IPv4。PTT 自己的 `140.112.172.11`（歡迎畫面上那個）會標成「PTT's own」，不用遮。
-  - 登入後的 ID：從主選單底下狀態列 `| Noir3068 |` 那一格讀，還有登入提示「請輸入代號」後面回顯的 ID（倒退鍵已經算進去）。已經是 `xxxxxxxx` 的標成「already masked」。
+  - 登入後的 ID：從主選單底下狀態列 `| Noir3068 |` 那一格讀，還有登入提示「請輸入代號」後面回顯的 ID。已經是 `xxxxxxxx` 的標成「already masked」。
 - 最後印一行可以直接複製的 `mask` 指令：輸入是你給的檔案，輸出是同一個資料夾的 `<檔名>.masked.rec`，每個 ID 是 `--text <ID> --ignore-case`、每個 IP 是 `--text <IP>`。沒東西要遮就印「Nothing left to mask.」。
 - scan 只認得 ID 和 IP。中文暱稱、信箱這些它找不到，要自己看、自己加到指令後面（中文用 `--hex`）。
 
@@ -65,7 +65,9 @@ cargo run -p bbs-net --features cli --bin ptt-record -- mask recordings\login.re
 - `--ignore-case`：接在某個 `--text` 後面，那個字串的英文字母大小寫都算符合，所以一個 `--text noir3068 --ignore-case` 也會遮到 `Noir3068`、`NOIR3068`。只能接在 `--text` 後面。
 - `--hex`：原始位元組。**中文一定要用 `--hex` 給 Big5 碼**，例如中文暱稱。
 - 每個符合的位元組換成 `x`，長度不變，所以 Big5 的格子寬度不變（一個位元組佔一格）。跨兩包的字串也找得到，遮完仍照原本的包切開。
-- 只遮完整的字：符合的地方要從一個字的開頭開始、在一個字的結尾結束（照 Big5 算：0x81–0xFE 的前導位元組會帶走下一個位元組當尾碼），所以 `--text @` 不會改到尾碼剛好是 `@` 的中文字。telnet 的 IAC 指令（含子協商）不算文字，跟它重疊的不遮。
+- 比對的是顯示出來的字，跟 scan 一樣：中間夾著色碼、telnet 的 IAC 指令或響鈴的，還有打錯用倒退鍵改過的，都找得到，只換字的位元組，夾在中間的不動。所以 `--hex` 只給字的位元組，不要連色碼一起給。游標移到別處就斷開，前後不算同一個字串。
+- 打好又整個刪掉的字也會遮。只打了一半就刪掉的 ID 不符合整個字串，還會留在檔案裡，要自己加 `--text`。
+- 只遮完整的字：符合的地方要從一個字的開頭開始、在一個字的結尾結束，所以 `--text @` 不會改到尾碼剛好是 `@` 的中文字。照 Big5 算：0x81–0xFE 的前導位元組跟後面 0x40–0x7E 或 0xA1–0xFE 的尾碼是一個字，雙色字中間的色碼不影響；沒有尾碼的前導位元組不算字，也不會帶走下一個字。
 - 時間和其他位元組都不變。會印出每個字串遮了幾處；是 0 就要檢查是不是打錯。
 - 遮完再對 `.masked.rec` 跑一次 scan，應該只剩 PTT 自己的 IP，ID 都是 `xxxxxxxx`。
 
@@ -74,7 +76,7 @@ cargo run -p bbs-net --features cli --bin ptt-record -- mask recordings\login.re
 `crates/bbs-net/tests/committed_recordings.rs` 會讀 git 追蹤的每個 `recordings/*.rec`（`git ls-files`，所以本機還沒遮的原始檔不算）：
 
 - 檔名一定要是 `*.masked.rec`。
-- 去掉 IAC 後的畫面位元組裡，除了 `140.112.172.11` 不可以有任何 IPv4。
+- scan 會列出的 IPv4，除了 `140.112.172.11` 不可以有任何一個。
 
 CI 的 `cargo test` 就會跑到它，有漏遮的 IP 就會紅。它不檢查 ID（不知道你的 ID 是什麼），ID 還是要靠 scan。
 
