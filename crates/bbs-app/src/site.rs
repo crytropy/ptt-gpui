@@ -248,21 +248,25 @@ fn websocket_endpoint(address: &str, host: &str) -> Result<Endpoint, SiteError> 
     Endpoint::secure(address, &origin).map_err(|_| SiteError::NotEncrypted)
 }
 
+fn after<'a>(scheme: &str, address: &'a str) -> Option<&'a str> {
+    let (start, rest) = address.split_at_checked(scheme.len())?;
+    start.eq_ignore_ascii_case(scheme).then_some(rest)
+}
+
+pub(crate) fn without_a_scheme_before_another(address: &str) -> &str {
+    after(SCHEME, address.trim())
+        .map(str::trim_start)
+        .filter(|rest| after(SCHEME, rest).is_some() || after(SSH_SCHEME, rest).is_some())
+        .unwrap_or(address)
+}
+
 fn host_and_port(address: &str) -> Result<&str, SiteError> {
-    let rest = address
-        .split_at_checked(SCHEME.len())
-        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case(SCHEME))
-        .map(|(_, rest)| rest)
-        .ok_or(SiteError::NotEncrypted)?;
+    let rest = after(SCHEME, address).ok_or(SiteError::NotEncrypted)?;
     Ok(rest.split(['/', '?', '#']).next().unwrap_or_default())
 }
 
 fn ssh_endpoint(address: &str) -> Result<SshEndpoint, SiteError> {
-    let rest = address
-        .split_at_checked(SSH_SCHEME.len())
-        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case(SSH_SCHEME))
-        .map(|(_, rest)| rest)
-        .ok_or(SiteError::NotSsh)?;
+    let rest = after(SSH_SCHEME, address).ok_or(SiteError::NotSsh)?;
     let (account, host_and_port) = rest.split_once('@').ok_or(SiteError::NoAccount)?;
     if account.contains(':') {
         return Err(SiteError::HasLogin);

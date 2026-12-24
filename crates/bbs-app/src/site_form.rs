@@ -18,7 +18,7 @@ use crate::{
     dialog_buttons::{KEY_CONTEXT, let_enter_press_the_focused_one},
     passwords::{Password, PasswordError, Passwords, SavedPassword},
     settings_store::SettingsStore,
-    site::{ConnectionKind, Encoding, LoginError, SCHEME, Site},
+    site::{ConnectionKind, Encoding, LoginError, SCHEME, Site, without_a_scheme_before_another},
     site_changes::{PasswordChoice, SiteChangeError, put_site},
 };
 
@@ -155,8 +155,9 @@ impl SiteForm {
 
     fn try_to_save(&self, cx: &mut App) -> Result<(), &'static str> {
         let address = self.address.read(cx).value();
+        let address = without_a_scheme_before_another(&address);
         let site =
-            Site::new(self.connection, self.encoding, &address).map_err(|error| error.message())?;
+            Site::new(self.connection, self.encoding, address).map_err(|error| error.message())?;
         let site = site
             .with_login(&self.account.read(cx).value(), self.logs_in)
             .map_err(LoginError::message)?;

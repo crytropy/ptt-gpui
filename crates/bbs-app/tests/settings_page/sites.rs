@@ -11,6 +11,8 @@ use bbs_app::{
     site_removal::{self, KEEP_BUTTON, PASSWORD_STAYS, REMOVAL_ERROR, REMOVE_BUTTON},
 };
 
+use gpui::ClipboardItem;
+
 use super::*;
 
 const PTT: &str = "wss://ws.ptt.cc/bbs";
@@ -94,6 +96,36 @@ fn what_is_typed_without_clicking_a_field_goes_after_what_is_already_in_it(
     let changed = program.after_a_restart().sites.remove(2);
     assert_eq!(changed.address(), format!("{OTHER}?a=b"));
     assert_eq!(changed.account(), "Noir3068");
+}
+
+#[gpui::test]
+fn a_whole_address_pasted_without_clicking_the_field_is_the_address(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    for (address, connection) in [(OTHER, "WebSocket"), ("ssh://bbs@example.invalid", "SSH")] {
+        let copied = ClipboardItem::new_string(address.to_owned());
+        program.cx.write_to_clipboard(copied);
+        program.click_on(ADD_BUTTON);
+        program.press("secondary-v");
+        program.click(connection);
+        program.click_on(SAVE_BUTTON);
+        assert!(!program.has_form(), "{address}");
+        assert_eq!(program.addresses().last().unwrap(), address);
+    }
+}
+
+#[gpui::test]
+fn a_scheme_in_front_of_another_one_is_left_out_of_the_address(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.click_on(ADD_BUTTON);
+    program.type_into(ADDRESS_FIELD, " WSS:// SSH://bbs@example.invalid");
+    program.click("SSH");
+    program.click_on(SAVE_BUTTON);
+    assert_eq!(
+        program.addresses(),
+        [PTT, PTT_SSH, "SSH://bbs@example.invalid"]
+    );
 }
 
 #[gpui::test]
