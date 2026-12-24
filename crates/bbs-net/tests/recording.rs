@@ -122,7 +122,7 @@ fn ascii_text_equal_to_a_big5_trail_byte_is_not_masked() {
 }
 
 #[test]
-fn big5_pattern_must_start_and_end_on_character_boundaries() {
+fn a_big5_pattern_that_starts_inside_a_character_is_not_masked() {
     // a4 a4 a4 a4 is 中中; the pattern a4 a4 must match each whole 中, never
     // the trail of one plus the lead of the next.
     let mut recording = Recording {
@@ -219,6 +219,15 @@ fn masked(pattern: &[u8], bytes: &[u8]) -> (usize, Vec<u8>) {
     };
     let matches = recording.mask(pattern);
     (matches, recording.chunks.remove(0).bytes)
+}
+
+#[test]
+fn a_big5_pattern_that_ends_inside_a_character_is_not_masked() {
+    let two_characters = b"\xa4\xa4\xa5\xa4";
+    assert_eq!(
+        masked(b"\xa4\xa4\xa5", two_characters),
+        (0, two_characters.to_vec())
+    );
 }
 
 #[test]
