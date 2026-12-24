@@ -5,18 +5,23 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bbs_net::recording::Recording;
 use bbs_net::test_support::{FakeSshServer, HostKey, LogIn, receive_until};
 use bbs_net::{ConnectOptions, NetError, SshEndpoint, SshStep, connect};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const ECDSA_KEY: &str = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKI0SkrojgaDgmi/9fdDH8jvcw12VxsCMIsV7gF7GPE8AnOj62/721SWW0ypQCULYAeet+2qn+gsQjp81F9ek+U=";
 
-fn known_hosts_file(name: &str) -> PathBuf {
+fn scratch_file(name: &str, extension: &str) -> PathBuf {
     let dir = std::env::temp_dir().join("bbs-net-tests");
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(format!("{name}-{}.known_hosts", std::process::id()));
+    let path = dir.join(format!("{name}-{}.{extension}", std::process::id()));
     let _ = std::fs::remove_file(&path);
     path
+}
+
+fn known_hosts_file(name: &str) -> PathBuf {
+    scratch_file(name, "known_hosts")
 }
 
 fn trusting_first_key(endpoint: SshEndpoint, name: &str) -> ConnectOptions {
@@ -250,6 +255,38 @@ fn bytes_typed_just_before_hanging_up_still_reach_the_site() {
 
     assert!(connection.worker.join().unwrap().is_ok());
     server.wait_for_upstream(|bytes| bytes == b"last words", TIMEOUT);
+}
+
+#[test]
+fn recording_an_ssh_session_holds_what_the_site_sent_and_not_what_was_typed() {
+    let server =
+        FakeSshServer::start_answering(HostKey::First, LogIn::WithNone, b"password: ", |_| {
+            b"welcome back".to_vec()
+        });
+    let recording_file = scratch_file("over-ssh", "rec");
+    let options = trusting_first_key(server.endpoint("bbsu"), "recording");
+    let mut connection = connect(options.record_to(&recording_file));
+    receive_until(
+        &mut connection.incoming,
+        |bytes| bytes == b"password: ",
+        TIMEOUT,
+    );
+    connection.outgoing.send(b"hunter2".to_vec()).unwrap();
+    receive_until(
+        &mut connection.incoming,
+        |bytes| bytes == b"welcome back",
+        TIMEOUT,
+    );
+    drop(connection.outgoing);
+    connection.worker.join().unwrap().unwrap();
+
+    let recording = Recording::parse(&std::fs::read_to_string(&recording_file).unwrap()).unwrap();
+    let recorded: Vec<u8> = recording
+        .chunks
+        .into_iter()
+        .flat_map(|chunk| chunk.bytes)
+        .collect();
+    assert_eq!(recorded, b"password: welcome back");
 }
 
 #[test]
