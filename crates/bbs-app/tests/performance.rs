@@ -9,6 +9,8 @@ use bbs_net::replay::{replay, replay_until};
 use bbs_net::test_support::{RecordedPage, login_recording};
 use bbs_screen::{COLUMNS, Cell, Glyph, Position, ROWS, ScreenModel};
 
+const SPACE_AROUND_SCREENS: i32 = 200;
+
 fn frames(work_and_start: &[(f64, f64)]) -> Vec<Frame> {
     let millis = |value: f64| Duration::from_secs_f64(value / 1000.0);
     work_and_start
@@ -229,23 +231,41 @@ fn distance(one: Area, other: Area) -> f64 {
     f64::from(dx).hypot(f64::from(dy))
 }
 
-fn sizes_at_200_percent() -> WindowSizes<i32> {
+fn with_space_around(area: Area) -> Area {
+    Area {
+        left: area.left - SPACE_AROUND_SCREENS,
+        top: area.top - SPACE_AROUND_SCREENS,
+        right: area.right + SPACE_AROUND_SCREENS,
+        bottom: area.bottom + SPACE_AROUND_SCREENS,
+    }
+}
+
+fn sizes_at(scale: f32) -> WindowSizes<i32> {
     let frame = (16, 39);
     Scenario::window_sizes(&Scenario::all()).map(|(width, height)| {
         (
-            (width * 2.0) as i32 + frame.0,
-            (height * 2.0) as i32 + frame.1,
+            (width * scale) as i32 + frame.0,
+            (height * scale) as i32 + frame.1,
         )
     })
 }
 
 fn assert_placed_off_every_screen_nearest_the_primary(primary: Area, others: &[Area]) {
-    let sizes = sizes_at_200_percent();
+    for scale in [1.0, 2.0] {
+        assert_placed_at_scale(scale, primary, others);
+    }
+}
+
+fn assert_placed_at_scale(scale: f32, primary: Area, others: &[Area]) {
+    let sizes = sizes_at(scale);
     let origin = off_every_screen(primary, others, sizes).expect("a place off the screens");
     for size in [sizes.smallest, sizes.largest] {
         let window = window_at(origin, size);
         for screen in std::iter::once(&primary).chain(others) {
-            assert!(!overlaps(window, *screen), "{window:?} covers {screen:?}");
+            assert!(
+                !overlaps(window, with_space_around(*screen)),
+                "{window:?} leaves too little space around {screen:?}"
+            );
         }
         for other in others {
             assert!(
@@ -277,9 +297,11 @@ fn the_window_sizes_go_from_the_narrowest_to_the_widest_zoom() {
 fn the_window_goes_next_to_a_single_screen_without_covering_it() {
     let primary = screen(0, 0, 3840, 2160);
     assert_placed_off_every_screen_nearest_the_primary(primary, &[]);
-    let origin = off_every_screen(primary, &[], sizes_at_200_percent()).unwrap();
-    let window = window_at(origin, sizes_at_200_percent().largest);
-    assert!(distance(window, primary) < 1000.0);
+    let sizes = sizes_at(2.0);
+    let origin = off_every_screen(primary, &[], sizes).unwrap();
+    for size in [sizes.smallest, sizes.largest] {
+        assert!(distance(window_at(origin, size), primary) < 1000.0);
+    }
 }
 
 #[test]
@@ -296,6 +318,13 @@ fn the_window_stays_off_two_screens_one_above_the_other_and_nearest_the_primary(
     for other in [screen(0, 1440, 2560, 1440), screen(320, -1080, 1920, 1080)] {
         assert_placed_off_every_screen_nearest_the_primary(primary, &[other]);
     }
+}
+
+#[test]
+fn the_window_leaves_space_around_a_screen_that_sticks_out_past_the_primary() {
+    let primary = screen(0, 0, 1920, 1080);
+    let just_right_of_aligned = screen(10, 1080, 1920, 1080);
+    assert_placed_off_every_screen_nearest_the_primary(primary, &[just_right_of_aligned]);
 }
 
 #[test]
@@ -330,8 +359,5 @@ fn no_place_is_found_when_other_screens_surround_the_primary() {
         screen(0, -1080, 1920, 1080),
         screen(0, 1080, 1920, 1080),
     ];
-    assert_eq!(
-        off_every_screen(primary, &others, sizes_at_200_percent()),
-        None
-    );
+    assert_eq!(off_every_screen(primary, &others, sizes_at(2.0)), None);
 }
