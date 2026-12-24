@@ -172,10 +172,20 @@ fn a_password_saved_for_another_site_is_not_offered(cx: &mut TestAppContext) {
     client.wait_for_page_with("hello");
     assert!(!client.shows(SEND_PASSWORD_BUTTON));
 
+    let silent_site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let never_connected = Destination {
+        options: ConnectOptions::new(endpoint_at(silent_site.local_addr().unwrap())),
+        site: site(other),
+    };
+    client.session.update(client.cx, |session, cx| {
+        session.connect_to(never_connected, cx);
+    });
+    assert_eq!(client.status(), ConnectionStatus::Connecting);
+    assert!(!client.shows(SEND_PASSWORD_BUTTON));
+
     client.session.update(client.cx, |session, cx| {
         session.connect_to(at(&server, other), cx);
     });
-    assert!(!client.shows(SEND_PASSWORD_BUTTON));
     client.wait_for_status(ConnectionStatus::Connected);
     assert!(client.shows(SEND_PASSWORD_BUTTON));
     server.hang_up();
