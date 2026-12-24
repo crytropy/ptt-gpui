@@ -320,6 +320,7 @@ fn an_address_is_encrypted_names_a_host_and_has_no_login_in_it() {
         ("wss:///bbs", SiteError::NoHost),
         ("wss://:443/bbs", SiteError::NoHost),
         ("wss://exam ple.invalid/bbs", SiteError::NoHost),
+        ("wss://exam\u{7}ple.invalid/bbs", SiteError::NoHost),
         ("wss://me:hunter2@example.invalid/bbs", SiteError::HasLogin),
         ("wss://me@example.invalid", SiteError::HasLogin),
         ("wss://example.invalid:99999/bbs", SiteError::BadPort),
@@ -354,6 +355,8 @@ fn the_origin_is_the_one_ptt_wants_or_the_site_itself() {
             "wss://example.invalid:8443/bbs?a=b",
             "https://example.invalid:8443",
         ),
+        ("wss://example.invalid?a=b", "https://example.invalid"),
+        ("wss://example.invalid#a", "https://example.invalid"),
         (
             "wss://ws.ptt.cc.example.invalid",
             "https://ws.ptt.cc.example.invalid",
