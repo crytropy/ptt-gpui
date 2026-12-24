@@ -258,7 +258,7 @@ impl Drop for Squatter {
     }
 }
 
-fn squat(name: &str, takes_the_mutex: bool) -> Squatter {
+fn squat(name: &str, takes_the_mutex: bool, callers_at_once: u8) -> Squatter {
     let names = names_of(name).unwrap();
     let pipe = names.pipe.strip_prefix(r"\\.\pipe\").unwrap();
     let mutex = if takes_the_mutex {
@@ -270,7 +270,7 @@ fn squat(name: &str, takes_the_mutex: bool) -> Squatter {
         String::new()
     };
     let script = format!(
-        "{mutex}$p = New-Object System.IO.Pipes.NamedPipeServerStream('{pipe}', 'InOut', 1)\n\
+        "{mutex}$p = New-Object System.IO.Pipes.NamedPipeServerStream('{pipe}', 'InOut', {callers_at_once})\n\
          'ready'\n\
          $p.WaitForConnection()\n\
          Start-Sleep 60"
@@ -300,7 +300,7 @@ fn assert_gives_up_at_once(name: &str) {
 #[test]
 fn a_door_held_by_another_program_is_not_rung() {
     let name = unused_name("squatted");
-    let _squatter = squat(&name, true);
+    let _squatter = squat(&name, true, 1);
 
     assert_gives_up_at_once(&name);
 }
@@ -308,7 +308,15 @@ fn a_door_held_by_another_program_is_not_rung() {
 #[test]
 fn a_pipe_taken_by_another_program_cannot_be_claimed() {
     let name = unused_name("pipe-taken");
-    let _squatter = squat(&name, false);
+    let _squatter = squat(&name, false, 1);
+
+    assert_gives_up_at_once(&name);
+}
+
+#[test]
+fn a_pipe_another_program_opened_for_several_callers_cannot_be_claimed() {
+    let name = unused_name("shared-pipe");
+    let _squatter = squat(&name, false, 4);
 
     assert_gives_up_at_once(&name);
 }
