@@ -77,6 +77,7 @@ impl SiteList {
         if index == 0 {
             facts.push_str("・下次打開連這個");
         }
+        let shown = facts.clone();
         let button = |what: &'static str| {
             Button::new((what, index))
                 .small()
@@ -99,6 +100,7 @@ impl SiteList {
                     .child(div().truncate().child(site.address().to_owned()))
                     .child(
                         div()
+                            .debug_selector(move || shown)
                             .text_sm()
                             .text_color(cx.theme().muted_foreground)
                             .child(facts),

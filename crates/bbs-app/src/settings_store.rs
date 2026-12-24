@@ -46,6 +46,7 @@ enum WrittenSite<'a> {
 
 pub struct SettingsFile {
     path: PathBuf,
+    last_seen: Option<String>,
     is_broken: bool,
     unusable_sites: Vec<toml::Value>,
 }
@@ -54,28 +55,44 @@ impl SettingsFile {
     pub fn at(path: PathBuf) -> Self {
         Self {
             path,
+            last_seen: None,
             is_broken: false,
             unusable_sites: Vec::new(),
         }
     }
 
     pub fn load(&mut self) -> (Settings, Option<Problem>) {
-        let problem = match fs::read_to_string(&self.path) {
-            Ok(text) => match self.parse(&text) {
-                Ok(loaded) => return loaded,
-                Err(error) => Problem::Unreadable {
-                    line: error.span().map(|span| line_at(&text, span.start)),
-                },
-            },
-            Err(error) if error.kind() == ErrorKind::NotFound => return Default::default(),
+        self.last_seen = None;
+        match self.load_if_changed() {
+            Ok(loaded) => loaded.unwrap_or_default(),
+            Err(problem) => {
+                tracing::error!("the settings are the defaults: {problem:?}");
+                (Settings::default(), Some(problem))
+            }
+        }
+    }
+
+    fn load_if_changed(&mut self) -> Result<Option<(Settings, Option<Problem>)>, Problem> {
+        let text = match fs::read_to_string(&self.path) {
+            Ok(text) if self.last_seen.as_ref() == Some(&text) => {
+                self.is_broken = toml::from_str::<Settings>(&text).is_err();
+                return Ok(None);
+            }
+            Ok(text) => text,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             Err(error) => {
                 tracing::error!("could not read the settings file: {error}");
-                Problem::Unreadable { line: None }
+                self.is_broken = true;
+                return Err(Problem::Unreadable { line: None });
             }
         };
-        tracing::error!("the settings are the defaults: {problem:?}");
-        self.is_broken = true;
-        (Settings::default(), Some(problem))
+        let loaded = self.parse(&text);
+        self.is_broken = loaded.is_err();
+        let loaded = loaded.map(Some).map_err(|error| Problem::Unreadable {
+            line: error.span().map(|span| line_at(&text, span.start)),
+        });
+        self.last_seen = Some(text);
+        loaded
     }
 
     fn parse(&mut self, text: &str) -> Result<(Settings, Option<Problem>), toml::de::Error> {
@@ -115,12 +132,20 @@ impl SettingsFile {
         let unfinished = self.path.with_file_name(UNFINISHED_FILE);
         fs::write(&unfinished, &text)?;
         if self.is_broken {
-            fs::rename(&self.path, self.path.with_file_name(BROKEN_FILE))?;
+            self.keep_the_broken_file()?;
             self.is_broken = false;
         }
         fs::rename(&unfinished, &self.path)?;
         let (_, problem) = self.parse(&text).map_err(io::Error::other)?;
+        self.last_seen = Some(text);
         Ok(problem)
+    }
+
+    fn keep_the_broken_file(&self) -> io::Result<()> {
+        match fs::rename(&self.path, self.path.with_file_name(BROKEN_FILE)) {
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            result => result,
+        }
     }
 }
 
@@ -166,17 +191,42 @@ impl SettingsStore {
     }
 
     pub fn change(&mut self, change: impl FnOnce(&mut Settings), cx: &mut Context<Self>) {
+        let was_changed_elsewhere = self.take_over_what_was_saved_meanwhile();
         let before = self.settings.clone();
         change(&mut self.settings);
-        if self.settings == before {
-            return;
+        let is_changed = self.settings != before;
+        if is_changed {
+            self.save();
         }
+        if is_changed || was_changed_elsewhere {
+            cx.notify();
+        }
+    }
+
+    fn save(&mut self) {
         if let Some(file) = &mut self.file {
             self.problem = file.save(&self.settings).unwrap_or_else(|error| {
                 tracing::error!("could not save the settings: {error}");
                 Some(Problem::NotSaved)
             });
         }
-        cx.notify();
+    }
+
+    fn take_over_what_was_saved_meanwhile(&mut self) -> bool {
+        let Some(file) = &mut self.file else {
+            return false;
+        };
+        match file.load_if_changed() {
+            Ok(Some((settings, problem))) => {
+                self.settings = settings;
+                self.problem = problem;
+                true
+            }
+            Ok(None) => false,
+            Err(problem) => {
+                tracing::error!("the settings stay as they were: {problem:?}");
+                false
+            }
+        }
     }
 }

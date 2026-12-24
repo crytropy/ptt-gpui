@@ -203,6 +203,12 @@ fn panic_quoting_the_screen() {
 #[gpui::test]
 fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppContext) {
     let directory = empty_directory();
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(
+        directory.join("bbs-app.log"),
+        "2026-01-01T00:00:00Z from the last start\n",
+    )
+    .unwrap();
     let usual_panic_output = replace_the_usual_panic_hook();
     let path = log_file::install(&directory).unwrap();
     assert_eq!(path.parent(), Some(directory.as_path()));
@@ -232,20 +238,24 @@ fn the_log_holds_errors_but_no_password_and_no_screen_content(cx: &mut TestAppCo
     assert_eq!(usual_panic_output.message, "cannot draw private-mail");
     assert!(usual_panic_output.location.contains("log_file.rs:"));
     tracing::error!(target: "gpui_renderer_d3d11::directx_renderer", "device lost");
+    tracing::warn!(target: "bbs_net::ssh", "remembered its SSH host key");
     tracing::warn!(target: "gpui::window", "chatty");
     tracing::error!(target: "tungstenite::protocol", "unvetted");
 
     let log = std::fs::read_to_string(&path).unwrap();
     for expected in [
+        "from the last start",
         "Connected",
         "Disconnected",
         "403 Forbidden",
         "device lost",
+        "remembered its SSH host key",
         "draws-the-page",
         &usual_panic_output.location,
     ] {
         assert!(log.contains(expected), "no {expected:?} in\n{log}");
     }
+    assert!(!log.contains('\u{1b}'), "colour codes in {log:?}");
     let messages = without_timestamps(&log);
     for leaked in [
         "hunter2",

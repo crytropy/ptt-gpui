@@ -282,6 +282,21 @@ fn saving_over_a_broken_file_keeps_it_next_to_the_new_one() {
 }
 
 #[test]
+fn a_broken_file_that_was_deleted_meanwhile_does_not_stop_the_settings_from_being_saved() {
+    let folder = Folder::with("cursor_blinks = ");
+    let mut file = SettingsFile::at(folder.path.clone());
+    file.load();
+    fs::remove_file(&folder.path).unwrap();
+    let saved = [(); 2].map(|()| {
+        file.save(&everything_changed())
+            .map_err(|error| error.kind())
+    });
+    assert_eq!(saved, [Ok(None), Ok(None)], "{:?}", folder.files());
+    assert_eq!(folder.load(), (everything_changed(), None));
+    assert_eq!(folder.files(), ["settings.toml"]);
+}
+
+#[test]
 fn a_password_in_the_file_is_not_carried_into_the_next_one() {
     let folder = Folder::with(
         "password = \"hunter2\"\n[[sites]]\naddress = \"wss://one.invalid\"\npassword = \"hunter2\"",
@@ -305,8 +320,17 @@ fn an_address_is_encrypted_names_a_host_and_has_no_login_in_it() {
         ("wss:///bbs", SiteError::NoHost),
         ("wss://:443/bbs", SiteError::NoHost),
         ("wss://exam ple.invalid/bbs", SiteError::NoHost),
+        ("wss://exam\u{7}ple.invalid/bbs", SiteError::NoHost),
         ("wss://me:hunter2@example.invalid/bbs", SiteError::HasLogin),
         ("wss://me@example.invalid", SiteError::HasLogin),
+        ("wss://example.invalid:99999/bbs", SiteError::BadPort),
+        ("wss://example.invalid:port", SiteError::BadPort),
+        ("wss://example.invalid:0", SiteError::BadPort),
+        ("wss://example.invalid:+443", SiteError::BadPort),
+        ("wss://example.invalid:", SiteError::BadPort),
+        ("wss://[::1]:99999/bbs", SiteError::BadPort),
+        ("wss://wss://example.invalid/bbs", SiteError::BadPort),
+        ("wss://[::1/bbs", SiteError::NoHost),
     ];
     let longest = format!("wss://{}", "x".repeat(506));
     assert!(Site::websocket(&longest).is_ok());
@@ -317,6 +341,9 @@ fn an_address_is_encrypted_names_a_host_and_has_no_login_in_it() {
     }
     let site = Site::websocket(" wss://example.invalid/a@b ").unwrap();
     assert_eq!(site.address(), "wss://example.invalid/a@b");
+    for address in ["wss://[::1]/bbs", "wss://[::1]:8443/bbs"] {
+        assert_eq!(Site::websocket(address).unwrap().address(), address);
+    }
 }
 
 #[test]
@@ -337,6 +364,8 @@ fn the_origin_is_the_one_ptt_wants_or_the_site_itself() {
             "wss://example.invalid:8443/bbs?a=b",
             "https://example.invalid:8443",
         ),
+        ("wss://example.invalid?a=b", "https://example.invalid"),
+        ("wss://example.invalid#a", "https://example.invalid"),
         (
             "wss://ws.ptt.cc.example.invalid",
             "wss://ws.ptt.cc.example.invalid",
@@ -373,13 +402,16 @@ fn an_ssh_address_names_the_account_and_the_host() {
         ("ptt.cc", SiteError::NotSsh),
         ("ssh://ptt.cc", SiteError::NoAccount),
         ("ssh://@ptt.cc", SiteError::NoAccount),
+        ("ssh://bb su@ptt.cc", SiteError::NoAccount),
         ("ssh://bbsu:hunter2@ptt.cc", SiteError::HasLogin),
         ("ssh://bbsu@", SiteError::NoHost),
         ("ssh://bbsu@pt t.cc", SiteError::NoHost),
+        ("ssh://bbsu@me@ptt.cc", SiteError::NoHost),
         ("ssh://bbsu@ptt.cc:", SiteError::BadPort),
         ("ssh://bbsu@ptt.cc:port", SiteError::BadPort),
         ("ssh://bbsu@ptt.cc:99999", SiteError::BadPort),
         ("ssh://bbsu@ptt.cc:0", SiteError::BadPort),
+        ("ssh://bbsu@ptt.cc:+22", SiteError::BadPort),
         ("ssh://bbsu@ptt.cc/path", SiteError::NoHost),
     ];
     for (address, error) in refused {
@@ -393,6 +425,24 @@ fn an_ssh_address_names_the_account_and_the_host() {
         ),
         Err(SiteError::NotEncrypted)
     );
+}
+
+#[test]
+fn an_ssh_host_with_a_colon_is_refused_unless_it_is_in_one_pair_of_brackets() {
+    for address in [
+        "ssh://bbsu@fe80::1",
+        "ssh://bbsu@::1",
+        "ssh://bbsu@2001:db8::1",
+        "ssh://bbsu@ptt.cc:22:22",
+        "ssh://bbsu@[::1",
+        "ssh://bbsu@[[::1]]",
+        "ssh://bbsu@[]",
+        "ssh://bbsu@[]:22",
+    ] {
+        let site = Site::new(ConnectionKind::Ssh, Encoding::Utf8, address);
+        let target = site.map(|site| site.target());
+        assert_eq!(target, Err(SiteError::NoHost), "{address}");
+    }
 }
 
 #[test]
@@ -410,6 +460,10 @@ fn an_ssh_site_connects_to_its_host_and_port_as_its_account() {
     assert_eq!(
         target("ssh://bbs@[::1]:2222"),
         Target::Ssh(SshEndpoint::new("::1", 2222, "bbs"))
+    );
+    assert_eq!(
+        target("ssh://bbs@[::1]"),
+        Target::Ssh(SshEndpoint::new("::1", SshEndpoint::DEFAULT_PORT, "bbs"))
     );
     assert_eq!(Site::ptt_ssh().target(), Target::Ssh(SshEndpoint::ptt()));
     assert_eq!(
@@ -502,6 +556,56 @@ fn a_site_added_to_an_emptied_list_does_not_push_out_the_default_one() {
             "wss://one.invalid"
         ]
     );
+}
+
+#[test]
+fn a_default_site_removed_from_an_emptied_list_leaves_only_the_other_one() {
+    for contents in [
+        "sites = []",
+        "[[sites]]\naddress = \"ws://example.invalid\"",
+    ] {
+        let (mut settings, _) = Folder::with(contents).load();
+        settings.remove_site(&Site::ptt_ssh());
+        assert_eq!(settings.listed_sites(), [Site::ptt()], "{contents}");
+    }
+}
+
+#[test]
+fn a_default_site_chosen_from_an_emptied_list_comes_first() {
+    let (mut settings, _) = Folder::with("sites = []").load();
+    settings.connect_first_to(&Site::ptt_ssh());
+    assert_eq!(settings.sites, [Site::ptt_ssh(), Site::ptt()]);
+}
+
+#[test]
+fn of_two_sites_at_one_address_the_chosen_one_comes_first() {
+    let [first, second] = Encoding::ALL.map(|encoding| {
+        Site::new(ConnectionKind::Websocket, encoding, "wss://one.invalid").unwrap()
+    });
+    let mut settings = Settings {
+        sites: vec![first.clone(), second.clone()],
+        ..Settings::default()
+    };
+    settings.connect_first_to(&second);
+    assert_eq!(settings.sites, [second, first]);
+}
+
+#[test]
+fn a_refused_password_turns_off_only_the_site_it_was_sent_to() {
+    let [first, second] = ["one", "two"].map(|account| {
+        let site = Site::websocket(&format!("wss://{account}.invalid")).unwrap();
+        site.with_login(account, true).unwrap()
+    });
+    let mut settings = Settings {
+        sites: vec![first.clone(), second.clone()],
+        ..Settings::default()
+    };
+    let refused = second.password_name();
+    assert_eq!(settings.site_logging_in_at(&refused), Some(&second));
+    settings.stop_logging_in_at(&refused);
+    let turned_off = second.with_login("two", false).unwrap();
+    assert_eq!(settings.sites, [first, turned_off]);
+    assert_eq!(settings.site_logging_in_at(&refused), None);
 }
 
 const PTT_LOGGING_IN: &str = r#"[[sites]]

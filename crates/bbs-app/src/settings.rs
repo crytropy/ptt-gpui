@@ -65,19 +65,26 @@ impl Settings {
         }
     }
 
+    pub fn has_another_site_at_the_address_of(&self, site: &Site) -> bool {
+        self.listed_sites().iter().any(|listed| {
+            listed.password_name() == site.password_name()
+                && !listed.is_the_same_connection_as(site)
+        })
+    }
+
     pub fn put_site(&mut self, replacing: Option<&Site>, site: Site) {
         self.sites = self.listed_sites();
-        let replaced = self
-            .sites
-            .iter_mut()
-            .find(|listed| replacing.is_some_and(|old| listed.is_the_same_connection_as(old)));
-        match replaced {
-            Some(listed) => *listed = site,
-            None => self.sites.push(site),
-        }
+        let is_replaced = |listed: &Site| {
+            listed.password_name() == site.password_name()
+                || replacing.is_some_and(|old| listed.is_the_same_connection_as(old))
+        };
+        let place = self.sites.iter().position(is_replaced);
+        self.sites.retain(|listed| !is_replaced(listed));
+        self.sites.insert(place.unwrap_or(self.sites.len()), site);
     }
 
     pub fn remove_site(&mut self, site: &Site) {
+        self.sites = self.listed_sites();
         self.sites
             .retain(|listed| !listed.is_the_same_connection_as(site));
         self.sites = self.listed_sites();
