@@ -61,8 +61,11 @@ fn replaying_reports_an_extended_color_by_its_code_alone() {
 
 #[test]
 fn replaying_reports_a_string_sequence_without_its_text() {
-    let replayed = replay(&recording(&[(0, b"\x1b]0;title\x07a\x1bPq#0\x07b")]));
-    assert_eq!(Vec::from_iter(replayed.unsupported), ["ESCP", "ESC]"]);
+    let replayed = replay(&recording(&[(0, b"\x1b]0;title\x07a\x1bPq#0\x1b\\b")]));
+    assert_eq!(
+        Vec::from_iter(replayed.unsupported),
+        ["ESCP", "ESC\\", "ESC]"]
+    );
 }
 
 #[test]

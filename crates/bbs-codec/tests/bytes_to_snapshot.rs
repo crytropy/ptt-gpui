@@ -348,8 +348,9 @@ fn unsupported_sequences_leave_no_trace() {
 #[test]
 fn the_text_inside_a_string_sequence_leaves_no_trace() {
     assert_snapshot(
-        b"a\x1b]0;title\x07b\x1b]2;title\x1b\\c\x1bPq#0\x1b\\d",
-        &["cursor 0,4", "00 text    |abcd|"],
+        b"a\x1b]0;title\x07b\x1b]2;title\x1b\\c\x1bPq#0\x1b\\d\
+        \x1bXnote\x1b\\e\x1b^note\x1b\\f\x1b_note\x1b\\g",
+        &["cursor 0,7", "00 text    |abcdefg|"],
     );
 }
 
@@ -358,6 +359,14 @@ fn chinese_text_inside_a_string_sequence_leaves_no_trace() {
     assert_snapshot(
         b"\x1b]0;\xa4\xa4\x9c\xa4\x07a\xa4\xa4",
         &["cursor 0,3", "00 text    |a中|"],
+    );
+}
+
+#[test]
+fn a_string_sequence_inside_a_character_breaks_it() {
+    assert_snapshot(
+        b"\xa4\x1b]0;title\x07\xa4\xa4",
+        &["cursor 0,3", "00 text    |\u{fffd}中|"],
     );
 }
 
