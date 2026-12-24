@@ -8,7 +8,6 @@ use russh::keys::{PrivateKey, decode_secret_key};
 use russh::server::{self, Auth, ChannelOpenHandle, Msg, Response, Server as _, Session};
 use russh::{Channel, ChannelId, Pty};
 use tokio::net::TcpListener;
-use tokio::sync::Notify;
 
 use super::Answer;
 use crate::ssh_endpoint::SshEndpoint;
@@ -66,7 +65,6 @@ type Shared = Arc<(Mutex<Observed>, Condvar)>;
 pub struct FakeSshServer {
     address: SocketAddr,
     observed: Shared,
-    _stop: Arc<Notify>,
     _thread: JoinHandle<()>,
 }
 
@@ -82,7 +80,6 @@ impl FakeSshServer {
         answer: impl Fn(&[u8]) -> Vec<u8> + Send + Sync + 'static,
     ) -> Self {
         let observed = Shared::default();
-        let stop = Arc::new(Notify::new());
         let (address_tx, address_rx) = std::sync::mpsc::channel();
         let thread = {
             let fake = FakeHandler {
@@ -91,10 +88,9 @@ impl FakeSshServer {
                 greeting: greeting.to_vec(),
                 answer: Arc::new(answer),
             };
-            let stop = stop.clone();
             spawn_on_own_runtime(
                 "fake-ssh-server",
-                move || serve(key, fake, stop, address_tx),
+                move || serve(key, fake, address_tx),
                 |error| panic!("fake SSH server runtime: {error}"),
             )
         };
@@ -102,7 +98,6 @@ impl FakeSshServer {
         Self {
             address,
             observed,
-            _stop: stop,
             _thread: thread,
         }
     }
@@ -164,8 +159,7 @@ impl FakeSshServer {
 
 async fn serve(
     key: HostKey,
-    fake: FakeHandler,
-    stop: Arc<Notify>,
+    mut fake: FakeHandler,
     address_tx: std::sync::mpsc::Sender<SocketAddr>,
 ) {
     let listener = TcpListener::bind("127.0.0.1:0")
@@ -180,11 +174,7 @@ async fn serve(
         auth_rejection_time_initial: Some(Duration::ZERO),
         ..server::Config::default()
     });
-    let mut fake = fake;
-    tokio::select! {
-        _ = fake.run_on_socket(config, &listener) => {}
-        () = stop.notified() => {}
-    }
+    let _ = fake.run_on_socket(config, &listener).await;
 }
 
 #[derive(Clone)]
