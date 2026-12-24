@@ -92,7 +92,14 @@ mod in_the_real_credential_manager {
         sync::{Mutex, MutexGuard, PoisonError},
     };
 
-    use bbs_app::credential_manager::CredentialManager;
+    use bbs_app::{
+        credential_manager::{CredentialManager, SERVICE},
+        passwords::Passwords,
+    };
+    use windows::{
+        Win32::Security::Credentials::{CRED_TYPE_GENERIC, CredDeleteW},
+        core::HSTRING,
+    };
 
     use super::*;
 
@@ -150,6 +157,22 @@ mod in_the_real_credential_manager {
     #[test]
     fn it_refuses_what_passwords_in_memory_refuse() {
         what_does_not_fit_is_refused_and_nothing_is_kept(&*RemovedBeforeAndAfter::new("long"));
+    }
+
+    #[test]
+    fn the_program_keeps_its_passwords_there_as_ptt_gpui() {
+        assert!(Passwords::of_this_computer().can_be_saved());
+        assert_eq!(SERVICE, "ptt-gpui");
+    }
+
+    #[test]
+    fn a_password_is_named_after_the_address_and_the_service() {
+        let credentials = RemovedBeforeAndAfter::new("named");
+        let [fake, _] = FAKE_PASSWORDS;
+        assert_eq!(credentials.write(NAME, &password(fake)), Ok(()));
+        let name = HSTRING::from(format!("{NAME}.{}", credentials.service()));
+        unsafe { CredDeleteW(&name, CRED_TYPE_GENERIC, None) }.unwrap();
+        assert_reads(&*credentials, NAME, None);
     }
 
     #[test]
