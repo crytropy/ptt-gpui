@@ -22,7 +22,7 @@ impl ShownByte {
 #[derive(Debug)]
 pub(crate) struct Passage {
     pub bytes: Vec<ShownByte>,
-    pub corrected_later: bool,
+    pub in_shown_text: bool,
 }
 
 pub(crate) fn passages(stream: &[u8]) -> Vec<Passage> {
@@ -33,8 +33,7 @@ pub(crate) fn passages(stream: &[u8]) -> Vec<Passage> {
             reader.read(at, byte);
         }
     }
-    reader.end_passage();
-    reader.passages
+    reader.finish()
 }
 
 #[derive(Debug, Default)]
@@ -42,16 +41,26 @@ enum State {
     #[default]
     Text,
     Escape,
+    EscapeWithIntermediates,
     ControlSequence,
+    PrivateControlSequence,
+    IgnoredString {
+        interrupted: Line,
+    },
+}
+
+#[derive(Debug, Default)]
+struct Line {
+    bytes: Vec<ShownByte>,
+    cursor: usize,
+    typed_since_backspace: bool,
 }
 
 #[derive(Debug, Default)]
 struct Reader {
     state: State,
     held_lead: Option<(usize, u8)>,
-    line: Vec<ShownByte>,
-    cursor: usize,
-    typed_since_backspace: bool,
+    line: Line,
     passages: Vec<Passage>,
 }
 
@@ -59,7 +68,13 @@ impl Reader {
     fn read(&mut self, at: usize, byte: u8) {
         match (&self.state, byte) {
             (State::Text, ESCAPE) => self.state = State::Escape,
-            (State::Text, _) => self.read_text(at, byte),
+            (State::Text, _) | (State::IgnoredString { .. }, 0x20..=0x7E | 0x80..) => {
+                self.read_text(at, byte);
+            }
+            (State::IgnoredString { .. }, _) => {
+                self.finish_string();
+                self.read(at, byte);
+            }
             (_, ESCAPE) => {
                 self.give_up_held_lead();
                 self.state = State::Escape;
@@ -75,18 +90,50 @@ impl Reader {
             }
             (_, 0x00..=0x1F | 0x7F) => self.read_text(at, byte),
             (State::Escape, b'[') => self.state = State::ControlSequence,
-            (State::Escape, 0x20..=0x2F) | (State::ControlSequence, 0x20..=0x3F) => {}
-            (State::Escape, _) => {
+            (State::Escape, b']' | b'P' | b'X' | b'^' | b'_') => self.start_string(),
+            (State::Escape | State::EscapeWithIntermediates, 0x20..=0x2F) => {
+                self.state = State::EscapeWithIntermediates;
+            }
+            (State::Escape, b'M') => {
                 self.give_up_held_lead();
                 self.state = State::Text;
-                if byte == b'M' {
-                    self.end_passage();
-                }
+                self.end_passage();
+            }
+            (State::ControlSequence, b'0'..=b'9' | b';') => {}
+            (State::ControlSequence | State::PrivateControlSequence, 0x20..=0x3F) => {
+                self.state = State::PrivateControlSequence;
             }
             (State::ControlSequence, _) => {
                 self.state = State::Text;
                 self.finish_control_sequence(byte);
             }
+            (State::Escape | State::EscapeWithIntermediates | State::PrivateControlSequence, _) => {
+                self.give_up_held_lead();
+                self.state = State::Text;
+            }
+        }
+    }
+
+    fn finish(mut self) -> Vec<Passage> {
+        if matches!(self.state, State::IgnoredString { .. }) {
+            self.finish_string();
+        }
+        self.end_passage();
+        self.passages
+    }
+
+    fn start_string(&mut self) {
+        self.give_up_held_lead();
+        self.state = State::IgnoredString {
+            interrupted: std::mem::take(&mut self.line),
+        };
+    }
+
+    fn finish_string(&mut self) {
+        self.give_up_held_lead();
+        self.end_passage();
+        if let State::IgnoredString { interrupted } = std::mem::take(&mut self.state) {
+            self.line = interrupted;
         }
     }
 
@@ -97,7 +144,7 @@ impl Reader {
         self.give_up_held_lead();
         match final_byte {
             b'A'..=b'D' | b'H' | b'f' | b'r' => self.end_passage(),
-            b'J' | b'K' => self.line.truncate(self.cursor),
+            b'J' | b'K' => self.line.bytes.truncate(self.line.cursor),
             _ => {}
         }
     }
@@ -126,27 +173,27 @@ impl Reader {
                 starts_character: index == 0,
                 ends_character: index + 1 == character.len(),
             };
-            match self.line.get_mut(self.cursor) {
+            match self.line.bytes.get_mut(self.line.cursor) {
                 Some(overwritten) => *overwritten = shown,
-                None => self.line.push(shown),
+                None => self.line.bytes.push(shown),
             }
-            self.cursor += 1;
+            self.line.cursor += 1;
         }
-        self.typed_since_backspace = true;
+        self.line.typed_since_backspace = true;
     }
 
     fn step_back(&mut self) {
-        if self.cursor == 0 {
+        if self.line.cursor == 0 {
             self.end_passage();
             return;
         }
-        if std::mem::take(&mut self.typed_since_backspace) {
+        if std::mem::take(&mut self.line.typed_since_backspace) {
             self.passages.push(Passage {
-                bytes: self.line.clone(),
-                corrected_later: true,
+                bytes: self.line.bytes.clone(),
+                in_shown_text: false,
             });
         }
-        self.cursor -= 1;
+        self.line.cursor -= 1;
     }
 
     fn give_up_held_lead(&mut self) {
@@ -157,9 +204,8 @@ impl Reader {
 
     fn end_passage(&mut self) {
         self.passages.push(Passage {
-            bytes: std::mem::take(&mut self.line),
-            corrected_later: false,
+            bytes: std::mem::take(&mut self.line).bytes,
+            in_shown_text: !matches!(self.state, State::IgnoredString { .. }),
         });
-        self.cursor = 0;
     }
 }

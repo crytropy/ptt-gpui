@@ -1,6 +1,9 @@
+use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use bbs_codec::Decoder;
 use bbs_net::recording::{Chunk, Recording, RecordingError};
+use bbs_screen::ScreenEvent;
 
 fn chunk(ms: u64, bytes: &[u8]) -> Chunk {
     Chunk {
@@ -349,10 +352,107 @@ fn control_sequences_are_not_masked() {
 }
 
 #[test]
+fn text_around_an_escape_sequence_with_an_intermediate_byte_is_masked() {
+    for sequence in [&b"\x1b(["[..], b"\x1b(]", b"\x1b#P", b"\x1b (M"] {
+        assert_eq!(
+            masked(b"alice", &[b"al", sequence, b"ice"].concat()),
+            (1, [b"xx", sequence, b"xxx"].concat())
+        );
+    }
+}
+
+#[test]
+fn text_after_a_lead_byte_and_a_private_control_sequence_is_masked() {
+    for sequence in [&b"\x1b[>4m"[..], b"\x1b[4>m", b"\x1b[1 m"] {
+        assert_eq!(
+            masked(b"alice", &[b"\xa4", sequence, b"alice"].concat()),
+            (1, [b"\xa4", sequence, b"xxxxx"].concat())
+        );
+    }
+}
+
+#[test]
+fn text_around_a_private_control_sequence_is_masked() {
+    for sequence in [&b"\x1b[?5C"[..], b"\x1b[>1H", b"\x1b[1 A"] {
+        assert_eq!(
+            masked(b"alice", &[b"al", sequence, b"ice"].concat()),
+            (1, [b"xx", sequence, b"xxx"].concat())
+        );
+    }
+}
+
+#[test]
 fn text_with_a_color_change_a_bell_or_a_telnet_command_inside_is_masked() {
     assert_eq!(
         masked(b"alice", b"al\x1b[1;31mi\x07c\xff\xf1e"),
         (1, b"xx\x1b[1;31mx\x07x\xff\xf1x".to_vec())
+    );
+}
+
+#[test]
+fn text_with_a_string_sequence_inside_is_masked() {
+    for start in [&b"\x1b]"[..], b"\x1bP", b"\x1bX", b"\x1b^", b"\x1b_"] {
+        for end in [
+            &b"\x07"[..],
+            b"\x18",
+            b"\x1a",
+            b"\x00",
+            b"\x7f",
+            b"\x1b\\",
+            b"\x1b[m",
+        ] {
+            let string = [start, b"0;t", end].concat();
+            assert_eq!(
+                masked(b"alice", &[b"al", &string[..], b"ice"].concat()),
+                (1, [b"xx", &string[..], b"xxx"].concat())
+            );
+        }
+    }
+}
+
+#[test]
+fn chinese_text_in_a_string_sequence_does_not_end_it() {
+    for title in [&b"\xa4\xa4\x9c"[..], b"\x80", b"\xa4\xa4\xa4"] {
+        let string = [b"\x1b]0;", title, b"\x07"].concat();
+        assert_eq!(
+            masked(b"alice", &[b"al", &string[..], b"ice"].concat()),
+            (1, [b"xx", &string[..], b"xxx"].concat())
+        );
+    }
+}
+
+#[test]
+fn text_inside_a_string_sequence_is_masked() {
+    assert_eq!(
+        masked(b"alice", b"\x1b]0;alice\x07"),
+        (1, b"\x1b]0;xxxxx\x07".to_vec())
+    );
+    assert_eq!(
+        masked(b"alice", b"al\x1b]0;alice\xa4\x1b\\ice alice"),
+        (3, b"xx\x1b]0;xxxxx\xa4\x1b\\xxx xxxxx".to_vec())
+    );
+}
+
+#[test]
+fn text_is_masked_in_a_recording_that_ends_inside_a_string_sequence() {
+    assert_eq!(
+        masked(b"alice", b"alice \x1b]0;alice"),
+        (2, b"xxxxx \x1b]0;xxxxx".to_vec())
+    );
+}
+
+#[test]
+fn text_that_goes_on_inside_a_string_sequence_is_not_one_text() {
+    for bytes in [&b"al\x1b]ice\x07"[..], b"\x1b]al\x07ice", b"al\x1b]ice"] {
+        assert_eq!(masked(b"alice", bytes), (0, bytes.to_vec()));
+    }
+}
+
+#[test]
+fn a_lead_byte_right_before_a_string_sequence_takes_no_trail_byte_from_it() {
+    assert_eq!(
+        masked(b"alice", b"\xa4\x1b]alice\x07"),
+        (1, b"\xa4\x1b]xxxxx\x07".to_vec())
     );
 }
 
@@ -418,6 +518,81 @@ fn shown_text_has_no_control_sequences_and_a_new_line_after_each_cursor_movement
         )],
     };
     assert_eq!(recording.shown_text(), b"abcde\nf\n\ng\xa4\xa4h");
+}
+
+#[test]
+fn shown_text_leaves_out_the_text_of_a_string_sequence() {
+    for (bytes, shown) in [
+        (&b"a\x1b]0;title\x07b"[..], &b"ab"[..]),
+        (b"a\x1b]0;title\r\nb", b"a\n\nb"),
+        (b"a\x1b]0;title", b"a"),
+    ] {
+        let recording = Recording {
+            chunks: vec![chunk(0, bytes)],
+        };
+        assert_eq!(recording.shown_text(), shown);
+    }
+}
+
+fn text_the_decoder_prints(bytes: &[u8]) -> Vec<u8> {
+    let bytes_of = |event| match event {
+        ScreenEvent::Unsupported(_) => vec![],
+        ScreenEvent::PrintNarrow { character, .. } | ScreenEvent::PrintWide { character, .. } => {
+            bbs_codec::encode(&character.to_string()).unwrap_or(vec![b'\n'])
+        }
+        _ => vec![b'\n'],
+    };
+    let events = Decoder::new().decode(bytes).into_iter();
+    events.flat_map(bytes_of).collect()
+}
+
+#[test]
+fn shown_text_is_the_text_the_decoder_prints() {
+    const BYTES: &[u8; 12] = b"\x1b][(?MCma\x07\n\xa4";
+    const LENGTH: u32 = 4;
+    let lines = |text: Vec<u8>| -> Vec<Vec<u8>> {
+        let lines = text.split(|&byte| byte == b'\n');
+        lines
+            .filter(|line| !line.is_empty())
+            .map(Vec::from)
+            .collect()
+    };
+    for combination in 0..BYTES.len().pow(LENGTH) {
+        let sequence =
+            (0..LENGTH).map(|place| BYTES[combination / BYTES.len().pow(place) % BYTES.len()]);
+        for before in *b"a\xa4" {
+            let mut bytes = vec![before];
+            bytes.extend(sequence.clone());
+            bytes.push(b'a');
+            let recording = Recording {
+                chunks: vec![chunk(0, &bytes)],
+            };
+            assert_eq!(
+                lines(recording.shown_text()),
+                lines(text_the_decoder_prints(&bytes)),
+                "{}",
+                bytes.escape_ascii()
+            );
+        }
+    }
+}
+
+#[test]
+fn an_address_around_or_inside_a_string_sequence_is_found() {
+    for bytes in [
+        &b"from 203.0.\x1b]0;t\x07113.7 ok"[..],
+        b"\x1b]0;alice@203.0.113.7\x07",
+        b"203.0.113.7\x1b]0;t",
+        b"\x1b]0;203.0.113.7",
+    ] {
+        let recording = Recording {
+            chunks: vec![chunk(0, bytes)],
+        };
+        assert_eq!(
+            recording.foreign_ipv4(),
+            vec![Ipv4Addr::new(203, 0, 113, 7)]
+        );
+    }
 }
 
 #[test]

@@ -513,6 +513,15 @@ mod tests {
     }
 
     #[test]
+    fn user_id_is_read_from_a_status_line_with_a_window_title_inside() {
+        let mut recording = recording_of("0:31 | Noir\x1b]0;PTT\x073068 | 線上22276人");
+        let ids_in = |recording: &Recording| status_line_ids(&screen_text(recording));
+        assert_eq!(ids_in(&recording), vec!["Noir3068"]);
+        assert_eq!(recording.mask_ignore_ascii_case(b"noir3068"), 1);
+        assert_eq!(ids_in(&recording), vec!["xxxxxxxx"]);
+    }
+
+    #[test]
     fn art_between_bars_is_not_a_user_id() {
         assert!(status_line_ids("| th |   |  o  │  | 看板 |").is_empty());
     }
