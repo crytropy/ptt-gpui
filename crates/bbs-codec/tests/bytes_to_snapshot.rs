@@ -94,6 +94,10 @@ fn the_cursor_moves_relative_to_where_it_is() {
 fn relative_moves_stop_at_the_edges() {
     assert_snapshot(b"\x1b[5;5H\x1b[99A\x1b[99D", &["cursor 0,0"]);
     assert_snapshot(b"\x1b[5;5H\x1b[99B\x1b[99C", &["cursor 23,79"]);
+    assert_snapshot(
+        b"\x1b[5;5H\x1b[99999999999999999999B\x1b[99999999999999999999C",
+        &["cursor 23,79"],
+    );
 }
 
 #[test]
