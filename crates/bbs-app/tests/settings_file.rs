@@ -425,6 +425,7 @@ fn an_ssh_host_with_a_colon_is_refused_unless_it_is_in_one_pair_of_brackets() {
         "ssh://bbsu@2001:db8::1",
         "ssh://bbsu@ptt.cc:22:22",
         "ssh://bbsu@[::1",
+        "ssh://bbsu@[[::1]]",
         "ssh://bbsu@[]",
         "ssh://bbsu@[]:22",
     ] {
