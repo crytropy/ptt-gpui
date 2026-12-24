@@ -17,6 +17,7 @@ use crate::{
     login::{
         AutomaticLogin, asks_for_the_account, asks_for_the_password, says_the_password_is_wrong,
     },
+    lost_keyboard,
     passwords::{Password, Passwords, SavedPassword, StoreFailed},
     paste_prompt::ask_to_leave_out,
     pasted_text::text_to_paste,
@@ -80,6 +81,7 @@ impl LiveWindow {
         })
         .detach();
         window.focus(&grid.focus_handle(cx), cx);
+        lost_keyboard::goes_to_the_grid(&grid, window, cx);
         Self {
             last_status: session.read(cx).status(),
             session,
@@ -305,6 +307,7 @@ impl LiveWindow {
         self.login_was_refused = false;
         self.grid.update(cx, |grid, cx| grid.start_over(window, cx));
         self.session.update(cx, |session, cx| session.reconnect(cx));
+        window.focus(&self.grid.focus_handle(cx), cx);
     }
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {

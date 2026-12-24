@@ -7,13 +7,14 @@ use bbs_app::session::ConnectionStatus;
 use bbs_app::upstream::PAUSE_BETWEEN_PIECES;
 use bbs_net::ConnectOptions;
 use bbs_net::test_support::FakeServer;
-use gpui::{ClipboardItem, KeyDownEvent, KeyUpEvent, Keystroke, TestAppContext};
+use gpui::{ClipboardItem, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, TestAppContext};
 
 use crate::{Client, TIMEOUT, script, site_sending};
 
 const LONG_ENOUGH_FOR_UNWANTED_BYTES: Duration = Duration::from_millis(200);
 const LONG_ENOUGH_TO_SEND_EVERYTHING: Duration = Duration::from_secs(60);
 const LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE: Duration = Duration::from_secs(1);
+const WHILE_A_DIALOG_IS_STILL_LEAVING: Duration = Duration::from_millis(100);
 
 impl Client<'_> {
     fn paste(&mut self, text: &str) {
@@ -43,6 +44,27 @@ impl Client<'_> {
 
     fn pass(&mut self, time: Duration) {
         self.cx.executor().advance_clock(time);
+        self.cx.run_until_parked();
+    }
+
+    fn keep_the_cursor_steady(&mut self) {
+        let grid = self.live.read_with(self.cx, |live, _| live.grid().clone());
+        grid.update(self.cx, |grid, cx| grid.set_cursor_blinks(false, cx));
+    }
+
+    fn confirm_in_the_window(&mut self, text: &str) {
+        let keystroke = Keystroke {
+            modifiers: Modifiers::alt(),
+            key: "process".to_owned(),
+            key_char: Some(text.to_owned()),
+        };
+        self.cx
+            .update(|window, cx| window.dispatch_keystroke(keystroke, cx));
+        self.cx.run_until_parked();
+    }
+
+    fn draw(&mut self) {
+        self.cx.update(|window, _| window.refresh());
         self.cx.run_until_parked();
     }
 
@@ -319,4 +341,38 @@ fn an_empty_clipboard_pastes_nothing(cx: &mut TestAppContext) {
     client.paste("\u{1b}");
     client.cx.simulate_input("x");
     assert_site_has(&site, b"x");
+}
+
+#[gpui::test]
+fn double_clicking_cancel_gives_the_keyboard_back(cx: &mut TestAppContext) {
+    let site = site_sending(&[]);
+    let mut client = connected(&site, cx);
+    client.paste("好😀");
+    client.draw();
+    let cancel = client.cx.debug_bounds(CANCEL_BUTTON).unwrap().center();
+
+    client.cx.simulate_click(cancel, Modifiers::none());
+    client.pass(WHILE_A_DIALOG_IS_STILL_LEAVING);
+    client.draw();
+    client.cx.simulate_click(cancel, Modifiers::none());
+    client.pass(LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE);
+    client.draw();
+
+    assert!(!client.shows(PROMPT));
+    client.cx.simulate_input("x");
+    client.send_everything();
+    assert_site_has(&site, b"x");
+}
+
+#[gpui::test]
+fn the_input_method_works_as_soon_as_the_keyboard_is_back(cx: &mut TestAppContext) {
+    let site = site_sending(&[]);
+    let mut client = connected(&site, cx);
+    client.keep_the_cursor_steady();
+    client.cx.simulate_input("x");
+    client.cx.update(|window, cx| window.blur(cx));
+    client.cx.run_until_parked();
+
+    client.confirm_in_the_window("中");
+    assert_site_has(&site, b"x\xa4\xa4");
 }
