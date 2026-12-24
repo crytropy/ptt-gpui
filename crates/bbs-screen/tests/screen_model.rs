@@ -111,6 +111,18 @@ fn a_wide_character_in_the_last_column_is_rejected() {
 }
 
 #[test]
+#[should_panic(expected = "the cursor is outside the grid")]
+fn a_cursor_below_the_last_row_is_rejected() {
+    ScreenModel::new().set_cursor(at(24, 0));
+}
+
+#[test]
+#[should_panic(expected = "the cursor is outside the grid")]
+fn a_cursor_right_of_the_last_column_is_rejected() {
+    ScreenModel::new().set_cursor(at(0, 80));
+}
+
+#[test]
 fn the_cursor_stays_where_it_is_put() {
     let mut model = ScreenModel::new();
     model.set_cursor(at(23, 79));
