@@ -1,7 +1,9 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use bbs_codec::Decoder;
 use bbs_net::recording::{Chunk, Recording, RecordingError};
+use bbs_screen::ScreenEvent;
 
 fn chunk(ms: u64, bytes: &[u8]) -> Chunk {
     Chunk {
@@ -529,6 +531,49 @@ fn shown_text_leaves_out_the_text_of_a_string_sequence() {
             chunks: vec![chunk(0, bytes)],
         };
         assert_eq!(recording.shown_text(), shown);
+    }
+}
+
+fn text_the_decoder_prints(bytes: &[u8]) -> Vec<u8> {
+    let bytes_of = |event| match event {
+        ScreenEvent::Unsupported(_) => vec![],
+        ScreenEvent::PrintNarrow { character, .. } | ScreenEvent::PrintWide { character, .. } => {
+            bbs_codec::encode(&character.to_string()).unwrap_or(vec![b'\n'])
+        }
+        _ => vec![b'\n'],
+    };
+    let events = Decoder::new().decode(bytes).into_iter();
+    events.flat_map(bytes_of).collect()
+}
+
+#[test]
+fn shown_text_is_the_text_the_decoder_prints() {
+    const BYTES: &[u8; 12] = b"\x1b][(?MCma\x07\n\xa4";
+    const LENGTH: u32 = 4;
+    let lines = |text: Vec<u8>| -> Vec<Vec<u8>> {
+        let lines = text.split(|&byte| byte == b'\n');
+        lines
+            .filter(|line| !line.is_empty())
+            .map(Vec::from)
+            .collect()
+    };
+    for combination in 0..BYTES.len().pow(LENGTH) {
+        let sequence =
+            (0..LENGTH).map(|place| BYTES[combination / BYTES.len().pow(place) % BYTES.len()]);
+        for before in *b"a\xa4" {
+            let mut bytes = vec![before];
+            bytes.extend(sequence.clone());
+            bytes.push(b'a');
+            let recording = Recording {
+                chunks: vec![chunk(0, &bytes)],
+            };
+            assert_eq!(
+                lines(recording.shown_text()),
+                lines(text_the_decoder_prints(&bytes)),
+                "{}",
+                bytes.escape_ascii()
+            );
+        }
     }
 }
 
