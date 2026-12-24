@@ -48,13 +48,25 @@ fn a_four_byte_character_takes_two_cells() {
 }
 
 #[test]
-fn bytes_that_are_not_utf8_show_a_replacement_each() {
+fn bytes_that_cannot_start_or_finish_a_character_show_a_replacement() {
     assert_snapshot(
-        b"\xff\x80a\xe4\xb8b\xc0\xafc",
+        b"\xff\x80a\xe4\xb8b\xc0\xafc\xf5\x80\x80\x80d",
         &[
-            "cursor 0,8",
-            "00 text    |\u{fffd}\u{fffd}a\u{fffd}b\u{fffd}\u{fffd}c|",
+            "cursor 0,13",
+            "00 text    |\u{fffd}\u{fffd}a\u{fffd}b\u{fffd}\u{fffd}c\u{fffd}\u{fffd}\u{fffd}\u{fffd}d|",
         ],
+    );
+}
+
+#[test]
+fn bytes_that_add_up_to_no_character_show_one_replacement_in_the_color_of_the_first() {
+    assert_snapshot(
+        b"\xe0\x80\x80a\xed\xa0\x80b\xf4\x90\x80\x80c",
+        &["cursor 0,6", "00 text    |\u{fffd}a\u{fffd}b\u{fffd}c|"],
+    );
+    assert_snapshot(
+        b"\x1b[31m\xed\xa0\x1b[32m\x80a",
+        &["cursor 0,2", "00 text    |\u{fffd}a|", "00 fg      |rg|"],
     );
 }
 
@@ -71,6 +83,14 @@ fn a_color_change_inside_a_character_colors_each_half_on_its_own() {
     assert_snapshot(
         b"\xe4\x1b[31m\xb8\x1b[32m\xad",
         &["cursor 0,2", "00 text    |中|", "00 fg      |wg|"],
+    );
+}
+
+#[test]
+fn a_narrow_character_keeps_the_color_of_its_first_byte() {
+    assert_snapshot(
+        b"\x1b[31m\xc5\x1b[32m\x9dx",
+        &["cursor 0,2", "00 text    |ŝx|", "00 fg      |rg|"],
     );
 }
 
