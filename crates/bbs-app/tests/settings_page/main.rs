@@ -281,6 +281,145 @@ fn without_a_place_to_save_the_settings_still_work(cx: &mut TestAppContext) {
     });
 }
 
+struct TwoWindows {
+    _folder: TempDir,
+    path: PathBuf,
+    stores: [Entity<SettingsStore>; 2],
+}
+
+impl TwoWindows {
+    fn on(contents: Option<&str>, cx: &mut TestAppContext) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("settings.toml");
+        if let Some(contents) = contents {
+            fs::write(&path, contents).unwrap();
+        }
+        let stores = [(); 2].map(|()| {
+            let path = path.clone();
+            cx.new(|_| SettingsStore::open(Some(path)))
+        });
+        Self {
+            _folder: folder,
+            path,
+            stores,
+        }
+    }
+
+    fn change(&self, window: usize, change: impl FnOnce(&mut Settings), cx: &mut TestAppContext) {
+        self.stores[window].update(cx, |store, cx| store.change(change, cx));
+    }
+
+    fn assert_saved_and_shown(&self, window: usize, expected: &Settings, cx: &mut TestAppContext) {
+        let path = self.path.clone();
+        let saved = cx.new(|_| SettingsStore::open(Some(path)));
+        for store in [&saved, &self.stores[window]] {
+            store.read_with(cx, |store, _| {
+                assert_eq!((store.settings(), store.problem()), (expected, None));
+            });
+        }
+    }
+}
+
+#[gpui::test]
+fn a_change_in_one_window_keeps_what_another_window_saved_meanwhile(cx: &mut TestAppContext) {
+    let windows = TwoWindows::on(None, cx);
+    let added = Site::websocket("wss://example.invalid/bbs").unwrap();
+    windows.change(1, |settings| settings.put_site(None, added.clone()), cx);
+    windows.change(1, |settings| settings.palette = Palette::Vga, cx);
+    windows.change(
+        0,
+        |settings| settings.connect_first_to(&Site::ptt_ssh()),
+        cx,
+    );
+    let expected = Settings {
+        palette: Palette::Vga,
+        sites: vec![Site::ptt_ssh(), Site::ptt(), added],
+        ..Settings::default()
+    };
+    windows.assert_saved_and_shown(0, &expected, cx);
+}
+
+#[gpui::test]
+fn choosing_what_another_window_already_saved_shows_the_rest_of_it_too(cx: &mut TestAppContext) {
+    let windows = TwoWindows::on(None, cx);
+    let shown = cx.new(|_| Settings::default());
+    cx.update(|cx| {
+        shown.update(cx, |_, cx| {
+            cx.observe(&windows.stores[0], |shown, store, cx| {
+                *shown = store.read(cx).settings().clone();
+            })
+            .detach();
+        });
+    });
+    let expected = Settings {
+        cursor_blinks: false,
+        palette: Palette::Vga,
+        ..Settings::default()
+    };
+    windows.change(1, |settings| *settings = expected.clone(), cx);
+    windows.change(0, |settings| settings.palette = Palette::Vga, cx);
+    cx.run_until_parked();
+    shown.read_with(cx, |shown, _| assert_eq!(*shown, expected));
+}
+
+#[gpui::test]
+fn an_address_added_in_both_windows_is_listed_once(cx: &mut TestAppContext) {
+    let windows = TwoWindows::on(None, cx);
+    let [first, second] = Encoding::ALL.map(|encoding| {
+        let address = "wss://example.invalid/bbs";
+        Site::new(ConnectionKind::Websocket, encoding, address).unwrap()
+    });
+    windows.change(1, |settings| settings.put_site(None, first), cx);
+    windows.change(0, |settings| settings.put_site(None, second.clone()), cx);
+    let expected = Settings {
+        sites: vec![Site::ptt(), Site::ptt_ssh(), second],
+        ..Settings::default()
+    };
+    windows.assert_saved_and_shown(0, &expected, cx);
+}
+
+#[gpui::test]
+fn a_file_corrected_by_hand_meanwhile_is_used_and_not_set_aside(cx: &mut TestAppContext) {
+    for broken in [
+        "palette = ",
+        "[[sites]]\naddress = \"ws://example.invalid\"",
+    ] {
+        let windows = TwoWindows::on(Some(broken), cx);
+        windows.stores[0].read_with(cx, |store, _| assert!(store.problem().is_some()));
+        let corrected = "[[sites]]\naddress = \"wss://example.invalid\"";
+        fs::write(&windows.path, corrected).unwrap();
+        windows.change(0, |settings| settings.palette = Palette::Vga, cx);
+        let expected = Settings {
+            palette: Palette::Vga,
+            sites: vec![Site::websocket("wss://example.invalid").unwrap()],
+            ..Settings::default()
+        };
+        windows.assert_saved_and_shown(0, &expected, cx);
+        let set_aside = windows.path.with_file_name("settings.broken.toml");
+        assert!(!set_aside.exists(), "{broken}");
+    }
+}
+
+#[gpui::test]
+fn a_file_broken_or_deleted_meanwhile_does_not_take_the_settings_away(cx: &mut TestAppContext) {
+    for broken in [Some("palette = "), None] {
+        let windows = TwoWindows::on(Some("cursor_blinks = false"), cx);
+        match broken {
+            Some(broken) => fs::write(&windows.path, broken).unwrap(),
+            None => fs::remove_file(&windows.path).unwrap(),
+        }
+        windows.change(0, |settings| settings.palette = Palette::Vga, cx);
+        let expected = Settings {
+            cursor_blinks: false,
+            palette: Palette::Vga,
+            ..Settings::default()
+        };
+        windows.assert_saved_and_shown(0, &expected, cx);
+        let set_aside = windows.path.with_file_name("settings.broken.toml");
+        assert_eq!(fs::read_to_string(set_aside).ok().as_deref(), broken);
+    }
+}
+
 #[gpui::test]
 fn a_new_address_waits_for_the_person_to_reconnect(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
