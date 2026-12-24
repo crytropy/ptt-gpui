@@ -94,6 +94,9 @@ fn the_cursor_moves_relative_to_where_it_is() {
 fn relative_moves_stop_at_the_edges() {
     assert_snapshot(b"\x1b[5;5H\x1b[99A\x1b[99D", &["cursor 0,0"]);
     assert_snapshot(b"\x1b[5;5H\x1b[99B\x1b[99C", &["cursor 23,79"]);
+    assert_snapshot(b"\x1b[5;5H\x1b[99999999999999999999B", &["cursor 23,4"]);
+    assert_snapshot(b"\x1b[5;5H\x1b[99999999999999999999C", &["cursor 4,79"]);
+    assert_snapshot(b"\x1b[5;5H\x1b[18446744073709551620B", &["cursor 23,4"]);
 }
 
 #[test]
@@ -370,11 +373,34 @@ fn a_broken_sequence_does_not_swallow_what_follows() {
         b"\x1b[12\x1b[2;2Ha\x1b[3\x18b\x1b[4\xa4\xa4\x1b\xa4\xa4",
         &["cursor 1,7", "01 text    | ab中中|"],
     );
+    assert_snapshot(b"\x1b[3\x1ab", &["cursor 0,1", "00 text    |b|"]);
+    assert_snapshot(b"abc\x1b(\x1b[HX", &["cursor 0,1", "00 text    |Xbc|"]);
+}
+
+#[test]
+fn a_sequence_too_long_to_keep_still_ends_at_its_final_byte() {
+    let resets_then_red = |count: usize| format!("\x1b[{}31ma", "0;".repeat(count));
+    assert_snapshot(
+        resets_then_red(127).as_bytes(),
+        &["cursor 0,1", "00 text    |a|", "00 fg      |r|"],
+    );
+    assert_snapshot(
+        resets_then_red(200).as_bytes(),
+        &["cursor 0,1", "00 text    |a|"],
+    );
 }
 
 #[test]
 fn a_control_character_inside_a_sequence_still_acts() {
     assert_snapshot(b"ab\x1b[\r3Cc", &["cursor 0,4", "00 text    |ab c|"]);
+}
+
+#[test]
+fn a_delete_inside_a_sequence_does_not_end_it() {
+    assert_snapshot(
+        b"\x1b[3\x7f1mc",
+        &["cursor 0,1", "00 text    |c|", "00 fg      |r|"],
+    );
 }
 
 #[test]
@@ -506,6 +532,18 @@ fn a_first_byte_whose_second_byte_never_comes_shows_a_replacement_in_its_own_col
             "01 text    |y\u{fffd}\u{fffd}\u{fffd}中|",
             "01 fg      |yyyyyy|",
         ],
+    );
+}
+
+#[test]
+fn a_first_byte_is_given_up_when_its_color_sequence_is_interrupted() {
+    assert_snapshot(
+        b"\xa4\x1b\x1b[31m\xa4\xa4",
+        &["cursor 0,3", "00 text    |\u{fffd}中|", "00 fg      |wrr|"],
+    );
+    assert_snapshot(
+        b"ab\xa4\x1b[\r31m\xa4\xa4",
+        &["cursor 0,2", "00 text    |中\u{fffd}|", "00 fg      |rrw|"],
     );
 }
 
