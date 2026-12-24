@@ -307,6 +307,14 @@ fn an_address_is_encrypted_names_a_host_and_has_no_login_in_it() {
         ("wss://exam ple.invalid/bbs", SiteError::NoHost),
         ("wss://me:hunter2@example.invalid/bbs", SiteError::HasLogin),
         ("wss://me@example.invalid", SiteError::HasLogin),
+        ("wss://example.invalid:99999/bbs", SiteError::BadPort),
+        ("wss://example.invalid:port", SiteError::BadPort),
+        ("wss://example.invalid:0", SiteError::BadPort),
+        ("wss://example.invalid:+443", SiteError::BadPort),
+        ("wss://example.invalid:", SiteError::BadPort),
+        ("wss://[::1]:99999/bbs", SiteError::BadPort),
+        ("wss://wss://example.invalid/bbs", SiteError::BadPort),
+        ("wss://[::1/bbs", SiteError::NoHost),
     ];
     let longest = format!("wss://{}", "x".repeat(506));
     assert!(Site::websocket(&longest).is_ok());
@@ -317,6 +325,9 @@ fn an_address_is_encrypted_names_a_host_and_has_no_login_in_it() {
     }
     let site = Site::websocket(" wss://example.invalid/a@b ").unwrap();
     assert_eq!(site.address(), "wss://example.invalid/a@b");
+    for address in ["wss://[::1]/bbs", "wss://[::1]:8443/bbs"] {
+        assert_eq!(Site::websocket(address).unwrap().address(), address);
+    }
 }
 
 #[test]
@@ -370,6 +381,7 @@ fn an_ssh_address_names_the_account_and_the_host() {
         ("ssh://bbsu@ptt.cc:port", SiteError::BadPort),
         ("ssh://bbsu@ptt.cc:99999", SiteError::BadPort),
         ("ssh://bbsu@ptt.cc:0", SiteError::BadPort),
+        ("ssh://bbsu@ptt.cc:+22", SiteError::BadPort),
         ("ssh://bbsu@ptt.cc/path", SiteError::NoHost),
     ];
     for (address, error) in refused {
@@ -383,6 +395,23 @@ fn an_ssh_address_names_the_account_and_the_host() {
         ),
         Err(SiteError::NotEncrypted)
     );
+}
+
+#[test]
+fn an_ssh_host_with_a_colon_is_refused_unless_it_is_in_one_pair_of_brackets() {
+    for address in [
+        "ssh://bbsu@fe80::1",
+        "ssh://bbsu@::1",
+        "ssh://bbsu@2001:db8::1",
+        "ssh://bbsu@ptt.cc:22:22",
+        "ssh://bbsu@[::1",
+        "ssh://bbsu@[]",
+        "ssh://bbsu@[]:22",
+    ] {
+        let site = Site::new(ConnectionKind::Ssh, Encoding::Utf8, address);
+        let target = site.map(|site| site.target());
+        assert_eq!(target, Err(SiteError::NoHost), "{address}");
+    }
 }
 
 #[test]
