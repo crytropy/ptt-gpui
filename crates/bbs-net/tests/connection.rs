@@ -1,4 +1,5 @@
 use std::io::Read;
+use std::net::TcpStream;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -6,7 +7,7 @@ use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{FakeServer, endpoint_at, receive_until};
 use bbs_net::{ConnectOptions, Connection, Endpoint, NetError, connect};
 use tokio::sync::mpsc::unbounded_channel;
-use tokio_tungstenite::tungstenite;
+use tokio_tungstenite::tungstenite::{self, Message, WebSocket};
 
 const IAC: u8 = 255;
 const DO: u8 = 253;
@@ -35,6 +36,15 @@ fn scratch_file(name: &str) -> std::path::PathBuf {
     let path = dir.join(format!("{name}-{}.rec", std::process::id()));
     let _ = std::fs::remove_file(&path);
     path
+}
+
+fn connect_to_a_scripted_site() -> (Connection, WebSocket<TcpStream>) {
+    let site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = endpoint_at(site.local_addr().unwrap());
+    let connection = connect(ConnectOptions::new(endpoint));
+    let (visitor, _) = site.accept().unwrap();
+    visitor.set_read_timeout(Some(TIMEOUT)).unwrap();
+    (connection, tungstenite::accept(visitor).unwrap())
 }
 
 #[test]
@@ -259,20 +269,47 @@ fn connecting_gives_up_on_a_site_that_never_answers() {
 
 #[test]
 fn a_site_that_drops_the_socket_without_a_goodbye_ends_the_connection_with_an_error() {
-    let site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let endpoint = endpoint_at(site.local_addr().unwrap());
-    let connection = connect(ConnectOptions::new(endpoint));
-    let (visitor, _) = site.accept().unwrap();
-    let socket = tungstenite::accept(visitor).unwrap();
+    let (connection, site) = connect_to_a_scripted_site();
     assert_eq!(connection.established.blocking_recv(), Ok(()));
 
-    drop(socket);
+    drop(site);
 
     let outcome = connection.worker.join().unwrap();
     assert!(
         matches!(outcome, Err(NetError::WebSocket(_))),
         "{outcome:?}"
     );
+}
+
+#[test]
+fn a_ping_does_not_end_the_connection_and_a_text_message_is_received() {
+    let (mut connection, mut site) = connect_to_a_scripted_site();
+
+    site.send(Message::Ping("still there?".into())).unwrap();
+    site.send(Message::text("text, ")).unwrap();
+    site.send(Message::binary("binary")).unwrap();
+
+    let received = receive_until(
+        &mut connection.incoming,
+        |bytes| bytes.ends_with(b"binary"),
+        TIMEOUT,
+    );
+    assert_eq!(received, b"text, binary");
+}
+
+#[test]
+fn hanging_up_says_goodbye_and_does_not_wait_for_the_answer() {
+    let (connection, mut site) = connect_to_a_scripted_site();
+    assert_eq!(connection.established.blocking_recv(), Ok(()));
+
+    drop(connection.outgoing);
+
+    let goodbye = site.read();
+    assert!(matches!(goodbye, Ok(Message::Close(_))), "{goodbye:?}");
+    site.get_mut()
+        .read_to_end(&mut Vec::new())
+        .expect("the visitor leaves");
+    assert!(connection.worker.join().unwrap().is_ok());
 }
 
 #[test]
