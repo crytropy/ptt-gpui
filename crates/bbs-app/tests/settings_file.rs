@@ -389,9 +389,11 @@ fn an_ssh_address_names_the_account_and_the_host() {
         ("ptt.cc", SiteError::NotSsh),
         ("ssh://ptt.cc", SiteError::NoAccount),
         ("ssh://@ptt.cc", SiteError::NoAccount),
+        ("ssh://bb su@ptt.cc", SiteError::NoAccount),
         ("ssh://bbsu:hunter2@ptt.cc", SiteError::HasLogin),
         ("ssh://bbsu@", SiteError::NoHost),
         ("ssh://bbsu@pt t.cc", SiteError::NoHost),
+        ("ssh://bbsu@me@ptt.cc", SiteError::NoHost),
         ("ssh://bbsu@ptt.cc:", SiteError::BadPort),
         ("ssh://bbsu@ptt.cc:port", SiteError::BadPort),
         ("ssh://bbsu@ptt.cc:99999", SiteError::BadPort),
@@ -548,6 +550,44 @@ fn a_default_site_removed_from_an_emptied_list_leaves_only_the_other_one() {
         settings.remove_site(&Site::ptt_ssh());
         assert_eq!(settings.listed_sites(), [Site::ptt()], "{contents}");
     }
+}
+
+#[test]
+fn a_default_site_chosen_from_an_emptied_list_comes_first() {
+    let (mut settings, _) = Folder::with("sites = []").load();
+    settings.connect_first_to(&Site::ptt_ssh());
+    assert_eq!(settings.sites, [Site::ptt_ssh(), Site::ptt()]);
+}
+
+#[test]
+fn of_two_sites_at_one_address_the_chosen_one_comes_first() {
+    let [first, second] = Encoding::ALL.map(|encoding| {
+        Site::new(ConnectionKind::Websocket, encoding, "wss://one.invalid").unwrap()
+    });
+    let mut settings = Settings {
+        sites: vec![first.clone(), second.clone()],
+        ..Settings::default()
+    };
+    settings.connect_first_to(&second);
+    assert_eq!(settings.sites, [second, first]);
+}
+
+#[test]
+fn a_refused_password_turns_off_only_the_site_it_was_sent_to() {
+    let [first, second] = ["one", "two"].map(|account| {
+        let site = Site::websocket(&format!("wss://{account}.invalid")).unwrap();
+        site.with_login(account, true).unwrap()
+    });
+    let mut settings = Settings {
+        sites: vec![first.clone(), second.clone()],
+        ..Settings::default()
+    };
+    let refused = second.password_name();
+    assert_eq!(settings.site_logging_in_at(&refused), Some(&second));
+    settings.stop_logging_in_at(&refused);
+    let turned_off = second.with_login("two", false).unwrap();
+    assert_eq!(settings.sites, [first, turned_off]);
+    assert_eq!(settings.site_logging_in_at(&refused), None);
 }
 
 const PTT_LOGGING_IN: &str = r#"[[sites]]
