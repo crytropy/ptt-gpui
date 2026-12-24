@@ -23,7 +23,7 @@ use crate::{
     pasted_text::text_to_paste,
     session::{ConnectionStatus, Session},
     settings_page::SettingsAccess,
-    settings_store::SettingsStore,
+    settings_store::{Problem, SettingsStore},
     site::Site,
     status_bar::status_bar,
 };
@@ -34,11 +34,18 @@ pub const PASTE_NOTICE: &str = "pasting";
 pub const SEND_PASSWORD_BUTTON: &str = "send-password";
 pub const PASSWORD_NOTICE: &str = "password-not-sent";
 pub const LOGIN_NOTICE: &str = "login-refused";
+pub const LOGIN_STAYS_ON_NOTICE: &str = "login-refused-but-not-saved";
 pub const STOP_PASTING_BUTTON: &str = "stop-pasting";
 
 const LONGEST_HOST: f32 = 240.0;
 
 gpui_kit::actions!(live_window, [Paste]);
+
+#[derive(Clone, Copy)]
+enum RefusedLogin {
+    TurnedOff,
+    StillOnInTheFile,
+}
 
 pub struct LiveWindow {
     session: Entity<Session>,
@@ -48,7 +55,7 @@ pub struct LiveWindow {
     saved_password: SavedPassword,
     password_notice: Option<&'static str>,
     login: AutomaticLogin,
-    login_was_refused: bool,
+    refused_login: Option<RefusedLogin>,
     paste_prompt: Option<DialogId>,
     close_prompt: Option<DialogId>,
 }
@@ -90,7 +97,7 @@ impl LiveWindow {
             saved_password: SavedPassword::Missing,
             password_notice: None,
             login: AutomaticLogin::Over,
-            login_was_refused: false,
+            refused_login: None,
             paste_prompt: None,
             close_prompt: None,
         }
@@ -134,7 +141,7 @@ impl LiveWindow {
         }
         window.close_all_dialogs(cx);
         self.password_notice = None;
-        self.login_was_refused = false;
+        self.refused_login = None;
         self.grid.update(cx, |grid, cx| grid.start_over(window, cx));
         self.session
             .update(cx, |session, cx| session.connect_to(site, cx));
@@ -249,11 +256,15 @@ impl LiveWindow {
 
     fn turn_the_automatic_login_off(&mut self, cx: &mut Context<Self>) {
         self.login = AutomaticLogin::Over;
-        self.login_was_refused = true;
         let name = self.session.read(cx).site().password_name();
         if let Some(settings) = &self.settings {
-            settings.store.update(cx, |store, cx| {
+            let problem = settings.store.update(cx, |store, cx| {
                 store.change(|settings| settings.stop_logging_in_at(&name), cx);
+                store.problem()
+            });
+            self.refused_login = Some(match problem {
+                Some(Problem::NotSaved) => RefusedLogin::StillOnInTheFile,
+                _ => RefusedLogin::TurnedOff,
             });
         }
         cx.notify();
@@ -304,7 +315,7 @@ impl LiveWindow {
 
     pub fn reconnect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.password_notice = None;
-        self.login_was_refused = false;
+        self.refused_login = None;
         self.grid.update(cx, |grid, cx| grid.start_over(window, cx));
         self.session.update(cx, |session, cx| session.reconnect(cx));
         window.focus(&self.grid.focus_handle(cx), cx);
@@ -375,11 +386,18 @@ impl LiveWindow {
                         .child(notice),
                 )
             })
-            .when(self.login_was_refused, |bar| {
+            .when_some(self.refused_login, |bar, login| {
+                let (selector, notice) = match login {
+                    RefusedLogin::TurnedOff => (LOGIN_NOTICE, "密碼不對，已關掉這個站台的自動登入"),
+                    RefusedLogin::StillOnInTheFile => (
+                        LOGIN_STAYS_ON_NOTICE,
+                        "密碼不對，但設定存不進檔案，下次開程式還會自動登入",
+                    ),
+                };
                 bar.left(
                     div()
-                        .debug_selector(|| LOGIN_NOTICE.to_owned())
-                        .child("密碼不對，已關掉這個站台的自動登入"),
+                        .debug_selector(move || selector.to_owned())
+                        .child(notice),
                 )
             })
             .when_some(notice, |bar, notice| {

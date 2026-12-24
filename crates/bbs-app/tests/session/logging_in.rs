@@ -1,7 +1,9 @@
 use std::sync::Mutex;
 use std::sync::mpsc::{Sender, channel};
 
-use bbs_app::live_window::{LOGIN_NOTICE, PASSWORD_NOTICE, SEND_PASSWORD_BUTTON};
+use bbs_app::live_window::{
+    LOGIN_NOTICE, LOGIN_STAYS_ON_NOTICE, PASSWORD_NOTICE, SEND_PASSWORD_BUTTON,
+};
 use bbs_app::passwords::{Password, PasswordStore, Passwords};
 use bbs_app::passwords_in_memory::PasswordsInMemory;
 use bbs_app::settings_store::SettingsStore;
@@ -441,6 +443,7 @@ fn a_refused_password_turns_the_automatic_login_off(cx: &mut TestAppContext) {
     let mut started = Started::with(options, &logging_in_at(SITE), &kept, cx);
     started.client.wait_for_page_with("密碼不對");
     assert!(started.client.shows(LOGIN_NOTICE));
+    assert!(!started.client.shows(LOGIN_STAYS_ON_NOTICE));
     started.sends_nothing_after(&server, BOTH_LINES);
     let file = started.settings_file();
     assert!(!file.contains("auto_login"), "{file}");
@@ -454,6 +457,24 @@ fn a_refused_password_turns_the_automatic_login_off(cx: &mut TestAppContext) {
     assert!(started.client.shows(LOGIN_NOTICE));
     started.client.click_reconnect();
     assert!(!started.client.shows(LOGIN_NOTICE));
+}
+
+#[gpui::test]
+fn an_automatic_login_that_could_not_be_turned_off_in_the_file_is_not_reported_as_off(
+    cx: &mut TestAppContext,
+) {
+    let server = asking_for_both_then("");
+    let mut started = Started::at(&server, cx);
+    started.wait_until_typed(&server, BOTH_LINES);
+    std::fs::create_dir(started.settings.path().join("settings.toml.new")).unwrap();
+    started.client.page_gets(&big5(&refused_and_asked_again()));
+    started.sends_nothing_after(&server, BOTH_LINES);
+    assert_eq!(started.settings_file(), logging_in_at(SITE));
+    assert!(!started.client.shows(LOGIN_NOTICE));
+    assert!(started.client.shows(LOGIN_STAYS_ON_NOTICE));
+
+    started.client.click_reconnect();
+    assert!(!started.client.shows(LOGIN_STAYS_ON_NOTICE));
 }
 
 #[gpui::test]
