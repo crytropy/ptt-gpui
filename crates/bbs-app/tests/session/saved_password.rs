@@ -6,6 +6,7 @@ use bbs_app::pasted_text::BYTES_PER_PIECE;
 use bbs_app::settings::Settings;
 use bbs_app::settings_page::SITES_BUTTON;
 use bbs_app::settings_store::SettingsStore;
+use bbs_app::site_changes::{PasswordChoice, put_site, remove_site};
 use bbs_app::upstream::PAUSE_BETWEEN_PIECES;
 use gpui::Focusable;
 use gpui_kit::test::TestWindowExt;
@@ -41,6 +42,16 @@ impl<'a> Client<'a> {
         sites: &[&str],
         cx: &'a mut TestAppContext,
     ) -> (Self, Entity<SettingsStore>) {
+        let passwords = cx.new(|_| Passwords::kept_in(kept.clone()));
+        Self::open_with_settings(destination, passwords, sites, cx)
+    }
+
+    fn open_with_settings(
+        destination: Destination,
+        passwords: Entity<Passwords>,
+        sites: &[&str],
+        cx: &'a mut TestAppContext,
+    ) -> (Self, Entity<SettingsStore>) {
         let client = Self::open_at(destination, cx);
         let store = client.cx.new(|_| {
             SettingsStore::unsaved(Settings {
@@ -48,7 +59,6 @@ impl<'a> Client<'a> {
                 ..Settings::default()
             })
         });
-        let passwords = client.cx.new(|_| Passwords::kept_in(kept.clone()));
         client.live.update(client.cx, |live, cx| {
             live.give_settings(store.clone(), passwords, cx);
             cx.notify();
@@ -183,6 +193,37 @@ fn a_password_is_not_sent_into_the_middle_of_a_paste(cx: &mut TestAppContext) {
     server.wait_for_upstream(|bytes| bytes.ends_with(b"\r"), TIMEOUT);
     let pasted = [b'a'; BYTES_PER_PIECE * 3];
     assert_eq!(server.upstream(), [&pasted[..], b"\r"].concat());
+}
+
+#[gpui::test]
+fn a_password_saved_or_removed_while_connected_is_offered_or_not_at_once(cx: &mut TestAppContext) {
+    let server = site_sending(&[(0, b"hello")]);
+    let passwords = cx.new(|_| Passwords::kept_in(PasswordsInMemory::default()));
+    let (mut client, store) =
+        Client::open_with_settings(at(&server, SITE), passwords.clone(), &[SITE], cx);
+    client.wait_for_page_with("hello");
+    assert!(!client.shows(SEND_PASSWORD_BUTTON));
+
+    let save = || PasswordChoice::Save(Password::new(PASSWORD).unwrap());
+    let edited = site(SITE);
+    for (choice, is_offered) in [
+        (save(), true),
+        (PasswordChoice::DoNotSave, false),
+        (save(), true),
+    ] {
+        let result = client.cx.update(|_, cx| {
+            let (old, new) = (Some(&edited), edited.clone());
+            put_site(old, new, choice, &store, &passwords, cx)
+        });
+        assert_eq!(result, Ok(()));
+        assert_eq!(client.shows(SEND_PASSWORD_BUTTON), is_offered);
+    }
+
+    let result = client
+        .cx
+        .update(|_, cx| remove_site(&edited, &store, &passwords, cx));
+    assert_eq!(result, Ok(()));
+    assert!(!client.shows(SEND_PASSWORD_BUTTON));
 }
 
 #[gpui::test]
