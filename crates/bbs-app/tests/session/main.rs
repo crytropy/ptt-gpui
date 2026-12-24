@@ -15,6 +15,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use bbs_app::destination::Destination;
+use bbs_app::grid_view::GridView;
 use bbs_app::live_window::{LiveWindow, RECONNECT_BUTTON};
 use bbs_app::mouse_selection;
 use bbs_app::session::{ConnectionStatus, Session};
@@ -25,8 +26,9 @@ use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{FakeServer, RecordedPage, endpoint_at, login_recording};
 use bbs_screen::ScreenModel;
 use gpui::{
-    AnyView, AppContext, Context, Entity, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke,
-    Modifiers, ParentElement, Render, Styled, TestAppContext, VisualTestContext, Window, div,
+    AnyView, AppContext, Context, Entity, EntityInputHandler, IntoElement, KeyDownEvent,
+    KeyUpEvent, Keystroke, Modifiers, ParentElement, Render, Styled, TestAppContext,
+    VisualTestContext, Window, div,
 };
 use gpui_kit::base::Root;
 
@@ -154,6 +156,33 @@ impl<'a> Client<'a> {
             self.cx.run_until_parked();
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    fn with_grid<T>(
+        &mut self,
+        act: impl FnOnce(&mut GridView, &mut Window, &mut Context<GridView>) -> T,
+    ) -> T {
+        let grid = self.live.read_with(self.cx, |live, _| live.grid().clone());
+        let result = self
+            .cx
+            .update(|window, cx| grid.update(cx, |grid, cx| act(grid, window, cx)));
+        self.cx.run_until_parked();
+        result
+    }
+
+    fn compose(&mut self, text: &str) {
+        let end = text.encode_utf16().count();
+        self.compose_with_caret(text, end);
+    }
+
+    fn compose_with_caret(&mut self, text: &str, caret: usize) {
+        self.with_grid(|grid, window, cx| {
+            grid.replace_and_mark_text_in_range(None, text, Some(caret..caret), window, cx);
+        });
+    }
+
+    fn confirm(&mut self, text: &str) {
+        self.with_grid(|grid, window, cx| grid.replace_text_in_range(None, text, window, cx));
     }
 
     fn click(&mut self, button: &'static str) {

@@ -10,7 +10,7 @@ use bbs_app::paste_prompt::PROMPT;
 use bbs_app::settings_store::SettingsStore;
 use bbs_net::telnet::TelnetFilter;
 use bbs_net::test_support::{FakeSshServer, HostKey, LogIn};
-use gpui::{ClipboardItem, EntityInputHandler};
+use gpui::ClipboardItem;
 use tempfile::TempDir;
 
 use super::*;
@@ -140,18 +140,6 @@ impl<'a> Started<'a> {
             String::from_utf8_lossy(&typed(server)),
             String::from_utf8_lossy(expected)
         );
-    }
-
-    fn compose(&mut self) {
-        let grid = self
-            .client
-            .live
-            .read_with(self.client.cx, |live, _| live.grid().clone());
-        self.client.cx.update(|window, cx| {
-            grid.update(cx, |grid, cx| {
-                grid.replace_and_mark_text_in_range(None, "ㄇ", Some(1..1), window, cx);
-            });
-        });
     }
 
     fn paste_what_has_to_be_asked_about(&mut self) {
@@ -419,7 +407,7 @@ fn composing_before_the_account_stops_the_login(cx: &mut TestAppContext) {
     let server = site_sending(&[(0, b"hello")]);
     let mut started = Started::at(&server, cx);
     started.client.wait_for_page_with("hello");
-    started.compose();
+    started.client.compose("ㄇ");
     started.client.page_gets(&big5(ACCOUNT_PROMPT));
     assert!(started.client.page().contains("請輸入代號"));
     started.sends_nothing_after(&server, b"");
@@ -430,7 +418,7 @@ fn composing_before_the_password_stops_the_login(cx: &mut TestAppContext) {
     let (server, ask_for_the_password) = asking_for_the_password_when_told(PASSWORD_PROMPT);
     let mut started = Started::at(&server, cx);
     started.wait_until_typed(&server, ACCOUNT_LINE);
-    started.compose();
+    started.client.compose("ㄇ");
     ask_for_the_password.send(()).unwrap();
     started.client.wait_for_page_with("請輸入您的密碼");
     started.sends_nothing_after(&server, ACCOUNT_LINE);
@@ -513,7 +501,7 @@ fn a_refusal_is_noticed_after(start: impl Fn(&mut Started), cx: &mut TestAppCont
 
 #[gpui::test]
 fn a_refusal_is_noticed_while_text_is_being_composed(cx: &mut TestAppContext) {
-    a_refusal_is_noticed_after(|started| started.compose(), cx);
+    a_refusal_is_noticed_after(|started| started.client.compose("ㄇ"), cx);
 }
 
 #[gpui::test]

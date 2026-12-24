@@ -226,6 +226,21 @@ fn a_password_is_not_sent_into_the_middle_of_a_paste(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_password_is_not_sent_while_text_is_being_composed(cx: &mut TestAppContext) {
+    let server = site_sending(&[(0, b"hello")]);
+    let kept = saved_for(SITE);
+    let (mut client, _) = Client::open_with_passwords(at(&server, SITE), &kept, &[SITE], cx);
+    client.wait_for_page_with("hello");
+    client.compose("ㄓㄨㄥ");
+    client.click(SEND_PASSWORD_BUTTON);
+    client.confirm("中");
+    client.cx.simulate_keystrokes("enter");
+    let upstream = server.wait_for_upstream(|bytes| bytes.ends_with(b"\r"), TIMEOUT);
+    assert_eq!(upstream, b"\xa4\xa4\r");
+    assert!(client.shows(SEND_PASSWORD_BUTTON));
+}
+
+#[gpui::test]
 fn a_password_deleted_behind_the_programs_back_is_mentioned(cx: &mut TestAppContext) {
     let server = site_sending(&[(0, b"hello")]);
     let kept = saved_for(SITE);
