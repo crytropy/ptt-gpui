@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bbs_net::test_support::{FakeSshServer, HostKey, LogIn, receive_until};
-use bbs_net::{ConnectOptions, NetError, SshEndpoint, connect};
+use bbs_net::{ConnectOptions, NetError, SshEndpoint, SshStep, connect};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const ECDSA_KEY: &str = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKI0SkrojgaDgmi/9fdDH8jvcw12VxsCMIsV7gF7GPE8AnOj62/721SWW0ypQCULYAeet+2qn+gsQjp81F9ek+U=";
@@ -100,7 +100,7 @@ fn asks_for_an_80_by_24_vt100_pty_before_the_shell() {
 
 #[test]
 fn logs_in_with_empty_answers_when_the_site_asks_questions() {
-    let server = FakeSshServer::start(HostKey::First, LogIn::WithKeyboardInteractive, b"hi");
+    let server = FakeSshServer::start(HostKey::First, LogIn::AfterQuestions(1), b"hi");
     let mut connection = connect(trusting_first_key(server.endpoint("bbs"), "questions"));
 
     receive_until(&mut connection.incoming, |bytes| bytes == b"hi", TIMEOUT);
@@ -108,6 +108,32 @@ fn logs_in_with_empty_answers_when_the_site_asks_questions() {
     assert_eq!(
         server.requests()[0],
         r#"log in bbs with keyboard-interactive [""]"#
+    );
+}
+
+#[test]
+fn up_to_eight_questions_are_answered_before_giving_up_on_the_login() {
+    let outcome_after = |questions| {
+        let server = FakeSshServer::start(HostKey::First, LogIn::AfterQuestions(questions), b"");
+        let name = format!("{questions}-questions");
+        let connection = connect(trusting_first_key(server.endpoint("bbs"), &name));
+        let is_established = connection.established.blocking_recv().is_ok();
+        drop(connection.outgoing);
+        (
+            is_established,
+            connection.worker.join().unwrap(),
+            server.requests(),
+        )
+    };
+    for questions in [1, 7, 8] {
+        let (is_established, outcome, requests) = outcome_after(questions);
+        assert!(is_established, "{questions}: {outcome:?} {requests:?}");
+    }
+    let (is_established, outcome, _) = outcome_after(9);
+    assert!(!is_established);
+    assert!(
+        matches!(outcome, Err(NetError::SshRefused(SshStep::LogIn))),
+        "{outcome:?}"
     );
 }
 

@@ -50,7 +50,7 @@ impl HostKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LogIn {
     WithNone,
-    WithKeyboardInteractive,
+    AfterQuestions(usize),
 }
 
 #[derive(Default)]
@@ -85,6 +85,7 @@ impl FakeSshServer {
             let fake = FakeHandler {
                 observed: observed.clone(),
                 log_in,
+                answered: 0,
                 greeting: greeting.to_vec(),
                 answer: Arc::new(answer),
             };
@@ -181,6 +182,7 @@ async fn serve(
 struct FakeHandler {
     observed: Shared,
     log_in: LogIn,
+    answered: usize,
     greeting: Vec<u8>,
     answer: Answer,
 }
@@ -219,16 +221,13 @@ impl server::Handler for FakeHandler {
         _: &str,
         response: Option<Response<'a>>,
     ) -> Result<Auth, Self::Error> {
-        if self.log_in != LogIn::WithKeyboardInteractive {
-            return Ok(Auth::reject());
-        }
+        let questions = match self.log_in {
+            LogIn::WithNone => return Ok(Auth::reject()),
+            LogIn::AfterQuestions(questions) => questions,
+        };
+        self.answered += usize::from(response.is_some());
         match response {
-            None => Ok(Auth::Partial {
-                name: Cow::Borrowed(""),
-                instructions: Cow::Borrowed(""),
-                prompts: Cow::Owned(vec![(Cow::Borrowed("Password: "), false)]),
-            }),
-            Some(answers) => {
+            Some(answers) if self.answered >= questions => {
                 let answers: Vec<_> = answers
                     .map(|answer| String::from_utf8_lossy(&answer).into_owned())
                     .collect();
@@ -237,6 +236,11 @@ impl server::Handler for FakeHandler {
                 ));
                 Ok(Auth::Accept)
             }
+            _ => Ok(Auth::Partial {
+                name: Cow::Borrowed(""),
+                instructions: Cow::Borrowed(""),
+                prompts: Cow::Owned(vec![(Cow::Borrowed("Password: "), false)]),
+            }),
         }
     }
 

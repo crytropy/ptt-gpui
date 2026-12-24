@@ -141,16 +141,17 @@ async fn log_in(session: &mut client::Handle<Checker>, user: &str) -> Result<(),
     let mut reply = session
         .authenticate_keyboard_interactive_start(user, None)
         .await?;
-    for _ in 0..LONGEST_QUESTIONING {
+    for questions_left in (0..=LONGEST_QUESTIONING).rev() {
         reply = match reply {
             KeyboardInteractiveAuthResponse::Success => return Ok(()),
-            KeyboardInteractiveAuthResponse::Failure { .. } => break,
-            KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. } => {
+            KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. } if questions_left > 0 => {
                 let empty_answers = vec![String::new(); prompts.len()];
                 session
                     .authenticate_keyboard_interactive_respond(empty_answers)
                     .await?
             }
+            KeyboardInteractiveAuthResponse::InfoRequest { .. }
+            | KeyboardInteractiveAuthResponse::Failure { .. } => break,
         };
     }
     Err(NetError::SshRefused(SshStep::LogIn))
