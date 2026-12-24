@@ -1,13 +1,17 @@
 use std::sync::Mutex;
 use std::sync::mpsc::{Sender, channel};
 
-use bbs_app::live_window::{LOGIN_NOTICE, PASSWORD_NOTICE, SEND_PASSWORD_BUTTON};
+use bbs_app::live_window::{
+    LOGIN_NOTICE, LOGIN_STAYS_ON_NOTICE, PASSWORD_NOTICE, SEND_PASSWORD_BUTTON,
+};
 use bbs_app::passwords::{Password, PasswordStore, Passwords};
 use bbs_app::passwords_in_memory::PasswordsInMemory;
+use bbs_app::paste_prompt::PROMPT;
 use bbs_app::settings_store::SettingsStore;
+use bbs_app::upstream::PAUSE_BETWEEN_PIECES;
 use bbs_net::telnet::TelnetFilter;
 use bbs_net::test_support::{FakeSshServer, HostKey, LogIn};
-use gpui::{ClipboardItem, EntityInputHandler};
+use gpui::ClipboardItem;
 use tempfile::TempDir;
 
 use super::*;
@@ -86,6 +90,7 @@ fn at(server: &FakeServer, address: &str) -> Destination {
 
 struct Started<'a> {
     client: Client<'a>,
+    store: Entity<SettingsStore>,
     settings: TempDir,
 }
 
@@ -102,13 +107,15 @@ impl<'a> Started<'a> {
         let store = cx.new(|_| SettingsStore::open(Some(path)));
         let site = store.read_with(cx, |store, _| store.settings().site());
         let passwords = cx.new(|_| Passwords::kept_in(kept.clone()));
+        let given = store.clone();
         let prepare = |live: &mut LiveWindow, cx: &mut Context<LiveWindow>| {
-            live.give_settings(store, passwords, cx);
+            live.give_settings(given, passwords, cx);
             live.log_in_once(cx);
         };
         let client = Client::open_prepared(Destination { options, site }, prepare, cx);
         Self {
             client,
+            store,
             settings: folder,
         }
     }
@@ -136,16 +143,11 @@ impl<'a> Started<'a> {
         );
     }
 
-    fn compose(&mut self) {
-        let grid = self
-            .client
-            .live
-            .read_with(self.client.cx, |live, _| live.grid().clone());
-        self.client.cx.update(|window, cx| {
-            grid.update(cx, |grid, cx| {
-                grid.replace_and_mark_text_in_range(None, "ㄇ", Some(1..1), window, cx);
-            });
-        });
+    fn paste_what_has_to_be_asked_about(&mut self) {
+        let text = ClipboardItem::new_string("x🤫".to_owned());
+        self.client.cx.write_to_clipboard(text);
+        self.client.cx.simulate_keystrokes("ctrl-shift-v");
+        assert!(self.client.shows(PROMPT));
     }
 }
 
@@ -299,6 +301,24 @@ fn reconnecting_after_a_login_does_not_log_in_again(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_connection_lost_before_the_account_prompt_uses_the_login_up(cx: &mut TestAppContext) {
+    let server = FakeServer::start_with_one_script_per_visit([
+        script(&[(0, b"hello")]),
+        login_page_at_once(),
+    ]);
+    let mut started = Started::at(&server, cx);
+    started.client.wait_for_page_with("hello");
+    server.hang_up();
+    started
+        .client
+        .wait_for_status(ConnectionStatus::Disconnected);
+    started.client.click_reconnect();
+    started.client.wait_for_page_with("請輸入代號");
+    started.sends_nothing_after(&server, b"");
+    assert!(started.client.shows(SEND_PASSWORD_BUTTON));
+}
+
+#[gpui::test]
 fn choosing_another_site_first_gives_up_the_login(cx: &mut TestAppContext) {
     let silent_site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let options = ConnectOptions::new(endpoint_at(silent_site.local_addr().unwrap()));
@@ -342,6 +362,7 @@ fn a_paste_before_the_account_stops_the_login(cx: &mut TestAppContext) {
         let text = ClipboardItem::new_string("x".to_owned());
         client.cx.write_to_clipboard(text);
         client.cx.simulate_keystrokes("ctrl-shift-v");
+        client.pass(PAUSE_BETWEEN_PIECES);
     };
     typing_first_stops_the_login(paste, cx);
 }
@@ -358,6 +379,20 @@ fn the_password_button_before_the_account_stops_the_login(cx: &mut TestAppContex
 }
 
 #[gpui::test]
+fn turning_the_automatic_login_off_after_the_account_stops_the_login(cx: &mut TestAppContext) {
+    let (server, ask_for_the_password) = asking_for_the_password_when_told(PASSWORD_PROMPT);
+    let mut started = Started::at(&server, cx);
+    started.wait_until_typed(&server, ACCOUNT_LINE);
+    started.store.update(started.client.cx, |store, cx| {
+        store.change(|settings| settings.stop_logging_in_at(SITE), cx);
+    });
+    ask_for_the_password.send(()).unwrap();
+    started.client.wait_for_page_with("請輸入您的密碼");
+    started.sends_nothing_after(&server, ACCOUNT_LINE);
+    assert!(started.client.shows(SEND_PASSWORD_BUTTON));
+}
+
+#[gpui::test]
 fn typing_before_the_password_stops_the_login(cx: &mut TestAppContext) {
     let (server, ask_for_the_password) = asking_for_the_password_when_told(PASSWORD_PROMPT);
     let mut started = Started::at(&server, cx);
@@ -371,12 +406,12 @@ fn typing_before_the_password_stops_the_login(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn composing_before_the_account_stops_the_login(cx: &mut TestAppContext) {
-    let server = asking_for_both_then("");
+    let server = site_sending(&[(0, b"hello")]);
     let mut started = Started::at(&server, cx);
-    started.compose();
-    started
-        .client
-        .wait_until("a login page", |client| client.page().contains("以 guest"));
+    started.client.wait_for_page_with("hello");
+    started.client.compose("ㄇ");
+    started.client.page_gets(&big5(ACCOUNT_PROMPT));
+    assert!(started.client.page().contains("請輸入代號"));
     started.sends_nothing_after(&server, b"");
 }
 
@@ -385,7 +420,7 @@ fn composing_before_the_password_stops_the_login(cx: &mut TestAppContext) {
     let (server, ask_for_the_password) = asking_for_the_password_when_told(PASSWORD_PROMPT);
     let mut started = Started::at(&server, cx);
     started.wait_until_typed(&server, ACCOUNT_LINE);
-    started.compose();
+    started.client.compose("ㄇ");
     ask_for_the_password.send(()).unwrap();
     started.client.wait_for_page_with("請輸入您的密碼");
     started.sends_nothing_after(&server, ACCOUNT_LINE);
@@ -409,10 +444,8 @@ fn a_prompt_away_from_the_cursor_is_not_answered(cx: &mut TestAppContext) {
     started.sends_nothing_after(&server, b"");
 }
 
-#[gpui::test]
-fn a_password_prompt_away_from_the_cursor_is_not_answered(cx: &mut TestAppContext) {
-    let away = format!("{PASSWORD_PROMPT}\x1b[10;1H");
-    let (server, ask_for_the_password) = asking_for_the_password_when_told(&away);
+fn only_the_account_is_sent_when_the_site_then_shows(prompt: &str, cx: &mut TestAppContext) {
+    let (server, ask_for_the_password) = asking_for_the_password_when_told(prompt);
     let mut started = Started::at(&server, cx);
     started.wait_until_typed(&server, ACCOUNT_LINE);
     ask_for_the_password.send(()).unwrap();
@@ -421,13 +454,23 @@ fn a_password_prompt_away_from_the_cursor_is_not_answered(cx: &mut TestAppContex
 }
 
 #[gpui::test]
+fn a_password_prompt_away_from_the_cursor_is_not_answered(cx: &mut TestAppContext) {
+    let away = format!("{PASSWORD_PROMPT}\x1b[10;1H");
+    only_the_account_is_sent_when_the_site_then_shows(&away, cx);
+}
+
+#[gpui::test]
+fn a_password_prompt_after_other_text_on_its_line_is_not_answered(cx: &mut TestAppContext) {
+    let quoted = PASSWORD_PROMPT.replace("請", "> 請");
+    only_the_account_is_sent_when_the_site_then_shows(&quoted, cx);
+}
+
+#[gpui::test]
 fn a_paste_still_being_asked_about_stops_the_login(cx: &mut TestAppContext) {
     let (server, ask_for_the_password) = asking_for_the_password_when_told(PASSWORD_PROMPT);
     let mut started = Started::at(&server, cx);
     started.wait_until_typed(&server, ACCOUNT_LINE);
-    let text = ClipboardItem::new_string("x🤫".to_owned());
-    started.client.cx.write_to_clipboard(text);
-    started.client.cx.simulate_keystrokes("ctrl-shift-v");
+    started.paste_what_has_to_be_asked_about();
     ask_for_the_password.send(()).unwrap();
     started.client.wait_for_page_with("請輸入您的密碼");
     started.sends_nothing_after(&server, ACCOUNT_LINE);
@@ -441,6 +484,7 @@ fn a_refused_password_turns_the_automatic_login_off(cx: &mut TestAppContext) {
     let mut started = Started::with(options, &logging_in_at(SITE), &kept, cx);
     started.client.wait_for_page_with("密碼不對");
     assert!(started.client.shows(LOGIN_NOTICE));
+    assert!(!started.client.shows(LOGIN_STAYS_ON_NOTICE));
     started.sends_nothing_after(&server, BOTH_LINES);
     let file = started.settings_file();
     assert!(!file.contains("auto_login"), "{file}");
@@ -454,6 +498,62 @@ fn a_refused_password_turns_the_automatic_login_off(cx: &mut TestAppContext) {
     assert!(started.client.shows(LOGIN_NOTICE));
     started.client.click_reconnect();
     assert!(!started.client.shows(LOGIN_NOTICE));
+}
+
+fn a_refusal_is_noticed_after(start: impl Fn(&mut Started), cx: &mut TestAppContext) {
+    let server = asking_for_both_then("");
+    let mut started = Started::at(&server, cx);
+    started.wait_until_typed(&server, BOTH_LINES);
+    start(&mut started);
+    started.client.page_gets(&big5(REFUSED));
+    assert!(started.client.shows(LOGIN_NOTICE));
+    let file = started.settings_file();
+    assert!(!file.contains("auto_login"), "{file}");
+}
+
+#[gpui::test]
+fn a_refusal_is_noticed_while_text_is_being_composed(cx: &mut TestAppContext) {
+    a_refusal_is_noticed_after(|started| started.client.compose("ㄇ"), cx);
+}
+
+#[gpui::test]
+fn a_refusal_is_noticed_while_a_paste_is_being_asked_about(cx: &mut TestAppContext) {
+    a_refusal_is_noticed_after(|started| started.paste_what_has_to_be_asked_about(), cx);
+}
+
+#[gpui::test]
+fn the_refusal_notice_goes_away_with_another_site(cx: &mut TestAppContext) {
+    let server = asking_for_both_then(&refused_and_asked_again());
+    let mut started = Started::at(&server, cx);
+    started.client.wait_for_page_with("密碼不對");
+    assert!(started.client.shows(LOGIN_NOTICE));
+
+    let silent_site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("wss://{}/bbs", silent_site.local_addr().unwrap());
+    let other = Site::websocket(&address).unwrap();
+    let live = started.client.live.clone();
+    started.client.cx.update(|window, cx| {
+        live.update(cx, |live, cx| live.connect_to(&other, window, cx));
+    });
+    assert!(!started.client.shows(LOGIN_NOTICE));
+}
+
+#[gpui::test]
+fn an_automatic_login_that_could_not_be_turned_off_in_the_file_is_not_reported_as_off(
+    cx: &mut TestAppContext,
+) {
+    let server = asking_for_both_then("");
+    let mut started = Started::at(&server, cx);
+    started.wait_until_typed(&server, BOTH_LINES);
+    std::fs::create_dir(started.settings.path().join("settings.toml.new")).unwrap();
+    started.client.page_gets(&big5(&refused_and_asked_again()));
+    started.sends_nothing_after(&server, BOTH_LINES);
+    assert_eq!(started.settings_file(), logging_in_at(SITE));
+    assert!(!started.client.shows(LOGIN_NOTICE));
+    assert!(started.client.shows(LOGIN_STAYS_ON_NOTICE));
+
+    started.client.click_reconnect();
+    assert!(!started.client.shows(LOGIN_STAYS_ON_NOTICE));
 }
 
 #[gpui::test]

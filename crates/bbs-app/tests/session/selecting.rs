@@ -1,5 +1,4 @@
-use bbs_app::{grid_placement::GridPlacement, grid_view::GRID};
-use bbs_codec::Decoder;
+use bbs_app::{grid_placement::GridPlacement, grid_view::GRID, live_window::RECONNECT_BUTTON};
 use bbs_net::ConnectOptions;
 use bbs_net::test_support::FakeServer;
 use bbs_screen::{Position, Selection};
@@ -49,19 +48,6 @@ impl Client<'_> {
         self.mouse_up(to);
     }
 
-    fn page_gets(&mut self, bytes: &[u8]) {
-        let model = self
-            .session
-            .read_with(self.cx, |session, _| session.model().clone());
-        model.update(self.cx, |model, cx| {
-            for event in Decoder::new().decode(bytes) {
-                model.apply(event);
-            }
-            cx.notify();
-        });
-        self.cx.run_until_parked();
-    }
-
     fn selection(&self) -> Option<Selection> {
         self.live
             .read_with(self.cx, |live, cx| live.grid().read(cx).selection())
@@ -72,7 +58,11 @@ impl Client<'_> {
             ALREADY_ON_THE_CLIPBOARD.to_owned(),
         ));
         self.cx.simulate_keystrokes(key);
-        let copied = self.cx.read_from_clipboard()?.text()?;
+        let copied = self
+            .cx
+            .read_from_clipboard()
+            .and_then(|item| item.text())
+            .expect("the clipboard still has text");
         (copied != ALREADY_ON_THE_CLIPBOARD).then_some(copied)
     }
 
@@ -125,6 +115,63 @@ fn a_release_that_was_never_seen_ends_the_drag(cx: &mut TestAppContext) {
         .simulate_mouse_move(later, None, Modifiers::none());
     client.mouse_move(later);
     assert_eq!(client.copied().as_deref(), Some("he"));
+}
+
+#[gpui::test]
+fn releasing_another_button_does_not_end_the_drag(cx: &mut TestAppContext) {
+    let site = site_sending(&[(0, HELLO_ABOVE_CHINESE)]);
+    let mut client = showing_the_page(&site, cx);
+    let [start, middle, end] = [at(0, 0), at(0, 1), at(0, 4)].map(|cell| client.middle_of(cell));
+    client.mouse_down(start);
+    client.mouse_move(middle);
+    client
+        .cx
+        .simulate_mouse_up(middle, MouseButton::Right, Modifiers::none());
+    client.mouse_move(end);
+    assert_eq!(client.copied().as_deref(), Some("hello"));
+}
+
+#[gpui::test]
+fn dragging_back_to_the_start_selects_one_character(cx: &mut TestAppContext) {
+    let site = site_sending(&[(0, HELLO_ABOVE_CHINESE)]);
+    let mut client = showing_the_page(&site, cx);
+    let [start, end] = [at(0, 0), at(0, 4)].map(|cell| client.middle_of(cell));
+    client.mouse_down(start);
+    client.mouse_move(end);
+    client.mouse_move(start);
+    client.mouse_up(start);
+    assert_eq!(client.copied().as_deref(), Some("h"));
+}
+
+#[gpui::test]
+fn only_the_left_button_on_the_grid_clears_the_selection(cx: &mut TestAppContext) {
+    let site = site_sending(&[(0, HELLO_ABOVE_CHINESE)]);
+    let mut client = showing_the_page(&site, cx);
+    client.drag(at(0, 0), at(0, 4));
+    let elsewhere = client.middle_of(at(10, 10));
+    client
+        .cx
+        .simulate_mouse_down(elsewhere, MouseButton::Right, Modifiers::none());
+    assert_eq!(client.copied().as_deref(), Some("hello"));
+
+    let status_bar = client.cx.debug_bounds(RECONNECT_BUTTON).unwrap().center();
+    let beside_the_buttons = point(px(2.0), status_bar.y);
+    client.mouse_down(beside_the_buttons);
+    client.mouse_up(beside_the_buttons);
+    assert_eq!(client.copied().as_deref(), Some("hello"));
+}
+
+#[gpui::test]
+fn a_click_that_clears_the_selection_redraws_the_window(cx: &mut TestAppContext) {
+    let site = site_sending(&[(0, HELLO_ABOVE_CHINESE)]);
+    let mut client = showing_the_page(&site, cx);
+    client.drag(at(0, 0), at(0, 4));
+    let clicked = client.middle_of(at(0, 2));
+    let before = client.renders.get();
+    client.mouse_down(clicked);
+    client.cx.run_until_parked();
+    assert_eq!(client.selection(), None);
+    assert!(client.renders.get() > before);
 }
 
 #[gpui::test]

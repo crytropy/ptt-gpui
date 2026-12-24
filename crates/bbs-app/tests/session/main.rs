@@ -15,23 +15,28 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use bbs_app::destination::Destination;
+use bbs_app::grid_view::GridView;
 use bbs_app::live_window::{LiveWindow, RECONNECT_BUTTON};
 use bbs_app::mouse_selection;
 use bbs_app::session::{ConnectionStatus, Session};
 use bbs_app::site::Site;
+use bbs_codec::Decoder;
 use bbs_net::ConnectOptions;
 use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{FakeServer, RecordedPage, endpoint_at, login_recording};
 use bbs_screen::ScreenModel;
 use gpui::{
-    AnyView, AppContext, Context, Entity, IntoElement, Modifiers, ParentElement, Render, Styled,
-    TestAppContext, VisualTestContext, Window, div,
+    AnyView, AppContext, Context, Entity, EntityInputHandler, IntoElement, KeyDownEvent,
+    KeyUpEvent, Keystroke, Modifiers, ParentElement, Render, Styled, TestAppContext,
+    VisualTestContext, Window, div,
 };
 use gpui_kit::base::Root;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const LONG_ENOUGH_TO_NOTICE_UNWANTED_ACTIVITY: Duration = Duration::from_millis(700);
 const LONG_ENOUGH_FOR_LATE_BYTES_TO_SHOW: u64 = 300;
+const LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE: Duration = Duration::from_secs(1);
+const WHILE_A_DIALOG_IS_STILL_LEAVING: Duration = Duration::from_millis(100);
 const IAC: u8 = 255;
 const DO: u8 = 253;
 const NAWS: u8 = 31;
@@ -133,6 +138,19 @@ impl<'a> Client<'a> {
         self.wait_until(text, |client| client.page().contains(text));
     }
 
+    fn page_gets(&mut self, bytes: &[u8]) {
+        let model = self
+            .session
+            .read_with(self.cx, |session, _| session.model().clone());
+        model.update(self.cx, |model, cx| {
+            for event in Decoder::new().decode(bytes) {
+                model.apply(event);
+            }
+            cx.notify();
+        });
+        self.cx.run_until_parked();
+    }
+
     fn keep_running_for(&mut self, duration: Duration) {
         let end = Instant::now() + duration;
         while Instant::now() < end {
@@ -141,10 +159,53 @@ impl<'a> Client<'a> {
         }
     }
 
+    fn with_grid<T>(
+        &mut self,
+        act: impl FnOnce(&mut GridView, &mut Window, &mut Context<GridView>) -> T,
+    ) -> T {
+        let grid = self.live.read_with(self.cx, |live, _| live.grid().clone());
+        let result = self
+            .cx
+            .update(|window, cx| grid.update(cx, |grid, cx| act(grid, window, cx)));
+        self.cx.run_until_parked();
+        result
+    }
+
+    fn compose(&mut self, text: &str) {
+        let end = text.encode_utf16().count();
+        self.compose_with_caret(text, end);
+    }
+
+    fn compose_with_caret(&mut self, text: &str, caret: usize) {
+        self.with_grid(|grid, window, cx| {
+            grid.replace_and_mark_text_in_range(None, text, Some(caret..caret), window, cx);
+        });
+    }
+
+    fn confirm(&mut self, text: &str) {
+        self.with_grid(|grid, window, cx| grid.replace_text_in_range(None, text, window, cx));
+    }
+
     fn click(&mut self, button: &'static str) {
         self.cx.run_until_parked();
         let place = self.cx.debug_bounds(button).expect(button);
         self.cx.simulate_click(place.center(), Modifiers::none());
+        self.cx.run_until_parked();
+    }
+
+    fn press(&mut self, key: &'static str) {
+        let keystroke = Keystroke::parse(key).unwrap();
+        self.cx.simulate_event(KeyDownEvent {
+            keystroke: keystroke.clone(),
+            is_held: false,
+            prefer_character_input: false,
+        });
+        self.cx.simulate_event(KeyUpEvent { keystroke });
+        self.cx.run_until_parked();
+    }
+
+    fn pass(&mut self, time: Duration) {
+        self.cx.executor().advance_clock(time);
         self.cx.run_until_parked();
     }
 
@@ -243,8 +304,12 @@ fn a_hang_up_is_shown_and_leaves_the_last_page_in_place(cx: &mut TestAppContext)
     let site = site_sending(&[(0, b"last page")]);
     let mut client = Client::open(ConnectOptions::new(site.endpoint()), cx);
     client.wait_for_page_with("last page");
+    assert!(client.shows("ws.ptt.cc"));
+    assert!(client.shows("已連線"));
     site.hang_up();
     client.wait_for_status(ConnectionStatus::Disconnected);
+    assert!(client.shows("已斷線"));
+    assert!(!client.shows("已連線"));
     assert!(client.offers_to_reconnect());
     assert!(client.page().contains("last page"));
 }
@@ -257,6 +322,7 @@ fn an_unreachable_site_is_shown(cx: &mut TestAppContext) {
         .unwrap();
     let mut client = Client::open(ConnectOptions::new(endpoint_at(nobody_listens_here)), cx);
     client.wait_for_status(ConnectionStatus::Unreachable);
+    assert!(client.shows("連不上站台"));
     assert!(client.offers_to_reconnect());
 }
 
@@ -267,6 +333,7 @@ fn a_site_that_never_answers_is_given_up(cx: &mut TestAppContext) {
         .connect_timeout(Duration::from_millis(500));
     let mut client = Client::open(options, cx);
     assert_eq!(client.status(), ConnectionStatus::Connecting);
+    assert!(client.shows("連線中…"));
     assert!(!client.offers_to_reconnect());
     client.wait_for_status(ConnectionStatus::Unreachable);
     assert!(client.offers_to_reconnect());

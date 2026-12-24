@@ -1,13 +1,12 @@
 use std::ops::Range;
 
-use bbs_app::grid_view::GridView;
 use bbs_app::live_window::NOT_SENT_NOTICE;
 use bbs_app::session::ConnectionStatus;
 use bbs_net::ConnectOptions;
 use bbs_net::test_support::FakeServer;
 use gpui::{
-    Bounds, ClipboardItem, Context, EntityInputHandler, Focusable, Pixels, TestAppContext, Window,
-    bounds, point, px, size,
+    Bounds, ClipboardItem, EntityInputHandler, Focusable, Pixels, TestAppContext, bounds, point,
+    px, size,
 };
 
 use crate::{Client, TIMEOUT, site_sending};
@@ -21,33 +20,6 @@ impl<'a> Client<'a> {
         client.wait_for_status(ConnectionStatus::Connected);
         client.wait_until("page", |client| client.page().starts_with("cursor 4,10"));
         client
-    }
-
-    fn with_grid<T>(
-        &mut self,
-        act: impl FnOnce(&mut GridView, &mut Window, &mut Context<GridView>) -> T,
-    ) -> T {
-        let grid = self.live.read_with(self.cx, |live, _| live.grid().clone());
-        let result = self
-            .cx
-            .update(|window, cx| grid.update(cx, |grid, cx| act(grid, window, cx)));
-        self.cx.run_until_parked();
-        result
-    }
-
-    fn compose(&mut self, text: &str) {
-        let end = text.encode_utf16().count();
-        self.compose_with_caret(text, end);
-    }
-
-    fn compose_with_caret(&mut self, text: &str, caret: usize) {
-        self.with_grid(|grid, window, cx| {
-            grid.replace_and_mark_text_in_range(None, text, Some(caret..caret), window, cx);
-        });
-    }
-
-    fn confirm(&mut self, text: &str) {
-        self.with_grid(|grid, window, cx| grid.replace_text_in_range(None, text, window, cx));
     }
 
     fn accepts_text_input(&mut self) -> bool {
@@ -126,6 +98,17 @@ fn text_being_composed_is_shown_at_the_cursor_and_not_sent(cx: &mut TestAppConte
     assert_eq!(client.page(), page);
     let upstream = site.wait_for_upstream(|bytes| bytes.len() >= 2, TIMEOUT);
     assert_eq!(upstream, b"\xa7\x41");
+}
+
+#[gpui::test]
+fn the_input_method_is_told_the_length_of_the_composition_in_utf_16(cx: &mut TestAppContext) {
+    let site = site_with_a_page();
+    let mut client = Client::on_a_page(&site, cx);
+    client.compose("𠮷a");
+    assert_eq!(
+        client.with_grid(|grid, window, cx| grid.marked_text_range(window, cx)),
+        Some(0..3)
+    );
 }
 
 #[gpui::test]

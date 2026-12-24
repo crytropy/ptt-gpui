@@ -14,7 +14,7 @@ pub const CLOSE_BUTTON: &str = "close-window";
 pub const KEEP_OPEN_BUTTON: &str = "keep-window-open";
 
 pub fn ask_to_close(
-    on_answered: impl Fn(&mut Window, &mut App) + 'static,
+    on_answered: impl Fn(&mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) -> DialogId {
@@ -39,7 +39,7 @@ pub fn ask_to_close(
                                 .debug_selector(|| KEEP_OPEN_BUTTON.to_owned())
                                 .on_click(move |_, window, cx| {
                                     window.close_dialog(cx);
-                                    on_kept_open(window, cx);
+                                    on_kept_open(cx);
                                 }),
                         )
                         .child(
@@ -52,6 +52,6 @@ pub fn ask_to_close(
                 ),
             )
             .on_ok(|_, _, _| false)
-            .on_close(move |_, window, cx| on_answered(window, cx))
+            .on_close(move |_, _, cx| on_answered(cx))
     })
 }

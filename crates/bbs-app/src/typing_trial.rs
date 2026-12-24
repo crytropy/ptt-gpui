@@ -7,8 +7,8 @@ use gpui::{
 use gpui_kit::component::input::{Input, InputState};
 
 use crate::{
-    fake_page::fake_page, grid_view::GridView, passwords::Passwords, settings_page::SettingsAccess,
-    settings_store::SettingsStore, status_bar::status_bar,
+    fake_page::fake_page, grid_view::GridView, lost_keyboard, passwords::Passwords,
+    settings_page::SettingsAccess, settings_store::SettingsStore, status_bar::status_bar,
 };
 
 const EMPTY_ROW_OF_THE_FAKE_PAGE: usize = 22;
@@ -42,6 +42,7 @@ impl TypingTrial {
         cx.observe(&grid, |_, _, cx| cx.notify()).detach();
         let field = cx.new(|cx| InputState::new(window, cx).placeholder("gpui-kit 的輸入框"));
         window.focus(&grid.focus_handle(cx), cx);
+        lost_keyboard::goes_to_the_grid(&grid, window, cx);
         Self {
             page,
             grid,

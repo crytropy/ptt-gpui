@@ -65,6 +65,14 @@ impl<'a> Client<'a> {
         });
         (client, store)
     }
+
+    fn grid_has_the_keyboard(&mut self) -> bool {
+        self.cx.run_until_parked();
+        let grid = self
+            .live
+            .read_with(self.cx, |live, cx| live.grid().read(cx).focus_handle(cx));
+        self.cx.update(|window, _| grid.is_focused(window))
+    }
 }
 
 #[gpui::test]
@@ -176,6 +184,57 @@ fn a_password_saved_for_another_site_is_not_offered(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_password_belongs_to_the_connected_site_and_not_to_the_next_one(cx: &mut TestAppContext) {
+    let server = site_sending(&[(0, b"password: ")]);
+    let next = "wss://next.invalid/bbs";
+    let kept = saved_for(SITE);
+    let another = Password::new("another").unwrap();
+    kept.write(&site(next).password_name(), &another).unwrap();
+    let (mut client, _) = Client::open_with_passwords(at(&server, SITE), &kept, &[SITE, next], cx);
+    client.wait_for_page_with("password:");
+    client.session.update(client.cx, |session, cx| {
+        session.connect_next_with(at(&server, next));
+        cx.notify();
+    });
+    client.click(SEND_PASSWORD_BUTTON);
+    client.cx.simulate_keystrokes("enter");
+    let upstream = server.wait_for_upstream(|bytes| bytes.ends_with(b"\r"), TIMEOUT);
+    assert_eq!(upstream, b"hunter2\r");
+}
+
+#[gpui::test]
+fn a_password_saved_or_deleted_during_the_connection_changes_the_button_at_once(
+    cx: &mut TestAppContext,
+) {
+    let server = site_sending(&[(0, b"hello")]);
+    let mut client = Client::open_at(at(&server, SITE), cx);
+    let store = client
+        .cx
+        .new(|_| SettingsStore::unsaved(Settings::default()));
+    let passwords = client
+        .cx
+        .new(|_| Passwords::kept_in(PasswordsInMemory::default()));
+    client.live.update(client.cx, |live, cx| {
+        live.give_settings(store, passwords.clone(), cx);
+    });
+    client.wait_for_page_with("hello");
+    assert!(!client.shows(SEND_PASSWORD_BUTTON));
+
+    passwords.update(client.cx, |passwords, cx| {
+        let password = Password::new(PASSWORD).unwrap();
+        passwords.save(&site(SITE), &password).unwrap();
+        cx.notify();
+    });
+    assert!(client.shows(SEND_PASSWORD_BUTTON));
+
+    passwords.update(client.cx, |passwords, cx| {
+        passwords.delete(&site(SITE)).unwrap();
+        cx.notify();
+    });
+    assert!(!client.shows(SEND_PASSWORD_BUTTON));
+}
+
+#[gpui::test]
 fn a_password_is_not_sent_into_the_middle_of_a_paste(cx: &mut TestAppContext) {
     let server = site_sending(&[(0, b"hello")]);
     let kept = saved_for(SITE);
@@ -224,6 +283,21 @@ fn a_password_saved_or_removed_while_connected_is_offered_or_not_at_once(cx: &mu
         .update(|_, cx| remove_site(&edited, &store, &passwords, cx));
     assert_eq!(result, Ok(()));
     assert!(!client.shows(SEND_PASSWORD_BUTTON));
+}
+
+#[gpui::test]
+fn a_password_is_not_sent_while_text_is_being_composed(cx: &mut TestAppContext) {
+    let server = site_sending(&[(0, b"hello")]);
+    let kept = saved_for(SITE);
+    let (mut client, _) = Client::open_with_passwords(at(&server, SITE), &kept, &[SITE], cx);
+    client.wait_for_page_with("hello");
+    client.compose("ㄓㄨㄥ");
+    client.click(SEND_PASSWORD_BUTTON);
+    client.confirm("中");
+    client.cx.simulate_keystrokes("enter");
+    let upstream = server.wait_for_upstream(|bytes| bytes.ends_with(b"\r"), TIMEOUT);
+    assert_eq!(upstream, b"\xa4\xa4\r");
+    assert!(client.shows(SEND_PASSWORD_BUTTON));
 }
 
 #[gpui::test]
@@ -288,9 +362,24 @@ fn choosing_a_site_in_the_list_leaves_the_old_one_and_connects(cx: &mut TestAppC
     let first = store.read_with(client.cx, |store, _| store.settings().site());
     assert_eq!(first, site(&chosen));
     assert!(!client.page().contains("hello"));
-    let focus = client
-        .live
-        .read_with(client.cx, |live, cx| live.grid().read(cx).focus_handle(cx));
-    client.cx.run_until_parked();
-    assert!(client.cx.update(|window, _| focus.is_focused(window)));
+    assert!(client.grid_has_the_keyboard());
+    client.pass(LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE);
+    client.cx.update(|window, cx| window.render_frame(cx));
+    let button = client
+        .cx
+        .update(|window, _| window.try_find(("連線", 1_usize)));
+    assert!(button.is_none(), "the site list is still open");
+}
+
+#[gpui::test]
+fn reconnecting_gives_the_keyboard_to_the_grid(cx: &mut TestAppContext) {
+    let server = site_sending(&[(0, b"hello")]);
+    let kept = PasswordsInMemory::default();
+    let (mut client, _) = Client::open_with_passwords(at(&server, SITE), &kept, &[SITE], cx);
+    client.wait_for_page_with("hello");
+    client.cx.update(|window, cx| window.focus_prev(cx));
+    assert!(!client.grid_has_the_keyboard());
+
+    client.click_reconnect();
+    assert!(client.grid_has_the_keyboard());
 }

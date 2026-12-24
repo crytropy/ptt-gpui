@@ -19,6 +19,7 @@ pub mod live_window;
 pub mod log_file;
 mod login;
 pub mod look;
+mod lost_keyboard;
 pub mod mouse_selection;
 pub mod paint_plan;
 pub mod palette;
