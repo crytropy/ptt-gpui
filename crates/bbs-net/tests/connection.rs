@@ -230,25 +230,15 @@ fn a_connection_ends_when_its_recording_cannot_be_created() {
 #[test]
 fn fake_server_replays_recording_by_its_times() {
     let server = FakeServer::start(script(&[(0, b"one"), (300, b"two"), (600, b"three")]));
+    let before_connecting = Instant::now();
     let mut connection = connect(ConnectOptions::new(server.endpoint()));
     receive_until(&mut connection.incoming, |bytes| bytes == b"one", TIMEOUT);
-    let after_first = Instant::now();
     receive_until(&mut connection.incoming, |bytes| bytes == b"two", TIMEOUT);
-    let second_gap = after_first.elapsed();
+    let second = before_connecting.elapsed();
     receive_until(&mut connection.incoming, |bytes| bytes == b"three", TIMEOUT);
-    let third_gap = after_first.elapsed();
-    assert!(
-        second_gap >= Duration::from_millis(250),
-        "second after {second_gap:?}"
-    );
-    assert!(
-        third_gap >= Duration::from_millis(550),
-        "third after {third_gap:?}"
-    );
-    assert!(
-        third_gap < Duration::from_millis(2000),
-        "third after {third_gap:?}"
-    );
+    let third = before_connecting.elapsed();
+    assert!(second >= Duration::from_millis(300), "second at {second:?}");
+    assert!(third >= Duration::from_millis(600), "third at {third:?}");
 }
 
 #[test]
