@@ -1,4 +1,5 @@
 use std::io::Read;
+use std::net::TcpStream;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -6,6 +7,7 @@ use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{FakeServer, endpoint_at, receive_until};
 use bbs_net::{ConnectOptions, Connection, Endpoint, NetError, connect};
 use tokio::sync::mpsc::unbounded_channel;
+use tokio_tungstenite::tungstenite::{self, Message, WebSocket};
 
 const IAC: u8 = 255;
 const DO: u8 = 253;
@@ -13,6 +15,7 @@ const WILL: u8 = 251;
 const SB: u8 = 250;
 const SE: u8 = 240;
 const NAWS: u8 = 31;
+const NAWS_REPLY: [u8; 12] = [IAC, WILL, NAWS, IAC, SB, NAWS, 0, 80, 0, 24, IAC, SE];
 const TIMEOUT: Duration = Duration::from_secs(5);
 
 fn script(chunks: &[(u64, &[u8])]) -> Recording {
@@ -33,6 +36,15 @@ fn scratch_file(name: &str) -> std::path::PathBuf {
     let path = dir.join(format!("{name}-{}.rec", std::process::id()));
     let _ = std::fs::remove_file(&path);
     path
+}
+
+fn connect_to_a_scripted_site() -> (Connection, WebSocket<TcpStream>) {
+    let site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = endpoint_at(site.local_addr().unwrap());
+    let connection = connect(ConnectOptions::new(endpoint));
+    let (visitor, _) = site.accept().unwrap();
+    visitor.set_read_timeout(Some(TIMEOUT)).unwrap();
+    (connection, tungstenite::accept(visitor).unwrap())
 }
 
 #[test]
@@ -86,9 +98,24 @@ fn negotiation_is_answered_and_iac_never_reaches_received_data() {
     );
     assert_eq!(received, b"abc");
 
-    let expected_reply = [IAC, WILL, NAWS, IAC, SB, NAWS, 0, 80, 0, 24, IAC, SE];
-    let upstream = server.wait_for_upstream(|bytes| bytes.ends_with(&expected_reply), TIMEOUT);
-    assert_eq!(upstream, expected_reply);
+    let upstream = server.wait_for_upstream(|bytes| bytes.ends_with(&NAWS_REPLY), TIMEOUT);
+    assert_eq!(upstream, NAWS_REPLY);
+}
+
+#[test]
+fn a_telnet_command_split_across_two_messages_is_still_answered() {
+    let server = FakeServer::start(script(&[(0, &[b'a', IAC]), (10, &[DO, NAWS, b'b'])]));
+    let mut connection = connect(ConnectOptions::new(server.endpoint()));
+
+    let received = receive_until(
+        &mut connection.incoming,
+        |bytes| bytes.ends_with(b"b"),
+        TIMEOUT,
+    );
+    assert_eq!(received, b"ab");
+
+    let upstream = server.wait_for_upstream(|bytes| bytes.ends_with(&[IAC, SE]), TIMEOUT);
+    assert_eq!(upstream, NAWS_REPLY);
 }
 
 #[test]
@@ -188,6 +215,19 @@ fn typed_password_never_reaches_the_recording() {
 }
 
 #[test]
+fn a_connection_ends_when_its_recording_cannot_be_created() {
+    let server = FakeServer::start(script(&[(0, b"never recorded")]));
+    let options = ConnectOptions::new(server.endpoint());
+    let connection = connect(options.record_to(std::env::temp_dir()));
+    assert_eq!(connection.established.blocking_recv(), Ok(()));
+    drop(connection.outgoing);
+
+    let outcome = connection.worker.join().unwrap();
+
+    assert!(matches!(outcome, Err(NetError::Io(_))), "{outcome:?}");
+}
+
+#[test]
 fn fake_server_replays_recording_by_its_times() {
     let server = FakeServer::start(script(&[(0, b"one"), (300, b"two"), (600, b"three")]));
     let mut connection = connect(ConnectOptions::new(server.endpoint()));
@@ -246,6 +286,66 @@ fn connecting_gives_up_on_a_site_that_never_answers() {
 }
 
 #[test]
+fn a_site_that_drops_the_socket_without_a_goodbye_ends_the_connection_with_an_error() {
+    let (connection, site) = connect_to_a_scripted_site();
+    assert_eq!(connection.established.blocking_recv(), Ok(()));
+
+    drop(site);
+
+    let outcome = connection.worker.join().unwrap();
+    assert!(
+        matches!(outcome, Err(NetError::WebSocket(_))),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn a_ping_does_not_end_the_connection_and_a_text_message_is_received() {
+    let (mut connection, mut site) = connect_to_a_scripted_site();
+
+    site.send(Message::Ping("still there?".into())).unwrap();
+    site.send(Message::text("text, ")).unwrap();
+    site.send(Message::binary("binary")).unwrap();
+
+    let received = receive_until(
+        &mut connection.incoming,
+        |bytes| bytes.ends_with(b"binary"),
+        TIMEOUT,
+    );
+    assert_eq!(received, b"text, binary");
+}
+
+#[test]
+fn hanging_up_says_goodbye_and_does_not_wait_for_the_answer() {
+    let (connection, mut site) = connect_to_a_scripted_site();
+    assert_eq!(connection.established.blocking_recv(), Ok(()));
+
+    drop(connection.outgoing);
+
+    let goodbye = site.read();
+    assert!(matches!(goodbye, Ok(Message::Close(_))), "{goodbye:?}");
+    site.get_mut()
+        .read_to_end(&mut Vec::new())
+        .expect("the visitor leaves");
+    assert!(connection.worker.join().unwrap().is_ok());
+}
+
+#[test]
+fn an_encrypted_site_is_reached_whatever_the_case_of_its_scheme() {
+    const TLS_HANDSHAKE: u8 = 22;
+    for scheme in ["wss", "WSS", "Wss"] {
+        let site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("{scheme}://{}/bbs", site.local_addr().unwrap());
+        let _connection = connect(ConnectOptions::new(Endpoint::secure(&url, "").unwrap()));
+        let (mut visitor, _) = site.accept().unwrap();
+        visitor.set_read_timeout(Some(TIMEOUT)).unwrap();
+        let mut first_byte = [0];
+        let read = visitor.read(&mut first_byte).unwrap();
+        assert_eq!(first_byte[..read], [TLS_HANDSHAKE], "{url}");
+    }
+}
+
+#[test]
 fn hanging_up_during_the_handshake_closes_the_socket_at_once() {
     let hang_ups: [fn(Connection) -> Option<Connection>; 2] = [
         |connection| {
@@ -280,6 +380,20 @@ fn bytes_sent_during_the_handshake_arrive_in_order() {
     }
     let upstream = server.wait_for_upstream(|bytes| bytes.ends_with(b"."), TIMEOUT);
     assert_eq!(upstream, b"one two end.");
+}
+
+#[test]
+fn a_typed_255_reaches_the_site_escaped_during_and_after_the_handshake() {
+    let server = FakeServer::start(script(&[]));
+    let connection = connect(ConnectOptions::new(server.endpoint()));
+
+    connection.outgoing.send(vec![b'a', IAC, b'b']).unwrap();
+    let during = server.wait_for_upstream(|bytes| bytes.ends_with(b"b"), TIMEOUT);
+    connection.outgoing.send(vec![b'c', IAC, b'd']).unwrap();
+    let both = server.wait_for_upstream(|bytes| bytes.ends_with(b"d"), TIMEOUT);
+
+    assert_eq!(during, [b'a', IAC, IAC, b'b']);
+    assert_eq!(both, [b'a', IAC, IAC, b'b', b'c', IAC, IAC, b'd']);
 }
 
 #[test]

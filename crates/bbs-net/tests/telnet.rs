@@ -1,4 +1,4 @@
-use bbs_net::telnet::TelnetFilter;
+use bbs_net::telnet::{Filtered, TelnetFilter};
 
 const IAC: u8 = 255;
 const DONT: u8 = 254;
@@ -43,6 +43,23 @@ fn ttype_send_is_answered_with_vt100() {
 }
 
 #[test]
+fn ttype_send_is_answered_every_time() {
+    let mut filter = TelnetFilter::new();
+    let send = [IAC, SB, TTYPE, 1, IAC, SE];
+    let first = filter.feed(&send);
+    let second = filter.feed(&send);
+    assert!(!first.upstream_replies.is_empty());
+    assert_eq!(second, first);
+}
+
+#[test]
+fn a_ttype_that_is_not_send_gets_no_reply() {
+    let mut filter = TelnetFilter::new();
+    let out = filter.feed(&[IAC, SB, TTYPE, 0, b'X', IAC, SE]);
+    assert_eq!(out, Filtered::default());
+}
+
+#[test]
 fn other_options_are_refused() {
     let mut filter = TelnetFilter::new();
     let out = filter.feed(&[
@@ -65,10 +82,12 @@ fn repeated_requests_are_answered_only_once() {
 
 #[test]
 fn dont_on_an_agreed_option_is_acknowledged_once() {
-    let mut filter = TelnetFilter::new();
-    filter.feed(&[IAC, DO, NAWS]);
-    let out = filter.feed(&[IAC, DONT, NAWS, IAC, DONT, NAWS]);
-    assert_eq!(out.upstream_replies, vec![IAC, WONT, NAWS]);
+    for option in [NAWS, TTYPE] {
+        let mut filter = TelnetFilter::new();
+        filter.feed(&[IAC, DO, option]);
+        let out = filter.feed(&[IAC, DONT, option, IAC, DONT, option]);
+        assert_eq!(out.upstream_replies, vec![IAC, WONT, option]);
+    }
 }
 
 #[test]
@@ -105,10 +124,11 @@ fn unknown_subnegotiation_and_commands_are_dropped() {
 }
 
 #[test]
-fn an_escaped_iac_does_not_end_a_subnegotiation() {
+fn an_escaped_iac_inside_a_subnegotiation_does_not_end_it() {
     let mut filter = TelnetFilter::new();
-    let out = filter.feed(&[b'a', IAC, SB, 99, IAC, IAC, b'x', IAC, SE, b'b']);
+    let out = filter.feed(&[b'a', IAC, SB, 99, IAC, IAC, 5, IAC, SE, b'b']);
     assert_eq!(out.downstream_data, b"ab");
+    assert!(out.upstream_replies.is_empty());
 }
 
 #[test]

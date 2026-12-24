@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use russh::client::{self, KeyboardInteractiveAuthResponse, Msg};
-use russh::keys::known_hosts::{check_known_hosts_path, learn_known_hosts_path};
+use russh::keys::known_hosts::{known_host_keys_path, learn_known_hosts_path};
 use russh::keys::{HashAlg, PublicKey, PublicKeyOrCertificate};
 use russh::{Channel, ChannelMsg, Disconnect};
 
@@ -16,6 +17,7 @@ const TERMINAL: &str = "vt100";
 const COLUMNS: u32 = 80;
 const ROWS: u32 = 24;
 const LONGEST_QUESTIONING: usize = 8;
+const LONGEST_GOODBYE: Duration = Duration::from_secs(1);
 
 pub(crate) async fn run(
     endpoint: &SshEndpoint,
@@ -54,7 +56,7 @@ pub(crate) async fn run(
         Ok(incoming_tx.send(bytes).is_ok())
     };
     if !downstream_so_far.is_empty() && !deliver(downstream_so_far)? {
-        return hang_up(&session, &channel).await;
+        return hang_up(session, &channel).await;
     }
     if !sent_early.is_empty() {
         channel.data_bytes(sent_early).await?;
@@ -65,26 +67,28 @@ pub(crate) async fn run(
             message = channel.wait() => match message {
                 Some(ChannelMsg::Data { data }) => {
                     if !deliver(data.to_vec())? {
-                        return hang_up(&session, &channel).await;
+                        return hang_up(session, &channel).await;
                     }
                 }
-                Some(ChannelMsg::Eof | ChannelMsg::Close) | None => return Ok(()),
+                Some(ChannelMsg::Eof | ChannelMsg::Close) => return Ok(()),
                 Some(_) => {}
+                None => return session.await,
             },
             keys = outgoing_rx.recv() => match keys {
                 Some(bytes) => channel.data_bytes(bytes).await?,
-                None => return hang_up(&session, &channel).await,
+                None => return hang_up(session, &channel).await,
             },
         }
     }
 }
 
-async fn hang_up(
-    session: &client::Handle<Checker>,
-    channel: &Channel<Msg>,
-) -> Result<(), NetError> {
-    let _ = channel.close().await;
-    let _ = session.disconnect(Disconnect::ByApplication, "", "").await;
+async fn hang_up(session: client::Handle<Checker>, channel: &Channel<Msg>) -> Result<(), NetError> {
+    let goodbye = async {
+        let _ = channel.close().await;
+        let _ = session.disconnect(Disconnect::ByApplication, "", "").await;
+        let _ = session.await;
+    };
+    let _ = tokio::time::timeout(LONGEST_GOODBYE, goodbye).await;
     Ok(())
 }
 
@@ -108,9 +112,21 @@ async fn open_shell(endpoint: &SshEndpoint, known_hosts: &Path) -> Result<Shell,
     channel
         .request_pty(true, TERMINAL, COLUMNS, ROWS, 0, 0, &[])
         .await?;
-    wait_for_success(&mut channel, &mut downstream_so_far, SshStep::Pty).await?;
+    wait_for_success(
+        &mut session,
+        &mut channel,
+        &mut downstream_so_far,
+        SshStep::Pty,
+    )
+    .await?;
     channel.request_shell(true).await?;
-    wait_for_success(&mut channel, &mut downstream_so_far, SshStep::Shell).await?;
+    wait_for_success(
+        &mut session,
+        &mut channel,
+        &mut downstream_so_far,
+        SshStep::Shell,
+    )
+    .await?;
     Ok(Shell {
         session,
         channel,
@@ -125,22 +141,24 @@ async fn log_in(session: &mut client::Handle<Checker>, user: &str) -> Result<(),
     let mut reply = session
         .authenticate_keyboard_interactive_start(user, None)
         .await?;
-    for _ in 0..LONGEST_QUESTIONING {
+    for questions_left in (0..=LONGEST_QUESTIONING).rev() {
         reply = match reply {
             KeyboardInteractiveAuthResponse::Success => return Ok(()),
-            KeyboardInteractiveAuthResponse::Failure { .. } => break,
-            KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. } => {
+            KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. } if questions_left > 0 => {
                 let empty_answers = vec![String::new(); prompts.len()];
                 session
                     .authenticate_keyboard_interactive_respond(empty_answers)
                     .await?
             }
+            KeyboardInteractiveAuthResponse::InfoRequest { .. }
+            | KeyboardInteractiveAuthResponse::Failure { .. } => break,
         };
     }
     Err(NetError::SshRefused(SshStep::LogIn))
 }
 
 async fn wait_for_success(
+    session: &mut client::Handle<Checker>,
     channel: &mut Channel<Msg>,
     downstream: &mut Vec<u8>,
     step: SshStep,
@@ -149,10 +167,14 @@ async fn wait_for_success(
         match channel.wait().await {
             Some(ChannelMsg::Success) => return Ok(()),
             Some(ChannelMsg::Data { data }) => downstream.extend_from_slice(&data),
-            Some(ChannelMsg::Failure | ChannelMsg::Eof | ChannelMsg::Close) | None => {
+            Some(ChannelMsg::Failure | ChannelMsg::Eof | ChannelMsg::Close) => {
                 return Err(NetError::SshRefused(step));
             }
             Some(_) => {}
+            None => {
+                session.await?;
+                return Err(NetError::SshRefused(step));
+            }
         }
     }
 }
@@ -164,28 +186,25 @@ struct Checker {
 }
 
 impl Checker {
-    fn trust(&self, key: &PublicKey) -> Result<bool, NetError> {
+    fn trust(&self, key: &PublicKey) -> Result<(), NetError> {
         let path = &self.known_hosts;
         let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
-        let is_known = check_known_hosts_path(&self.host, self.port, key, path).map_err(
-            |error| match error {
-                russh::keys::Error::KeyChanged { .. } => NetError::HostKeyChanged {
-                    fingerprint: fingerprint.clone(),
-                },
-                error => NetError::KnownHosts(error),
-            },
-        )?;
-        if !is_known {
-            learn_known_hosts_path(&self.host, self.port, key, path)
-                .map_err(NetError::KnownHosts)?;
-            tracing::warn!(
-                "first time at {}:{}; remembered its SSH host key {fingerprint} in {}",
-                self.host,
-                self.port,
-                path.display()
-            );
+        let remembered =
+            known_host_keys_path(&self.host, self.port, path).map_err(NetError::KnownHosts)?;
+        if remembered.iter().any(|(_, remembered)| remembered == key) {
+            return Ok(());
         }
-        Ok(true)
+        if !remembered.is_empty() {
+            return Err(NetError::HostKeyChanged { fingerprint });
+        }
+        learn_known_hosts_path(&self.host, self.port, key, path).map_err(NetError::KnownHosts)?;
+        tracing::warn!(
+            "first time at {}:{}; remembered its SSH host key {fingerprint} in {}",
+            self.host,
+            self.port,
+            path.display()
+        );
+        Ok(())
     }
 }
 
@@ -197,7 +216,7 @@ impl client::Handler for Checker {
         server_key: &PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
         match server_key {
-            PublicKeyOrCertificate::PublicKey { key, .. } => self.trust(key),
+            PublicKeyOrCertificate::PublicKey { key, .. } => self.trust(key).map(|()| true),
             PublicKeyOrCertificate::Certificate(_) => Ok(false),
         }
     }

@@ -53,3 +53,31 @@ impl From<Message> for Frame {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    use tokio::sync::oneshot;
+
+    use super::spawn_on_own_runtime;
+
+    #[test]
+    fn a_name_lookup_still_running_does_not_hold_up_the_end() {
+        let (answer, answers) = mpsc::channel::<()>();
+        let look_up_and_leave = move || async move {
+            let (started_tx, started) = oneshot::channel();
+            tokio::task::spawn_blocking(move || {
+                started_tx.send(()).unwrap();
+                let _ = answers.recv_timeout(Duration::from_secs(5));
+            });
+            started.await.unwrap();
+        };
+
+        let worker = spawn_on_own_runtime("looks-up", look_up_and_leave, |error| panic!("{error}"));
+        worker.join().unwrap();
+
+        assert!(answer.send(()).is_ok(), "waited for the lookup to end");
+    }
+}
