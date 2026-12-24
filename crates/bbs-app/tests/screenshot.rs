@@ -6,6 +6,7 @@ use bbs_net::test_support::{RecordedPage, login_recording_path};
 use image::RgbaImage;
 
 const BLACK: [u8; 4] = [0, 0, 0, 255];
+const BRIGHT_MAGENTA: [u8; 4] = [255, 0, 255, 255];
 const HALF_INTENSITY: u8 = 128;
 const BACKGROUNDS_AFTER_BLACK: [[u8; 4]; 7] = [
     [0x80, 0, 0, 255],
@@ -222,6 +223,44 @@ fn border_lines_continue_across_every_cell_boundary() {
 fn single_border_lines_continue_even_when_the_window_is_tiny() {
     let page = take_screenshot("borders", &TINY_WINDOW, &[]);
     assert_border_lines_continue(&page, &[TABLE_WITH_SINGLE_LINES]);
+}
+
+#[test]
+fn shades_are_painted_in_their_share_of_the_color() {
+    for page in fake_page_in_every_window("shades") {
+        for (cells, share) in [(51..53, 64), (53..55, 128), (55..57, 191), (57..59, 255)] {
+            for column in cells {
+                let expected = std::iter::repeat([share, 0, share, 255]);
+                assert!(
+                    look_the_same(page.pixels(19, column), expected),
+                    "column {column} in {}",
+                    page.window
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn triangles_and_diagonals_are_painted() {
+    for page in fake_page_in_every_window("triangles") {
+        let (columns, lines) = (page.columns(4..6), page.lines(18..19));
+        let outside = page.image.get_pixel(columns.start, lines.start).0;
+        let inside = page.image.get_pixel(columns.end - 1, lines.end - 1).0;
+        assert_eq!(
+            (outside, inside),
+            (BLACK, BRIGHT_MAGENTA),
+            "{}",
+            page.window
+        );
+        for column in 59..63 {
+            assert!(
+                page.has_ink(7, column..column + 1),
+                "no diagonal in column {column} in {}",
+                page.window
+            );
+        }
+    }
 }
 
 #[test]
