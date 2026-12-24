@@ -13,6 +13,7 @@ const WILL: u8 = 251;
 const SB: u8 = 250;
 const SE: u8 = 240;
 const NAWS: u8 = 31;
+const NAWS_REPLY: [u8; 12] = [IAC, WILL, NAWS, IAC, SB, NAWS, 0, 80, 0, 24, IAC, SE];
 const TIMEOUT: Duration = Duration::from_secs(5);
 
 fn script(chunks: &[(u64, &[u8])]) -> Recording {
@@ -86,9 +87,24 @@ fn negotiation_is_answered_and_iac_never_reaches_received_data() {
     );
     assert_eq!(received, b"abc");
 
-    let expected_reply = [IAC, WILL, NAWS, IAC, SB, NAWS, 0, 80, 0, 24, IAC, SE];
-    let upstream = server.wait_for_upstream(|bytes| bytes.ends_with(&expected_reply), TIMEOUT);
-    assert_eq!(upstream, expected_reply);
+    let upstream = server.wait_for_upstream(|bytes| bytes.ends_with(&NAWS_REPLY), TIMEOUT);
+    assert_eq!(upstream, NAWS_REPLY);
+}
+
+#[test]
+fn a_telnet_command_split_across_two_messages_is_still_answered() {
+    let server = FakeServer::start(script(&[(0, &[b'a', IAC]), (10, &[DO, NAWS, b'b'])]));
+    let mut connection = connect(ConnectOptions::new(server.endpoint()));
+
+    let received = receive_until(
+        &mut connection.incoming,
+        |bytes| bytes.ends_with(b"b"),
+        TIMEOUT,
+    );
+    assert_eq!(received, b"ab");
+
+    let upstream = server.wait_for_upstream(|bytes| bytes.ends_with(&[IAC, SE]), TIMEOUT);
+    assert_eq!(upstream, NAWS_REPLY);
 }
 
 #[test]
@@ -277,6 +293,20 @@ fn bytes_sent_during_the_handshake_arrive_in_order() {
     }
     let upstream = server.wait_for_upstream(|bytes| bytes.ends_with(b"."), TIMEOUT);
     assert_eq!(upstream, b"one two end.");
+}
+
+#[test]
+fn a_typed_255_reaches_the_site_escaped_during_and_after_the_handshake() {
+    let server = FakeServer::start(script(&[]));
+    let connection = connect(ConnectOptions::new(server.endpoint()));
+
+    connection.outgoing.send(vec![b'a', IAC, b'b']).unwrap();
+    let during = server.wait_for_upstream(|bytes| bytes.ends_with(b"b"), TIMEOUT);
+    connection.outgoing.send(vec![b'c', IAC, b'd']).unwrap();
+    let both = server.wait_for_upstream(|bytes| bytes.ends_with(b"d"), TIMEOUT);
+
+    assert_eq!(during, [b'a', IAC, IAC, b'b']);
+    assert_eq!(both, [b'a', IAC, IAC, b'b', b'c', IAC, IAC, b'd']);
 }
 
 #[test]
