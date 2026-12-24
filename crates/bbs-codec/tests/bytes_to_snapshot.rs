@@ -108,6 +108,12 @@ fn backspace_and_tab_move_without_erasing() {
 }
 
 #[test]
+fn a_tab_from_a_tab_stop_goes_on_to_the_next_one() {
+    assert_snapshot(b"\ta", &["cursor 0,9", "00 text    |        a|"]);
+    assert_snapshot(b"\t\ta", &["cursor 0,17", "00 text    |                a|"]);
+}
+
+#[test]
 fn carriage_return_and_line_feed_each_move_one_way() {
     assert_snapshot(
         b"ab\ncd\rX\r\nY",
