@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::io::{self, Write};
 use std::net::Ipv4Addr;
+use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use crate::shown_text::{Passage, ShownByte, passages};
@@ -89,17 +90,23 @@ impl Recording {
         if pattern.is_empty() {
             return 0;
         }
-        let matches: BTreeSet<Vec<usize>> = self
-            .passages()
-            .iter()
-            .flat_map(|passage| passage.bytes.windows(pattern.len()))
-            .filter(|found| is_whole_text(found))
-            .filter(|found| {
-                let mut pairs = found.iter().zip(pattern);
-                pairs.all(|(shown, wanted)| is_same(&shown.byte, wanted))
-            })
-            .map(|found| found.iter().map(|shown| shown.at).collect())
-            .collect();
+        let is_address =
+            std::str::from_utf8(pattern).is_ok_and(|text| text.parse::<Ipv4Addr>().is_ok());
+        let mut matches: BTreeSet<Vec<usize>> = BTreeSet::new();
+        for Passage { bytes, .. } in self.passages() {
+            for (start, found) in bytes.windows(pattern.len()).enumerate() {
+                let is_match = is_whole_text(found)
+                    && found
+                        .iter()
+                        .zip(pattern)
+                        .all(|(shown, wanted)| is_same(&shown.byte, wanted));
+                let is_part_of_a_longer_address =
+                    is_address && has_a_digit_beside(&bytes, start..start + found.len());
+                if is_match && !is_part_of_a_longer_address {
+                    matches.insert(found.iter().map(|shown| shown.at).collect());
+                }
+            }
+        }
         let masked: BTreeSet<usize> = matches.iter().flatten().copied().collect();
         let bytes = self.chunks.iter_mut().flat_map(|chunk| &mut chunk.bytes);
         for (at, byte) in bytes.enumerate() {
@@ -176,6 +183,15 @@ fn one_per_line(passages: &[Passage]) -> Vec<u8> {
 fn is_whole_text(found: &[ShownByte]) -> bool {
     found.first().is_some_and(|first| first.starts_character)
         && found.last().is_some_and(|last| last.ends_character)
+}
+
+fn has_a_digit_beside(bytes: &[ShownByte], found: Range<usize>) -> bool {
+    let before = bytes[..found.start].last();
+    let after = bytes.get(found.end);
+    before
+        .into_iter()
+        .chain(after)
+        .any(|shown| shown.byte.is_ascii_digit())
 }
 
 pub struct Recorder<W: Write> {

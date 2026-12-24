@@ -331,3 +331,17 @@ fn shown_text_has_no_control_sequences_and_a_new_line_after_each_cursor_movement
     };
     assert_eq!(recording.shown_text(), b"abcde\nf\n\ng\xa4\xa4h");
 }
+
+#[test]
+fn masking_an_address_leaves_longer_addresses_alone() {
+    assert_eq!(
+        masked(
+            b"140.112.172.1",
+            b"140.112.172.11 from 140.112.172.1, not 2140.112.172.1"
+        ),
+        (
+            1,
+            b"140.112.172.11 from xxxxxxxxxxxxx, not 2140.112.172.1".to_vec()
+        )
+    );
+}

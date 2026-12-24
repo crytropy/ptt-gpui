@@ -5,6 +5,7 @@
 //! conversion lives in `bbs-codec` (#12), per ADR-0001. Typed characters with
 //! no WHATWG Big5 code are skipped.
 
+use std::cmp::Reverse;
 use std::io::Write;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
@@ -230,7 +231,14 @@ fn run_mask(args: &[String]) -> Result<(), String> {
         return Err(format!("nothing to mask\n{USAGE}"));
     }
     let mut recording = read_recording(input)?;
-    for pattern in &patterns {
+    mask_all(&mut recording, patterns);
+    create_parent_dir(Path::new(output))?;
+    std::fs::write(output, recording.to_text()).map_err(|error| format!("{output}: {error}"))
+}
+
+fn mask_all(recording: &mut Recording, mut patterns: Vec<Pattern>) {
+    patterns.sort_by_key(|pattern| Reverse(pattern.bytes.len()));
+    for pattern in patterns {
         let count = if pattern.ignore_case {
             recording.mask_ignore_ascii_case(&pattern.bytes)
         } else {
@@ -238,8 +246,6 @@ fn run_mask(args: &[String]) -> Result<(), String> {
         };
         eprintln!("{}: {count} masked", pattern.label);
     }
-    create_parent_dir(Path::new(output))?;
-    std::fs::write(output, recording.to_text()).map_err(|error| format!("{output}: {error}"))
 }
 
 fn read_recording(path: &str) -> Result<Recording, String> {
@@ -539,6 +545,19 @@ mod tests {
             assert_eq!(ids_in(&recording), vec!["Noir3068"]);
             assert_eq!(recording.mask_ignore_ascii_case(b"noir3068"), 1);
             assert_eq!(ids_in(&recording), vec!["xxxxxxxx"]);
+        }
+    }
+
+    #[test]
+    fn a_text_that_starts_with_another_masked_text_is_masked_whole() {
+        for (shorter, longer, hidden) in [
+            ("bob", "bobby", "xxx xxxxx"),
+            ("1.2.3.4", "1.2.3.45", "xxxxxxx xxxxxxxx"),
+        ] {
+            let mut recording = recording_of(&format!("{shorter} {longer}"));
+            let patterns = parse_patterns(&strings(&["--text", shorter, "--text", longer]));
+            mask_all(&mut recording, patterns.unwrap());
+            assert_eq!(screen_text(&recording), hidden);
         }
     }
 
