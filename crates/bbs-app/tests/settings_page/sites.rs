@@ -163,6 +163,46 @@ fn a_site_can_connect_over_ssh_in_utf_8(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn editing_a_site_keeps_its_connection_and_encoding(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.click(&format!("編輯 {PTT_SSH}"));
+    program.type_into(ACCOUNT_FIELD, "Noir3068");
+    program.click_on(SAVE_BUTTON);
+    assert!(!program.has_form());
+    let edited = Site::ptt_ssh().with_login("Noir3068", false).unwrap();
+    assert_eq!(program.after_a_restart().sites, [Site::ptt(), edited]);
+}
+
+#[gpui::test]
+fn a_site_cannot_be_moved_to_an_address_that_is_already_listed(cx: &mut TestAppContext) {
+    let contents = format!("[[sites]]\naddress = \"{PTT}\"\n[[sites]]\naddress = \"{OTHER}\"\n");
+    let mut program = Program::start_with(Some(&contents), true, cx);
+    program.open_sites();
+    program.click(&format!("編輯 {OTHER}"));
+    program.type_into(ADDRESS_FIELD, PTT);
+    program.click_on(SAVE_BUTTON);
+    assert!(program.shows(FORM_ERROR));
+    assert_eq!(program.addresses(), [PTT, OTHER]);
+}
+
+#[gpui::test]
+fn enter_presses_the_button_of_the_form_that_has_the_focus(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    for (back_from_the_address, listed) in [(3, &[PTT, PTT_SSH][..]), (2, &[PTT, PTT_SSH, OTHER])] {
+        program.click_on(ADD_BUTTON);
+        program.type_into(ADDRESS_FIELD, OTHER);
+        for _ in 0..back_from_the_address {
+            program.press("shift-tab");
+        }
+        program.cx.update(|window, cx| window.press("enter", cx));
+        assert!(!program.has_form());
+        assert_eq!(program.addresses(), listed);
+    }
+}
+
+#[gpui::test]
 fn an_ssh_address_on_a_websocket_site_keeps_the_form_open(cx: &mut TestAppContext) {
     let mut program = Program::start(cx);
     program.open_sites();
@@ -280,6 +320,7 @@ fn a_saved_password_stays_until_it_is_replaced_or_unticked(cx: &mut TestAppConte
 
     program.click(&format!("編輯 {PTT}"));
     program.click_on(SAVE_BUTTON);
+    assert!(!program.has_form());
     assert_eq!(program.kept.password(PTT).as_deref(), Some("hunter2"));
 
     program.click(&format!("編輯 {PTT}"));
@@ -572,6 +613,20 @@ fn automatic_login_is_saved_only_with_an_account_and_a_password(cx: &mut TestApp
     program.click_on(SAVE_BUTTON);
     let site = program.after_a_restart().site();
     assert_eq!((site.account(), site.logs_in()), ("Noir3068", false));
+}
+
+#[gpui::test]
+fn automatic_login_with_a_password_but_no_account_is_refused(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.click(&format!("編輯 {PTT}"));
+    program.click_on(AUTO_LOGIN_BOX);
+    program.click_on(SAVE_PASSWORD_BOX);
+    program.type_into(PASSWORD_FIELD, "hunter2");
+    program.click_on(SAVE_BUTTON);
+    assert!(program.shows(FORM_ERROR));
+    assert_eq!(program.settings(), Settings::default());
+    assert!(program.kept.names().is_empty());
 }
 
 #[gpui::test]
