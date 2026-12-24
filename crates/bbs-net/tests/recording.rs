@@ -31,6 +31,14 @@ fn recording_text_parses_back() {
 }
 
 #[test]
+fn a_recording_with_an_empty_packet_parses_back() {
+    let recording = Recording {
+        chunks: vec![chunk(0, b"a"), chunk(7, b""), chunk(9, b"b")],
+    };
+    assert_eq!(Recording::parse(&recording.to_text()), Ok(recording));
+}
+
+#[test]
 fn recording_without_header_is_rejected() {
     assert!(Recording::parse("0 41\n").is_err());
 }
@@ -39,7 +47,14 @@ fn recording_without_header_is_rejected() {
 fn recording_with_bad_hex_is_rejected() {
     assert!(Recording::parse("ptt-gpui-recording 1\n0 4\n").is_err());
     assert!(Recording::parse("ptt-gpui-recording 1\n0 zz\n").is_err());
+    assert!(Recording::parse("ptt-gpui-recording 1\n0 +1\n").is_err());
+}
+
+#[test]
+fn recording_with_a_bad_time_is_rejected() {
     assert!(Recording::parse("ptt-gpui-recording 1\nsoon 41\n").is_err());
+    assert!(Recording::parse("ptt-gpui-recording 1\nsoon\n").is_err());
+    assert!(Recording::parse("ptt-gpui-recording 1\n+0 41\n").is_err());
 }
 
 #[test]

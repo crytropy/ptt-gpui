@@ -44,7 +44,10 @@ impl Recording {
                 continue;
             }
             let bad_line = || RecordingError::BadLine(index + 1);
-            let (millis, hex) = line.split_once(' ').ok_or_else(bad_line)?;
+            let (millis, hex) = line.split_once(' ').unwrap_or((line, ""));
+            if millis.starts_with('+') {
+                return Err(bad_line());
+            }
             let millis: u64 = millis.parse().map_err(|_| bad_line())?;
             let bytes = decode_hex(hex.trim()).ok_or_else(bad_line)?;
             chunks.push(Chunk {
@@ -225,7 +228,7 @@ impl<W: Write> Recorder<W> {
 }
 
 pub fn decode_hex(hex: &str) -> Option<Vec<u8>> {
-    if !hex.len().is_multiple_of(2) || !hex.is_ascii() {
+    if !hex.len().is_multiple_of(2) || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
     (0..hex.len())
