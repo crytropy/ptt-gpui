@@ -26,9 +26,11 @@ fn main() {
     gpui_kit::application().run(|cx| {
         gpui_kit::init(cx);
         bbs_app::bundled_font::install(cx).expect("the bundled font loads");
+        bbs_app::mouse_selection::bind_keys(cx);
         cx.spawn(async move |cx| {
             posted_keys::keys_reach_the_site(cx).await;
             posted_keys::paste_shortcuts_paste_and_send_no_key(cx).await;
+            posted_keys::copy_shortcuts_copy_and_send_no_key(cx).await;
             posted_keys::reserved_keys_send_nothing(cx).await;
             posted_keys::german_characters_reach_the_site(cx).await;
             input_preference::interceptors_tell_keys_still_becoming_characters(cx).await;
@@ -38,6 +40,7 @@ fn main() {
             let is_fast_enough = latency::measure_latency(cx).await;
             input_method::use_the_plain_us_layout();
             fast_typing::english_typed_fast_keeps_its_order("on the plain US layout", cx).await;
+            posted_keys::alt_f4_asks_before_closing_a_connected_window(cx).await;
             if input_method::use_microsoft_bopomofo(cx).await {
                 fast_typing::english_typed_fast_keeps_its_order("in Microsoft Bopomofo", cx).await;
                 input_method::bopomofo_writes_chinese_on_the_grid(cx).await;

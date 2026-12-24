@@ -2,18 +2,26 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use bbs_app::close_prompt::ask_to_close;
+use bbs_app::destination::Destination;
 use bbs_app::fake_page::fake_page;
 use bbs_app::grid_view::GridView;
+use bbs_app::live_window::LiveWindow;
 use bbs_app::paint_plan::Visible;
 use bbs_app::passwords::Passwords;
 use bbs_app::paste_prompt::ask_to_leave_out;
+use bbs_app::session::{ConnectionStatus, Session};
 use bbs_app::settings::Settings;
 use bbs_app::settings_page::{FirstShown, SettingsAccess};
 use bbs_app::settings_store::SettingsStore;
 use bbs_app::site::Site;
 use bbs_app::win32_window::win32_handle;
 use bbs_app::{site_form, site_removal, titled_window};
-use gpui::{AnyWindowHandle, App, AppContext, AsyncApp, Focusable, Window, WindowOptions};
+use bbs_net::ConnectOptions;
+use bbs_net::test_support::FakeServer;
+use gpui::{
+    AnyWindowHandle, App, AppContext, AsyncApp, Entity, Focusable, Render, Window, WindowOptions,
+};
 use gpui_kit::component::WindowExt;
 use image::RgbaImage;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
@@ -40,14 +48,16 @@ pub enum Dialog {
     SiteForm,
     SiteRemoval,
     PastePrompt,
+    ClosePrompt,
 }
 
 impl Dialog {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Settings,
         Self::SiteForm,
         Self::SiteRemoval,
         Self::PastePrompt,
+        Self::ClosePrompt,
     ];
 
     fn open(self, window: &mut Window, cx: &mut App) {
@@ -56,19 +66,29 @@ impl Dialog {
             passwords: cx.new(|_| Passwords::default()),
             connect_to: None,
         };
-        if let Self::PastePrompt = self {
-            let focus = window.focused(cx).expect("the grid has the keyboard");
-            ask_to_leave_out(&['한'], focus, |_| {}, window, cx);
-            return;
-        }
-        access.open(FirstShown::Sites, window, cx);
-        let SettingsAccess {
-            store, passwords, ..
-        } = &access;
         match self {
-            Self::SiteForm => site_form::open(Some(Site::ptt()), store, passwords, window, cx),
-            Self::SiteRemoval => site_removal::ask(Site::ptt(), store, passwords, window, cx),
-            Self::Settings | Self::PastePrompt => {}
+            Self::Settings => access.open(FirstShown::Sites, window, cx),
+            Self::SiteForm => {
+                access.open(FirstShown::Sites, window, cx);
+                site_form::open(
+                    Some(Site::ptt()),
+                    &access.store,
+                    &access.passwords,
+                    window,
+                    cx,
+                );
+            }
+            Self::SiteRemoval => {
+                access.open(FirstShown::Sites, window, cx);
+                site_removal::ask(Site::ptt(), &access.store, &access.passwords, window, cx);
+            }
+            Self::PastePrompt => {
+                let focus = window.focused(cx).expect("the grid has the keyboard");
+                ask_to_leave_out(&['한'], focus, |_| {}, window, cx);
+            }
+            Self::ClosePrompt => {
+                ask_to_close(|_, _| {}, window, cx);
+            }
         }
     }
 }
@@ -91,6 +111,27 @@ impl TestWindow {
 
     pub async fn open_in_front(options: WindowOptions, cx: &mut AsyncApp) -> Self {
         let window = Self::open(options, cx).await;
+        window.bring_to_front(cx).await;
+        window
+    }
+
+    pub async fn open_connected_in_front(site: &FakeServer, cx: &mut AsyncApp) -> Self {
+        let destination = Destination {
+            options: ConnectOptions::new(site.endpoint()),
+            site: Site::ptt(),
+        };
+        let session = cx.new(|cx| Session::start(destination, cx));
+        let connecting = (session.clone(), cx.clone());
+        wait_until("connection", cx, || {
+            let (session, cx) = &connecting;
+            session.read_with(cx, |session, _| session.status()) == ConnectionStatus::Connected
+        })
+        .await;
+        let options = cx.update(|cx| titled_window::options(cx));
+        let window = Self::open_showing(options, Rc::default(), cx, |window, cx| {
+            cx.new(|cx| LiveWindow::new(session, window, cx))
+        })
+        .await;
         window.bring_to_front(cx).await;
         window
     }
@@ -118,19 +159,27 @@ impl TestWindow {
     async fn open(options: WindowOptions, cx: &mut AsyncApp) -> Self {
         let typed = Rc::new(RefCell::new(Vec::new()));
         let typing = typed.clone();
+        Self::open_showing(options, typed, cx, move |window, cx| {
+            let model = cx.new(|_| fake_page());
+            let grid = cx.new(|cx| {
+                GridView::new(model, cx)
+                    .still(Visible::EVERYTHING)
+                    .on_typed(move |bytes, _| typing.borrow_mut().extend(bytes))
+            });
+            window.focus(&grid.focus_handle(cx), cx);
+            grid
+        })
+        .await
+    }
+
+    async fn open_showing<V: Render>(
+        options: WindowOptions,
+        typed: Rc<RefCell<Vec<u8>>>,
+        cx: &mut AsyncApp,
+        build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+    ) -> Self {
         let gpui = cx
-            .update(|cx| {
-                titled_window::open(options, cx, move |window, cx| {
-                    let model = cx.new(|_| fake_page());
-                    let grid = cx.new(|cx| {
-                        GridView::new(model, cx)
-                            .still(Visible::EVERYTHING)
-                            .on_typed(move |bytes, _| typing.borrow_mut().extend(bytes))
-                    });
-                    window.focus(&grid.focus_handle(cx), cx);
-                    grid
-                })
-            })
+            .update(|cx| titled_window::open(options, cx, build))
             .await
             .expect("a window opens");
         let win32 = cx
@@ -153,6 +202,12 @@ impl TestWindow {
             assert!(window.has_active_dialog(cx), "no {dialog:?}");
         })
         .expect("the window is still open");
+    }
+
+    pub fn has_a_dialog(&self, cx: &AsyncApp) -> bool {
+        cx.clone()
+            .update_window(self.gpui, |_, window, cx| window.has_active_dialog(cx))
+            .unwrap_or(false)
     }
 
     pub fn scaled(&self, length: f32) -> i32 {

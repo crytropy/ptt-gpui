@@ -114,6 +114,10 @@ name = "title_bar_on_windows"
 harness = false
 required-features = ["screenshot"]
 
+[[test]]
+name = "titled_window"
+required-features = ["screenshot"]
+
 [dev-dependencies]
 bbs-net = { path = "../bbs-net", features = ["replay", "test-support"] }
 tempfile = "3"
