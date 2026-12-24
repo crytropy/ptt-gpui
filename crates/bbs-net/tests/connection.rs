@@ -130,6 +130,22 @@ fn recording_holds_raw_downstream_bytes_with_times() {
 }
 
 #[test]
+fn every_packet_is_in_the_recording_while_the_connection_is_still_open() {
+    let server = FakeServer::start(script(&[(0, b"wel"), (0, b"come")]));
+    let path = scratch_file("still-open");
+    let mut connection = connect(ConnectOptions::new(server.endpoint()).record_to(&path));
+
+    receive_until(
+        &mut connection.incoming,
+        |bytes| bytes == b"welcome",
+        TIMEOUT,
+    );
+    let recording = Recording::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let packets: Vec<&[u8]> = recording.chunks.iter().map(|c| &c.bytes[..]).collect();
+    assert_eq!(packets, [&b"wel"[..], b"come"]);
+}
+
+#[test]
 fn typed_password_never_reaches_the_recording() {
     let server = FakeServer::start(script(&[(0, b"password: "), (300, b"welcome back")]));
     let path = scratch_file("password");
