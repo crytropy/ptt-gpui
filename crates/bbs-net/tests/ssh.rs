@@ -122,22 +122,51 @@ fn asks_for_an_80_by_24_vt100_pty_before_the_shell() {
 }
 
 #[test]
-fn logs_in_with_empty_answers_when_the_site_asks_questions() {
-    let server = FakeSshServer::start(HostKey::First, LogIn::AfterQuestions(1), b"hi");
+fn a_refused_login_pty_or_shell_is_named_and_nothing_more_is_asked() {
+    let requests = [
+        "log in bbsu with none",
+        "open session",
+        "pty vt100 80x24",
+        "shell",
+    ];
+    for (step, asked) in [
+        (SshStep::LogIn, &requests[..0]),
+        (SshStep::Pty, &requests[..3]),
+        (SshStep::Shell, &requests[..]),
+    ] {
+        let server = FakeSshServer::start_refusing(step);
+        let connection = connect(trusting_first_key(server.endpoint("bbsu"), "refused"));
+
+        assert!(connection.established.blocking_recv().is_err(), "{step:?}");
+        let outcome = connection.worker.join().unwrap();
+
+        assert!(
+            matches!(outcome, Err(NetError::SshRefused(refused)) if refused == step),
+            "{step:?}: {outcome:?}"
+        );
+        assert_eq!(server.requests(), asked, "{step:?}");
+    }
+}
+
+#[test]
+fn every_question_in_every_round_gets_an_empty_answer() {
+    let server = FakeSshServer::start(HostKey::First, LogIn::AfterRounds(&[2, 1, 0]), b"hi");
     let mut connection = connect(trusting_first_key(server.endpoint("bbs"), "questions"));
 
     receive_until(&mut connection.incoming, |bytes| bytes == b"hi", TIMEOUT);
 
     assert_eq!(
         server.requests()[0],
-        r#"log in bbs with keyboard-interactive [""]"#
+        r#"log in bbs with keyboard-interactive [["", ""], [""], []]"#
     );
 }
 
 #[test]
 fn up_to_eight_questions_are_answered_before_giving_up_on_the_login() {
-    let outcome_after = |questions| {
-        let server = FakeSshServer::start(HostKey::First, LogIn::AfterQuestions(questions), b"");
+    const ONE_QUESTION_EACH: [usize; 9] = [1; 9];
+    let outcome_after = |questions: usize| {
+        let log_in = LogIn::AfterRounds(&ONE_QUESTION_EACH[..questions]);
+        let server = FakeSshServer::start(HostKey::First, log_in, b"");
         let name = format!("{questions}-questions");
         let connection = connect(trusting_first_key(server.endpoint("bbs"), &name));
         let is_established = connection.established.blocking_recv().is_ok();
