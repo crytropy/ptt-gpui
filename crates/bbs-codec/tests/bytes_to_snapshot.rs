@@ -633,6 +633,20 @@ fn an_extended_color_cut_short_changes_nothing() {
 }
 
 #[test]
+fn an_extended_color_without_its_numbers_leaves_the_codes_after_it_alone() {
+    assert_snapshot(
+        b"\x1b[38;1;31ma\x1b[48;22;44mb",
+        &[
+            "cursor 0,2",
+            "00 text    |ab|",
+            "00 fg      |rr|",
+            "00 bg      |kb|",
+            "00 bold    |x.|",
+        ],
+    );
+}
+
+#[test]
 fn an_underline_color_changes_nothing() {
     assert_snapshot(
         b"\x1b[32m\x1b[58;5;1ma\x1b[58;2;1;5;7mb",
