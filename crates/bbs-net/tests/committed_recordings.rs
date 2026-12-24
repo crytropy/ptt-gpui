@@ -49,6 +49,14 @@ fn an_address_with_a_color_change_inside_is_found() {
 }
 
 #[test]
+fn an_address_next_to_full_stops_is_found() {
+    for page in [&b"from 203.0.113.7."[..], b"from...203.0.113.7 ok"] {
+        let found = recording(&[page]).foreign_ipv4();
+        assert_eq!(found, vec![Ipv4Addr::new(203, 0, 113, 7)]);
+    }
+}
+
+#[test]
 fn an_address_ends_where_the_cursor_moves_away() {
     let found = recording(&[b"from 203.0.113.7\x1b[24;1H12/15"]).foreign_ipv4();
     assert_eq!(found, vec![Ipv4Addr::new(203, 0, 113, 7)]);
