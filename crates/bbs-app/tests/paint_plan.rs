@@ -607,6 +607,13 @@ fn the_cursor_is_a_line_under_its_cell() {
 }
 
 #[test]
+fn the_cursor_is_at_least_one_pixel_high_in_the_smallest_cells() {
+    let plan = plan_of(&ScreenModel::new(), TINY_METRICS, Visible::EVERYTHING);
+
+    assert_eq!(plan.cursor, [(rect(0, 4, 3, 1), Color::BrightWhite)]);
+}
+
+#[test]
 fn the_cursor_underlines_a_whole_full_width_character_from_either_half() {
     let mut model = ScreenModel::new();
     model.put_wide(
@@ -668,6 +675,20 @@ fn cursor_colors(plan: &PaintPlan) -> Vec<Color> {
 }
 
 #[test]
+fn the_cursor_stands_out_from_reverse_text() {
+    let reverse = Style {
+        reverse: true,
+        ..Style::default()
+    };
+    let mut model = ScreenModel::new();
+    model.put_narrow(at(0, 0), 'a', reverse);
+
+    let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
+
+    assert_eq!(cursor_colors(&plan), [Color::Black]);
+}
+
+#[test]
 fn the_cursor_stands_out_from_a_block_that_fills_the_bottom_of_the_cell() {
     let white = foreground(Color::BrightWhite);
     let on_white = background(Color::BrightWhite);
@@ -675,9 +696,11 @@ fn the_cursor_stands_out_from_a_block_that_fills_the_bottom_of_the_cell() {
         ("█", white, [Color::Black, Color::Black]),
         ("▁", white, [Color::Black, Color::Black]),
         ("▓", white, [Color::Black, Color::Black]),
+        ("▒", white, [Color::Black, Color::Black]),
         ("░", white, [Color::BrightWhite, Color::BrightWhite]),
         ("▀", white, [Color::BrightWhite, Color::BrightWhite]),
         ("▌", white, [Color::Black, Color::BrightWhite]),
+        ("▐", white, [Color::BrightWhite, Color::Black]),
         ("▲", white, [Color::Black, Color::Black]),
         ("◢", white, [Color::Black, Color::Black]),
         ("◣", white, [Color::Black, Color::Black]),
