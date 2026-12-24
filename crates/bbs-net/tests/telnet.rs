@@ -105,6 +105,13 @@ fn unknown_subnegotiation_and_commands_are_dropped() {
 }
 
 #[test]
+fn an_escaped_iac_does_not_end_a_subnegotiation() {
+    let mut filter = TelnetFilter::new();
+    let out = filter.feed(&[b'a', IAC, SB, 99, IAC, IAC, b'x', IAC, SE, b'b']);
+    assert_eq!(out.downstream_data, b"ab");
+}
+
+#[test]
 fn negotiation_split_at_every_position_gives_same_result() {
     let mut stream = b"hi".to_vec();
     stream.extend_from_slice(&[IAC, DO, NAWS, IAC, DO, TTYPE, IAC, SB, TTYPE, 1, IAC, SE]);
