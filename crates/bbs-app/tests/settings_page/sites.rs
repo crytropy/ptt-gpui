@@ -442,6 +442,9 @@ fn nothing_is_removed_when_it_is_no_longer_clear_which_site_was_meant(cx: &mut T
     let list = StaleList::after_the_file_was_edited_to(&either, cx);
     list.remove(cx);
     list.assert_left(&either, &[OTHER], cx);
+
+    list.move_to("wss://moved.invalid", cx);
+    list.assert_left(&format!("{either}{MOVED}"), &[OTHER], cx);
 }
 
 #[gpui::test]
