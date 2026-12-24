@@ -444,6 +444,19 @@ fn erasing_half_of_a_wide_character_removes_all_of_it() {
 }
 
 #[test]
+fn the_leftover_half_of_a_wide_character_keeps_its_color() {
+    assert_snapshot(
+        b"\x1b[31;44m\xa4\xa4\xa4\xe5\x1b[m\x1b[1;2Hx\x1b[1;3Hy",
+        &[
+            "cursor 0,3",
+            "00 text    | xy |",
+            "00 fg      |rwwr|",
+            "00 bg      |bkkb|",
+        ],
+    );
+}
+
+#[test]
 fn erased_cells_go_back_to_the_default_style() {
     assert_snapshot(
         b"\x1b[1;5;7;31;44mabc\x1b[1;2H\x1b[K\x1b[2;1H\x1b[J",
