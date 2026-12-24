@@ -15,7 +15,7 @@ use bbs_app::{
     start_up, titled_window,
     typing_trial::TypingTrial,
 };
-use gpui::{AnyWindowHandle, App, AppContext, AsyncApp, Entity, Render, Window};
+use gpui::{AnyWindowHandle, App, AppContext, AsyncApp, Entity, Render, Task, Window};
 
 fn quit_when_last_window_closes(cx: &mut App) {
     cx.on_window_closed(|cx, _window_id| {
@@ -26,12 +26,16 @@ fn quit_when_last_window_closes(cx: &mut App) {
     .detach();
 }
 
+type Opening = Task<gpui::Result<AnyWindowHandle>>;
+
 fn open_window<V: Render>(
-    doorbell: Option<Doorbell>,
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
-) {
-    let opening = titled_window::open(titled_window::options(cx), cx, build);
+) -> Opening {
+    titled_window::open(titled_window::options(cx), cx, build)
+}
+
+fn answer_the_doorbell_once_open(opening: Opening, doorbell: Option<Doorbell>, cx: &mut App) {
     cx.spawn(async move |cx| match opening.await {
         Ok(window) => {
             if let Some(doorbell) = doorbell {
@@ -121,14 +125,14 @@ fn run(launch: Launch, doorbell: Option<Doorbell>) {
             quit_when_last_window_closes(cx);
             let settings = cx.new(|_| SettingsStore::open(app_data::file("settings.toml")));
             let passwords = cx.new(|_| Passwords::of_this_computer());
-            match launch.mode {
-                LaunchMode::FakePage => open_window(doorbell, cx, move |_, cx| {
+            let opening = match launch.mode {
+                LaunchMode::FakePage => open_window(cx, move |_, cx| {
                     let model = cx.new(|_| fake_page());
                     let grid = cx.new(|cx| GridView::new(model, cx));
                     grid_follows(&grid, &settings, launch.cursor_blinks, cx);
                     grid
                 }),
-                LaunchMode::TypingTrial => open_window(doorbell, cx, move |window, cx| {
+                LaunchMode::TypingTrial => open_window(cx, move |window, cx| {
                     let trial = cx.new(|cx| {
                         TypingTrial::new(window, cx)
                             .with_settings(settings.clone(), passwords.clone())
@@ -137,7 +141,7 @@ fn run(launch: Launch, doorbell: Option<Doorbell>) {
                     grid_follows(&grid, &settings, launch.cursor_blinks, cx);
                     trial
                 }),
-                LaunchMode::Connected => open_window(doorbell, cx, move |window, cx| {
+                LaunchMode::Connected => open_window(cx, move |window, cx| {
                     let site = settings.read(cx).settings().site();
                     let session = cx.new(|cx| Session::start(&site, cx));
                     next_connection_follows(&session, &settings, cx);
@@ -151,7 +155,8 @@ fn run(launch: Launch, doorbell: Option<Doorbell>) {
                     grid_follows(&grid, &settings, launch.cursor_blinks, cx);
                     live
                 }),
-            }
+            };
+            answer_the_doorbell_once_open(opening, doorbell, cx);
         });
 }
 
