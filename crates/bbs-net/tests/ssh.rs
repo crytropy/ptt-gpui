@@ -28,12 +28,17 @@ fn trusting_first_key(endpoint: SshEndpoint, name: &str) -> ConnectOptions {
     ConnectOptions::new(endpoint).known_hosts(known_hosts_file(name))
 }
 
+fn listen() -> (TcpListener, SshEndpoint) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    (listener, SshEndpoint::new("127.0.0.1", port, "bbsu"))
+}
+
 fn line_that_breaks_once(
     is_broken: impl Fn(&FakeSshServer) -> bool + Send + 'static,
     server: &Arc<FakeSshServer>,
 ) -> SshEndpoint {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let endpoint = SshEndpoint::new("127.0.0.1", listener.local_addr().unwrap().port(), "bbsu");
+    let (listener, endpoint) = listen();
     let server = server.clone();
     std::thread::spawn(move || {
         let (mut visitor, _) = listener.accept().unwrap();
@@ -294,6 +299,40 @@ fn a_line_that_breaks_while_opening_the_shell_is_not_a_refusal() {
             "{step}: {outcome:?}"
         );
     }
+}
+
+#[test]
+fn connecting_gives_up_on_an_ssh_site_that_never_answers() {
+    let (silent_site, endpoint) = listen();
+    let options = trusting_first_key(endpoint, "never-answers");
+    let connection = connect(options.connect_timeout(Duration::from_millis(100)));
+    let (mut visitor, _) = silent_site.accept().unwrap();
+    visitor.set_read_timeout(Some(TIMEOUT)).unwrap();
+
+    visitor
+        .read_to_end(&mut Vec::new())
+        .expect("the visitor gives up");
+
+    let outcome = connection.worker.join().unwrap();
+    assert!(
+        matches!(outcome, Err(NetError::ConnectTimedOut)),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn hanging_up_while_an_ssh_site_has_not_answered_closes_the_socket_at_once() {
+    let (silent_site, endpoint) = listen();
+    let connection = connect(trusting_first_key(endpoint, "hang-up-early"));
+    let (mut visitor, _) = silent_site.accept().unwrap();
+    visitor.set_read_timeout(Some(TIMEOUT)).unwrap();
+
+    drop(connection.outgoing);
+
+    visitor
+        .read_to_end(&mut Vec::new())
+        .expect("the visitor leaves");
+    assert!(connection.worker.join().unwrap().is_ok());
 }
 
 #[test]
