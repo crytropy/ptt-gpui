@@ -72,7 +72,7 @@ impl SiteError {
             Self::NotEncrypted => "WebSocket 的位址要用 wss:// 開頭",
             Self::NotSsh => "SSH 的位址要用 ssh:// 開頭",
             Self::NoAccount => "SSH 的位址要寫帳號，例如 ssh://bbsu@ptt.cc",
-            Self::NoHost => "位址裡沒有主機名稱，或主機名稱有空白",
+            Self::NoHost => "位址裡沒有主機名稱，或主機名稱有空白。IPv6 要放在 [ ] 裡",
             Self::BadPort => "埠號要是 1 到 65535 的數字",
             Self::HasLogin => "位址裡不能放帳號和密碼",
             Self::TooLong => "位址太長",

@@ -450,6 +450,10 @@ fn an_ssh_site_connects_to_its_host_and_port_as_its_account() {
         target("ssh://bbs@[::1]:2222"),
         Target::Ssh(SshEndpoint::new("::1", 2222, "bbs"))
     );
+    assert_eq!(
+        target("ssh://bbs@[::1]"),
+        Target::Ssh(SshEndpoint::new("::1", SshEndpoint::DEFAULT_PORT, "bbs"))
+    );
     assert_eq!(Site::ptt_ssh().target(), Target::Ssh(SshEndpoint::ptt()));
     assert_eq!(
         (Site::ptt_ssh().connection(), Site::ptt_ssh().encoding()),
