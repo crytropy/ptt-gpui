@@ -153,6 +153,17 @@ fn the_png_is_as_large_as_the_window() {
     );
 }
 
+#[test]
+fn a_png_with_the_title_bar_is_as_large_as_the_whole_first_window() {
+    let sizes: Vec<_> = WINDOWS
+        .iter()
+        .filter(|window| window.size.is_none())
+        .map(|window| take_screenshot("size-with-title-bar", window, &["--title-bar"]))
+        .map(|page| page.image.dimensions())
+        .collect();
+    assert_eq!(sizes, [(960, 752), (1200, 940), (1440, 1128), (1920, 1504)]);
+}
+
 type Table = (u32, &'static [u32], &'static [u32]);
 
 const TABLES: [Table; 5] = [
