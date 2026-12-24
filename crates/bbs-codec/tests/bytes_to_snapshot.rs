@@ -370,6 +370,13 @@ fn moving_up_or_down_inside_the_scroll_region_stops_at_its_edges() {
 }
 
 #[test]
+fn moving_up_or_down_into_the_scroll_region_stops_at_its_far_edge() {
+    let untouched = &["a", "b", "c", "d", "e", "f"];
+    assert_rows_after(b"\x1b[2;4r\x1b[10;1H\x1b[99A", "1,0", untouched);
+    assert_rows_after(b"\x1b[2;4r\x1b[1;1H\x1b[99B", "3,0", untouched);
+}
+
+#[test]
 fn an_escape_sequence_with_an_intermediate_byte_is_not_a_reverse_line_feed() {
     assert_rows_after(b"\x1b[H\x1b(M", "0,0", &["a", "b", "c", "d", "e", "f"]);
 }
