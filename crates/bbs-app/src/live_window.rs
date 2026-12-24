@@ -111,6 +111,8 @@ impl LiveWindow {
     ) {
         cx.observe(&passwords, |this, _, cx| this.look_for_the_password(cx))
             .detach();
+        cx.observe(&store, |this, _, cx| this.correct_the_refusal_notice(cx))
+            .detach();
         let this = cx.weak_entity();
         self.settings = Some(SettingsAccess {
             store,
@@ -268,6 +270,22 @@ impl LiveWindow {
             });
         }
         cx.notify();
+    }
+
+    fn correct_the_refusal_notice(&mut self, cx: &mut Context<Self>) {
+        let (Some(settings), Some(RefusedLogin::StillOnInTheFile)) =
+            (&self.settings, self.refused_login)
+        else {
+            return;
+        };
+        let store = settings.store.read(cx);
+        let name = self.session.read(cx).site().password_name();
+        if store.problem() != Some(Problem::NotSaved)
+            && store.settings().site_logging_in_at(&name).is_none()
+        {
+            self.refused_login = Some(RefusedLogin::TurnedOff);
+            cx.notify();
+        }
     }
 
     fn look_for_the_password(&mut self, cx: &mut Context<Self>) {
