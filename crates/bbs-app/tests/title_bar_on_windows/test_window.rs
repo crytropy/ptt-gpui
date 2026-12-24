@@ -87,7 +87,7 @@ impl Dialog {
                 ask_to_leave_out(&['한'], focus, |_| {}, window, cx);
             }
             Self::ClosePrompt => {
-                ask_to_close(|_, _| {}, window, cx);
+                ask_to_close(|_| {}, window, cx);
             }
         }
     }
