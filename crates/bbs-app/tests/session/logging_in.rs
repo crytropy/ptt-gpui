@@ -442,15 +442,25 @@ fn a_prompt_away_from_the_cursor_is_not_answered(cx: &mut TestAppContext) {
     started.sends_nothing_after(&server, b"");
 }
 
-#[gpui::test]
-fn a_password_prompt_away_from_the_cursor_is_not_answered(cx: &mut TestAppContext) {
-    let away = format!("{PASSWORD_PROMPT}\x1b[10;1H");
-    let (server, ask_for_the_password) = asking_for_the_password_when_told(&away);
+fn only_the_account_is_sent_when_the_site_then_shows(prompt: &str, cx: &mut TestAppContext) {
+    let (server, ask_for_the_password) = asking_for_the_password_when_told(prompt);
     let mut started = Started::at(&server, cx);
     started.wait_until_typed(&server, ACCOUNT_LINE);
     ask_for_the_password.send(()).unwrap();
     started.client.wait_for_page_with("請輸入您的密碼");
     started.sends_nothing_after(&server, ACCOUNT_LINE);
+}
+
+#[gpui::test]
+fn a_password_prompt_away_from_the_cursor_is_not_answered(cx: &mut TestAppContext) {
+    let away = format!("{PASSWORD_PROMPT}\x1b[10;1H");
+    only_the_account_is_sent_when_the_site_then_shows(&away, cx);
+}
+
+#[gpui::test]
+fn a_password_prompt_after_other_text_on_its_line_is_not_answered(cx: &mut TestAppContext) {
+    let quoted = PASSWORD_PROMPT.replace("請", "> 請");
+    only_the_account_is_sent_when_the_site_then_shows(&quoted, cx);
 }
 
 #[gpui::test]
