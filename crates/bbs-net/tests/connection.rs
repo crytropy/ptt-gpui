@@ -104,27 +104,29 @@ fn sent_bytes_reach_the_server() {
 fn recording_holds_raw_downstream_bytes_with_times() {
     let mut first = b"login: ".to_vec();
     first.extend_from_slice(&[IAC, DO, NAWS]);
-    let server = FakeServer::start(script(&[(0, &first), (200, b"done")]));
+    let server = FakeServer::start_answering(script(&[(0, &first)]), |upstream| {
+        let is_enter = upstream == b"\r";
+        if is_enter { b"done".to_vec() } else { vec![] }
+    });
     let path = scratch_file("downstream");
     let mut connection = connect(ConnectOptions::new(server.endpoint()).record_to(&path));
 
     receive_until(
         &mut connection.incoming,
-        |bytes| bytes.ends_with(b"done"),
+        |bytes| bytes == b"login: ",
         TIMEOUT,
     );
+    std::thread::sleep(Duration::from_millis(150));
+    connection.outgoing.send(b"\r".to_vec()).unwrap();
+    receive_until(&mut connection.incoming, |bytes| bytes == b"done", TIMEOUT);
     drop(connection.outgoing);
     connection.worker.join().unwrap().unwrap();
 
     let recording = Recording::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    let recorded: Vec<u8> = recording
-        .chunks
-        .iter()
-        .flat_map(|c| c.bytes.clone())
-        .collect();
-    assert_eq!(recorded, [first.as_slice(), b"done"].concat());
-    let last = recording.chunks.last().unwrap().at;
-    assert!(last >= Duration::from_millis(150), "last chunk at {last:?}");
+    let packets: Vec<&[u8]> = recording.chunks.iter().map(|c| &c.bytes[..]).collect();
+    assert_eq!(packets, [&first[..], b"done"]);
+    let gap = recording.chunks[1].at - recording.chunks[0].at;
+    assert!(gap >= Duration::from_millis(100), "gap {gap:?}");
 }
 
 #[test]
