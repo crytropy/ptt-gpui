@@ -160,15 +160,17 @@ impl SiteForm {
         let site = site
             .with_login(&self.account.read(cx).value(), self.logs_in)
             .map_err(LoginError::message)?;
-        let is_listed = self
-            .store
-            .read(cx)
-            .settings()
+        let settings = self.store.read(cx).settings();
+        let old = self
+            .replacing
+            .as_ref()
+            .and_then(|old| settings.listed_as(old));
+        let is_listed = settings
             .listed_sites()
             .iter()
             .filter(|listed| {
-                let old = self.replacing.as_ref();
-                !old.is_some_and(|old| listed.is_the_same_connection_as(old))
+                !old.as_ref()
+                    .is_some_and(|old| listed.is_the_same_connection_as(old))
             })
             .any(|listed| listed.password_name() == site.password_name());
         if is_listed {

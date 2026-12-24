@@ -2,7 +2,7 @@ use std::slice;
 
 use bbs_app::{
     passwords::{Password, PasswordStore, StoreFailed},
-    site_changes::{PasswordChoice, put_site},
+    site_changes::{PasswordChoice, put_site, remove_site},
     site_form::{
         ACCOUNT_FIELD, ADDRESS_FIELD, AUTO_LOGIN_BOX, CANCEL_BUTTON, FORM_ERROR, PASSWORD_FIELD,
         SAVE_BUTTON, SAVE_PASSWORD_BOX,
@@ -310,6 +310,137 @@ fn moving_one_of_two_sites_at_an_address_keeps_the_password_for_the_other(cx: &m
         assert_eq!(program.kept.names(), left);
     }
     assert_eq!(program.settings().sites, moved);
+}
+
+const PTT_ALONE: &str = "[[sites]]\naddress = \"wss://ws.ptt.cc/bbs\"\n";
+const MOVED: &str = "[[sites]]\naddress = \"wss://moved.invalid\"\n";
+const OTHER_IN_BIG5: &str = "[[sites]]\naddress = \"wss://example.invalid/bbs\"\n";
+const OTHER_IN_UTF_8: &str =
+    "[[sites]]\naddress = \"wss://example.invalid/bbs\"\nencoding = \"utf-8\"\n";
+const OTHER_IN_CAPITALS: &str =
+    "[[sites]]\naddress = \"WSS://EXAMPLE.INVALID/bbs\"\nencoding = \"utf-8\"\n";
+
+struct StaleList {
+    windows: TwoWindows,
+    kept: PasswordsInMemory,
+    passwords: Entity<Passwords>,
+    seen: Site,
+}
+
+impl StaleList {
+    fn of(contents: &str, cx: &mut TestAppContext) -> Self {
+        let kept = PasswordsInMemory::default();
+        kept.write(OTHER, &Password::new("hunter2").unwrap())
+            .unwrap();
+        Self {
+            windows: TwoWindows::on(Some(contents), cx),
+            passwords: cx.new(|_| Passwords::kept_in(kept.clone())),
+            kept,
+            seen: Site::websocket(OTHER).unwrap(),
+        }
+    }
+
+    fn after_another_window_chose_utf_8(contents: &str, cx: &mut TestAppContext) -> Self {
+        let list = Self::of(contents, cx);
+        let in_utf_8 = Site::new(ConnectionKind::Websocket, Encoding::Utf8, OTHER).unwrap();
+        let choose = |settings: &mut Settings| settings.put_site(Some(&list.seen), in_utf_8);
+        list.windows.change(1, choose, cx);
+        list
+    }
+
+    fn after_the_file_was_edited_to(contents: &str, cx: &mut TestAppContext) -> Self {
+        let list = Self::of(OTHER_IN_BIG5, cx);
+        fs::write(&list.windows.path, contents).unwrap();
+        list
+    }
+
+    fn remove(&self, cx: &mut TestAppContext) {
+        let store = &self.windows.stores[0];
+        let result = cx.update(|cx| remove_site(&self.seen, store, &self.passwords, cx));
+        assert_eq!(result, Ok(()));
+    }
+
+    fn move_to(&self, address: &str, cx: &mut TestAppContext) {
+        let (old, new) = (Some(&self.seen), Site::websocket(address).unwrap());
+        let (store, choice) = (&self.windows.stores[0], PasswordChoice::DoNotSave);
+        let result = cx.update(|cx| put_site(old, new, choice, store, &self.passwords, cx));
+        assert_eq!(result, Ok(()));
+    }
+
+    fn assert_left(&self, contents: &str, passwords: &[&str], cx: &mut TestAppContext) {
+        let expected = toml::from_str(contents).unwrap();
+        self.windows.assert_saved_and_shown(0, &expected, cx);
+        assert_eq!(self.kept.names(), passwords);
+    }
+}
+
+#[gpui::test]
+fn a_site_whose_encoding_changed_meanwhile_is_removed_together_with_its_password(
+    cx: &mut TestAppContext,
+) {
+    let contents = format!("{PTT_ALONE}{OTHER_IN_BIG5}");
+    let list = StaleList::after_another_window_chose_utf_8(&contents, cx);
+    list.remove(cx);
+    list.assert_left(PTT_ALONE, &[], cx);
+}
+
+#[gpui::test]
+fn a_site_whose_encoding_changed_meanwhile_is_moved_and_not_listed_twice(cx: &mut TestAppContext) {
+    let contents = format!("{OTHER_IN_BIG5}{PTT_ALONE}");
+    let list = StaleList::after_another_window_chose_utf_8(&contents, cx);
+    list.move_to("wss://moved.invalid", cx);
+    list.assert_left(&format!("{MOVED}{PTT_ALONE}"), &[], cx);
+}
+
+#[gpui::test]
+fn a_site_added_by_hand_meanwhile_at_the_same_address_keeps_the_password(cx: &mut TestAppContext) {
+    let both = format!("{OTHER_IN_BIG5}{OTHER_IN_UTF_8}");
+    let list = StaleList::after_the_file_was_edited_to(&both, cx);
+    list.remove(cx);
+    list.assert_left(OTHER_IN_UTF_8, &[OTHER], cx);
+
+    let list = StaleList::after_the_file_was_edited_to(&both, cx);
+    list.move_to("wss://moved.invalid", cx);
+    list.assert_left(&format!("{MOVED}{OTHER_IN_UTF_8}"), &[OTHER], cx);
+}
+
+#[gpui::test]
+fn nothing_is_removed_when_it_is_no_longer_clear_which_site_was_meant(cx: &mut TestAppContext) {
+    let either = format!("{OTHER_IN_UTF_8}{OTHER_IN_CAPITALS}");
+    let list = StaleList::after_the_file_was_edited_to(&either, cx);
+    list.remove(cx);
+    list.assert_left(&either, &[OTHER], cx);
+}
+
+#[gpui::test]
+fn a_change_that_failed_on_a_site_changed_meanwhile_can_be_tried_again(cx: &mut TestAppContext) {
+    let contents = format!("{OTHER_IN_BIG5}{PTT_ALONE}");
+    let changed_meanwhile = format!("{OTHER_IN_UTF_8}{PTT_ALONE}");
+    let mut program = Program::start_with(Some(&contents), true, cx);
+    program.open_sites();
+    program.click(&format!("編輯 {OTHER}"));
+    program.click_on(SAVE_PASSWORD_BOX);
+    program.type_into(PASSWORD_FIELD, "hunter2");
+    fs::write(&program.path, &changed_meanwhile).unwrap();
+    program.kept.refuse_to_write(true);
+    program.click_on(SAVE_BUTTON);
+    assert!(program.shows(FORM_ERROR));
+    program.kept.refuse_to_write(false);
+    program.click_on(SAVE_BUTTON);
+    assert!(!program.has_form());
+    assert_eq!(program.addresses(), [OTHER, PTT]);
+    assert_eq!(program.kept.names(), [OTHER]);
+
+    program.click(&format!("刪除 {OTHER}"));
+    fs::write(&program.path, &changed_meanwhile).unwrap();
+    program.kept.refuse_to_delete(true);
+    program.click_on(REMOVE_BUTTON);
+    assert!(program.shows(REMOVAL_ERROR));
+    assert!(!program.shows(PASSWORD_STAYS));
+    program.kept.refuse_to_delete(false);
+    program.click_on(REMOVE_BUTTON);
+    assert_eq!(program.addresses(), [PTT]);
+    assert!(program.kept.names().is_empty());
 }
 
 #[gpui::test]

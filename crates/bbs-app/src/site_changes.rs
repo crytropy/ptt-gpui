@@ -26,6 +26,7 @@ pub fn put_site(
     passwords: &Entity<Passwords>,
     cx: &mut App,
 ) -> Result<(), SiteChangeError> {
+    store.update(cx, |store, cx| store.reread(cx));
     let settings = store.read(cx).settings();
     let moved_from = replacing
         .filter(|old| old.password_name() != site.password_name())
@@ -65,6 +66,7 @@ pub fn remove_site(
     passwords: &Entity<Passwords>,
     cx: &mut App,
 ) -> Result<(), SiteChangeError> {
+    store.update(cx, |store, cx| store.reread(cx));
     let settings = store.read(cx).settings();
     if !settings.has_another_site_at_the_address_of(site) {
         passwords.update(cx, |passwords, cx| {
