@@ -13,8 +13,7 @@ use gpui::{
 use gpui_kit::base::Root;
 use gpui_kit::component::input::InputState;
 
-const LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE: Duration = Duration::from_secs(1);
-const WHILE_A_DIALOG_IS_STILL_LEAVING: Duration = Duration::from_millis(100);
+use crate::{LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE, WHILE_A_DIALOG_IS_STILL_LEAVING};
 
 struct Trial<'a> {
     trial: Entity<TypingTrial>,
@@ -143,6 +142,17 @@ fn clicking_twice_beside_a_dialog_gives_the_keyboard_back(cx: &mut TestAppContex
 
     trial.cx.simulate_input("a");
     assert_eq!(trial.sent(), "61");
+}
+
+#[gpui::test]
+fn an_open_dialog_keeps_the_keyboard_when_what_had_it_is_gone(cx: &mut TestAppContext) {
+    let mut trial = Trial::open(cx);
+    trial.open_the_settings();
+    trial.cx.update(|window, cx| window.blur(cx));
+    trial.cx.run_until_parked();
+
+    trial.cx.simulate_input("a");
+    assert_eq!(trial.sent(), "");
 }
 
 #[gpui::test]

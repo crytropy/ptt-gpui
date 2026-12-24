@@ -9,11 +9,13 @@ use bbs_net::ConnectOptions;
 use bbs_net::test_support::FakeServer;
 use gpui::{ClipboardItem, Keystroke, Modifiers, TestAppContext};
 
-use crate::{Client, LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE, TIMEOUT, script, site_sending};
+use crate::{
+    Client, LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE, TIMEOUT, WHILE_A_DIALOG_IS_STILL_LEAVING, script,
+    site_sending,
+};
 
 const LONG_ENOUGH_FOR_UNWANTED_BYTES: Duration = Duration::from_millis(200);
 const LONG_ENOUGH_TO_SEND_EVERYTHING: Duration = Duration::from_secs(60);
-const WHILE_A_DIALOG_IS_STILL_LEAVING: Duration = Duration::from_millis(100);
 
 impl Client<'_> {
     fn paste(&mut self, text: &str) {

@@ -36,6 +36,7 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 const LONG_ENOUGH_TO_NOTICE_UNWANTED_ACTIVITY: Duration = Duration::from_millis(700);
 const LONG_ENOUGH_FOR_LATE_BYTES_TO_SHOW: u64 = 300;
 const LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE: Duration = Duration::from_secs(1);
+const WHILE_A_DIALOG_IS_STILL_LEAVING: Duration = Duration::from_millis(100);
 const IAC: u8 = 255;
 const DO: u8 = 253;
 const NAWS: u8 = 31;
