@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use bbs_net::recording::{Chunk, Recording};
+use bbs_net::recording::{Chunk, Recording, RecordingError};
 
 fn chunk(ms: u64, bytes: &[u8]) -> Chunk {
     Chunk {
@@ -40,14 +40,39 @@ fn a_recording_with_an_empty_packet_parses_back() {
 
 #[test]
 fn recording_without_header_is_rejected() {
-    assert!(Recording::parse("0 41\n").is_err());
+    assert_eq!(
+        Recording::parse("0 41\n"),
+        Err(RecordingError::MissingHeader)
+    );
+}
+
+#[test]
+fn a_recording_of_another_format_version_is_rejected() {
+    for version in ["2", "10"] {
+        assert_eq!(
+            Recording::parse(&format!("ptt-gpui-recording {version}\n0 41\n")),
+            Err(RecordingError::MissingHeader)
+        );
+    }
 }
 
 #[test]
 fn recording_with_bad_hex_is_rejected() {
-    assert!(Recording::parse("ptt-gpui-recording 1\n0 4\n").is_err());
-    assert!(Recording::parse("ptt-gpui-recording 1\n0 zz\n").is_err());
-    assert!(Recording::parse("ptt-gpui-recording 1\n0 +1\n").is_err());
+    for hex in ["4", "zz", "+1", "中a"] {
+        assert_eq!(
+            Recording::parse(&format!("ptt-gpui-recording 1\n0 {hex}\n")),
+            Err(RecordingError::BadLine(2))
+        );
+    }
+}
+
+#[test]
+fn a_bad_line_is_named_by_its_number_in_the_file() {
+    let error = Recording::parse("ptt-gpui-recording 1\n\n0 41\n0 zz\n").unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "recording line 4 is not `<millis> <hex>`"
+    );
 }
 
 #[test]
