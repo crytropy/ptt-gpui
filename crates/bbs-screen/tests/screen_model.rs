@@ -157,6 +157,18 @@ fn reverse_swaps_the_colors_after_bold_brightens_the_foreground() {
 }
 
 #[test]
+fn reverse_without_bold_swaps_the_colors_as_they_are() {
+    let style = Style {
+        foreground: Color::Red,
+        background: Color::Blue,
+        reverse: true,
+        ..Style::default()
+    };
+    assert_eq!(style.visible_foreground(), Color::Blue);
+    assert_eq!(style.visible_background(), Color::Red);
+}
+
+#[test]
 fn a_snapshot_shows_each_half_of_a_wide_character_in_its_own_color() {
     let mut model = ScreenModel::new();
 
