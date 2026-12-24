@@ -110,6 +110,27 @@ fn the_list_is_also_the_connection_page_of_the_settings(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+fn the_list_says_which_site_is_next_and_where_a_password_is_saved(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    assert!(program.shows("WebSocket・Big5-UAO・下次打開連這個"));
+    assert!(program.shows("SSH・UTF-8"));
+    program.save_a_password_for_ptt("hunter2");
+    assert!(program.shows("WebSocket・Big5-UAO・存了密碼・下次打開連這個"));
+    assert!(program.shows("SSH・UTF-8"));
+}
+
+#[gpui::test]
+fn an_emptied_list_shows_both_ptt_sites(cx: &mut TestAppContext) {
+    let mut program = Program::start_with(Some("sites = []"), true, cx);
+    program.open_sites();
+    let labels = program.labels();
+    for address in [PTT, PTT_SSH] {
+        assert!(labels.contains(&format!("編輯 {address}")), "{address}");
+    }
+}
+
+#[gpui::test]
 fn an_address_that_is_wrong_or_already_listed_keeps_the_form_open(cx: &mut TestAppContext) {
     let mut program = Program::start(cx);
     program.open_sites();
