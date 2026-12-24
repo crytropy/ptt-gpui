@@ -116,23 +116,6 @@ fn assert_takes_over_as_soon_as_it_can(name: &str, held: OwnedHandle) {
 }
 
 #[test]
-fn the_first_claim_is_first() {
-    first(&unused_name("first"));
-}
-
-#[test]
-fn a_second_claim_rings_the_first() {
-    let name = unused_name("second");
-    let rings = rings_of(first(&name));
-
-    assert!(matches!(claim(&name).unwrap(), Claim::AlreadyRunning));
-
-    rings
-        .recv_timeout(LONG_ENOUGH_TO_HEAR_A_RING)
-        .expect("the first heard the second");
-}
-
-#[test]
 fn every_later_claim_rings_again() {
     let name = unused_name("again");
     let rings = rings_of(first(&name));
