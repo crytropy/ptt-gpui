@@ -1,6 +1,8 @@
 use std::time::{Duration, Instant};
 
 use bbs_app::titled_window::{self, TITLE_BAR_HEIGHT};
+use bbs_net::recording::Recording;
+use bbs_net::test_support::FakeServer;
 use gpui::{AsyncApp, TitlebarOptions, WindowOptions};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -302,6 +304,38 @@ pub async fn the_buttons_minimize_maximize_restore_and_close(
     println!(
         "the buttons minimized, maximized, restored and closed the window, dialog: {dialog:?}"
     );
+}
+
+async fn keep_the_window_open(window: &TestWindow, after: &str, cx: &mut AsyncApp) {
+    let looking = cx.clone();
+    wait_until(&format!("question after {after}"), cx, || {
+        window.has_a_dialog(&looking)
+    })
+    .await;
+    press(VK_ESCAPE);
+    wait_until("question closed by Esc", cx, || {
+        !window.has_a_dialog(&looking)
+    })
+    .await;
+}
+
+pub async fn closing_a_connected_window_asks_first(cx: &mut AsyncApp) {
+    let site = FakeServer::start(Recording::default());
+    let window = TestWindow::open_connected_in_front(&site, cx).await;
+    click(middle_of(&window, HTCLOSE), cx).await;
+    keep_the_window_open(&window, "clicking the close button", cx).await;
+    choose_from_the_system_menu(&window, CLOSE_IN_THE_SYSTEM_MENU, cx).await;
+    keep_the_window_open(&window, "Close in the system menu", cx).await;
+
+    press(VK_RETURN);
+    wait_until("Enter sent over the same connection", cx, || {
+        site.upstream().ends_with(b"\r")
+    })
+    .await;
+    assert_eq!(site.upstream(), b"\r");
+    assert_eq!(site.connection_count(), 1);
+    window.close(cx);
+    println!("closing a connected window asked first, from the button and the system menu");
 }
 
 async fn settle_in_front(window: &TestWindow, cx: &mut AsyncApp) {
