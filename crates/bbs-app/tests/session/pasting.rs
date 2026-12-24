@@ -154,6 +154,19 @@ fn keys_and_pastes_made_during_a_paste_wait_for_their_turn(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn keys_typed_during_a_paste_leave_together_after_it(cx: &mut TestAppContext) {
+    let site = site_sending(&[]);
+    let mut client = connected(&site, cx);
+    let pasted = letters(BYTES_PER_PIECE * 2);
+    client.paste(&pasted);
+    client.cx.simulate_input("typed");
+    client.pass_pauses(1);
+    assert_site_has(&site, pasted.as_bytes());
+    client.pass_pauses(1);
+    assert_site_has(&site, format!("{pasted}typed").as_bytes());
+}
+
+#[gpui::test]
 fn stopping_drops_everything_still_waiting(cx: &mut TestAppContext) {
     let site = site_sending(&[]);
     let mut client = connected(&site, cx);
