@@ -67,6 +67,24 @@ fn without_a_known_hosts_file_no_site_is_trusted() {
 }
 
 #[test]
+fn a_host_key_that_cannot_be_remembered_is_not_trusted() {
+    let not_a_folder = scratch_file("not-a-folder", "txt");
+    std::fs::write(&not_a_folder, "").unwrap();
+    let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"never");
+    let options = ConnectOptions::new(server.endpoint("bbsu"));
+    let connection = connect(options.known_hosts(not_a_folder.join("known_hosts")));
+
+    assert!(connection.established.blocking_recv().is_err());
+    let outcome = connection.worker.join().unwrap();
+
+    assert!(
+        matches!(outcome, Err(NetError::KnownHosts(_))),
+        "{outcome:?}"
+    );
+    assert!(server.requests().is_empty(), "{:?}", server.requests());
+}
+
+#[test]
 fn ptt_over_ssh_logs_in_as_bbsu_on_port_22() {
     let ptt = SshEndpoint::ptt();
     assert_eq!((ptt.host(), ptt.port(), ptt.user()), ("ptt.cc", 22, "bbsu"));
