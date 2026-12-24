@@ -537,7 +537,12 @@ mod tests {
 
     #[test]
     fn a_user_id_with_a_corrected_typo_is_masked_in_the_login_echo() {
-        for typed in ["Nx\x08 \x08oir3068", "Noi\x07r3068", "Nor\x08ir3068"] {
+        for typed in [
+            "Nx\x08 \x08oir3068",
+            "Noi\x07r3068",
+            "Nor\x08ir3068",
+            "Noir30689\x08\x1b[K",
+        ] {
             let mut recording = recording_of(&format!(
                 "請輸入代號，或以 guest 參觀: {typed}\r\n請輸入您的密碼: "
             ));

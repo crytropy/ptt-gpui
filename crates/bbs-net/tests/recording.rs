@@ -77,9 +77,12 @@ fn a_bad_line_is_named_by_its_number_in_the_file() {
 
 #[test]
 fn recording_with_a_bad_time_is_rejected() {
-    assert!(Recording::parse("ptt-gpui-recording 1\nsoon 41\n").is_err());
-    assert!(Recording::parse("ptt-gpui-recording 1\nsoon\n").is_err());
-    assert!(Recording::parse("ptt-gpui-recording 1\n+0 41\n").is_err());
+    for line in ["soon 41", "soon", "+0 41"] {
+        assert_eq!(
+            Recording::parse(&format!("ptt-gpui-recording 1\n{line}\n")),
+            Err(RecordingError::BadLine(2))
+        );
+    }
 }
 
 #[test]
@@ -256,7 +259,7 @@ fn a_big5_pattern_that_ends_inside_a_character_is_not_masked() {
 }
 
 #[test]
-fn every_big5_lead_byte_takes_the_next_byte_as_its_trail() {
+fn every_big5_lead_byte_takes_a_trail_byte_after_it() {
     for lead in 0x81..=0xfe {
         for trail in *b"@~" {
             let character = [lead, trail];
@@ -322,8 +325,24 @@ fn text_right_after_a_lead_byte_without_its_trail_is_masked() {
 }
 
 #[test]
+fn a_lead_byte_after_a_lead_byte_without_its_trail_takes_the_next_trail() {
+    let bytes = b"\xa4\x81@";
+    assert_eq!(masked(b"@", bytes), (0, bytes.to_vec()));
+}
+
+#[test]
+fn text_right_after_a_cut_off_control_sequence_is_masked() {
+    for cut_off in [&b"\x1b[1\x18"[..], b"\x1b[1\x1a", b"\x1b[1\x1b[m"] {
+        assert_eq!(
+            masked(b"alice", &[cut_off, b"alice"].concat()),
+            (1, [cut_off, b"xxxxx"].concat())
+        );
+    }
+}
+
+#[test]
 fn control_sequences_are_not_masked() {
-    let bytes = b"\x1b[mary \x1b[1;31mary \x1b(Bob";
+    let bytes = b"\x1b[mary \x1b[1;31mary \x1b(Bob \x1b[1\x1b[31m";
     for pattern in [&b"mary"[..], b"31", b"Bob"] {
         assert_eq!(masked(pattern, bytes), (0, bytes.to_vec()));
     }
@@ -339,8 +358,24 @@ fn text_with_a_color_change_a_bell_or_a_telnet_command_inside_is_masked() {
 
 #[test]
 fn text_with_a_cursor_movement_inside_is_not_one_text() {
-    for movement in [&b"\r\n"[..], b"\t", b"\x1b[5;1H", b"\x1b[3C", b"\x1bM"] {
+    for movement in [
+        &b"\r\n"[..],
+        b"\t",
+        b"\x1b[5;1H",
+        b"\x1b[3C",
+        b"\x1b[1;24r",
+        b"\x1bM",
+        b"\x1b[\r1m",
+    ] {
         let bytes = [b"al", movement, b"ice"].concat();
+        assert_eq!(masked(b"alice", &bytes), (0, bytes));
+    }
+}
+
+#[test]
+fn text_with_a_broken_character_inside_is_not_one_text() {
+    for broken in [&b"\x80"[..], b"\xa4\x07"] {
+        let bytes = [b"al", broken, b"ice"].concat();
         assert_eq!(masked(b"alice", &bytes), (0, bytes));
     }
 }

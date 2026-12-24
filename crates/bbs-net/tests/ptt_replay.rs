@@ -69,7 +69,7 @@ fn ptt_replay_shows_its_usage_for_arguments_it_does_not_know() {
     for arguments in [
         &[][..],
         &["one.rec", "two.rec"],
-        &["--until", "one.rec"],
+        &["--until"],
         &["one.rec", "--at"],
         &["--at", "soon", "one.rec"],
         &["one.rec", "--out"],
