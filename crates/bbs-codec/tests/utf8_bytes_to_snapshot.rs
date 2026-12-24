@@ -59,10 +59,18 @@ fn bytes_that_are_not_utf8_show_a_replacement_each() {
 }
 
 #[test]
-fn an_escape_sequence_inside_a_character_breaks_it() {
+fn a_cursor_move_inside_a_character_breaks_it() {
     assert_snapshot(
         b"\xe4\x1b[1;3Hx",
         &["cursor 0,3", "00 text    |\u{fffd} x|"],
+    );
+}
+
+#[test]
+fn a_color_change_inside_a_character_colors_each_half_on_its_own() {
+    assert_snapshot(
+        b"\xe4\x1b[31m\xb8\x1b[32m\xad",
+        &["cursor 0,2", "00 text    |中|", "00 fg      |wg|"],
     );
 }
 
