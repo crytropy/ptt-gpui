@@ -125,7 +125,7 @@ impl Doorbell {
         if come_forward() {
             let _ = (&self.pipe).write_all(CAME_FORWARD);
             let _until_the_caller_hangs_up =
-                wait_for_bytes(&self.pipe, Instant::now() + LONGEST_SILENCE);
+                bytes_arrive_before(&self.pipe, Instant::now() + LONGEST_SILENCE);
         }
         unsafe { DisconnectNamedPipe(HANDLE(self.pipe.as_raw_handle())) }?;
         Ok(())
@@ -144,10 +144,8 @@ impl Doorbell {
                 }
                 _ => {}
             }
-            let rang = matches!(
-                wait_for_bytes(&self.pipe, Instant::now() + LONGEST_SILENCE),
-                Waited::Arrived
-            ) && (&self.pipe).read(&mut [0; RING.len()]).is_ok();
+            let rang = bytes_arrive_before(&self.pipe, Instant::now() + LONGEST_SILENCE)
+                && (&self.pipe).read(&mut [0; RING.len()]).is_ok();
             if rang {
                 return Ok(());
             }
@@ -156,24 +154,18 @@ impl Doorbell {
     }
 }
 
-enum Waited {
-    Arrived,
-    HungUp,
-    TimedOut,
-}
-
-fn wait_for_bytes(pipe: &File, deadline: Instant) -> Waited {
+fn bytes_arrive_before(pipe: &File, deadline: Instant) -> bool {
     let handle = HANDLE(pipe.as_raw_handle());
     loop {
         let mut available = 0;
         if unsafe { PeekNamedPipe(handle, None, 0, None, Some(&mut available), None) }.is_err() {
-            return Waited::HungUp;
+            return false;
         }
         if available > 0 {
-            return Waited::Arrived;
+            return true;
         }
         if Instant::now() >= deadline {
-            return Waited::TimedOut;
+            return false;
         }
         sleep(PAUSE_BETWEEN_KNOCKS);
     }
@@ -236,7 +228,7 @@ fn ring(pipe: &str, deadline: Instant) -> Result<(), Failure> {
     let _ = unsafe { AllowSetForegroundWindow(first_process) };
     door.write_all(RING).map_err(Failure::TryAgain)?;
     let mut answer = [0; CAME_FORWARD.len()];
-    let came_forward = matches!(wait_for_bytes(&door, deadline), Waited::Arrived)
+    let came_forward = bytes_arrive_before(&door, deadline)
         && door.read_exact(&mut answer).is_ok()
         && answer == CAME_FORWARD;
     if came_forward {
