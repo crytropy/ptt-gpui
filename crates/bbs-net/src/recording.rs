@@ -132,7 +132,6 @@ impl Recording {
         one_per_line(passages.iter().map(|passage| &passage.bytes[..]))
     }
 
-    /// Every distinct IPv4 address shown on screen, in order of first appearance.
     pub fn ipv4(&self) -> Vec<Ipv4Addr> {
         let passages = self.passages();
         let whole_and_in_pieces = passages.iter().flat_map(|Passage { bytes, .. }| {
