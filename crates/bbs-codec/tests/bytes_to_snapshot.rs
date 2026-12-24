@@ -509,6 +509,36 @@ fn a_reset_in_the_middle_of_a_color_sequence_clears_what_came_before() {
 }
 
 #[test]
+fn an_extended_color_changes_nothing_and_the_codes_around_it_still_apply() {
+    assert_snapshot(
+        b"\x1b[1;32m\x1b[38;5;196ma\x1b[48;5;0mb\x1b[38;2;255;0;7mc\x1b[31;48;2;5;7;0;44md",
+        &[
+            "cursor 0,4",
+            "00 text    |abcd|",
+            "00 fg      |gggr|",
+            "00 bg      |kkkb|",
+            "00 bold    |xxxx|",
+        ],
+    );
+}
+
+#[test]
+fn an_extended_color_cut_short_changes_nothing() {
+    assert_snapshot(
+        b"\x1b[32m\x1b[38;5ma\x1b[48;2;1;7mb\x1b[38mc",
+        &["cursor 0,3", "00 text    |abc|", "00 fg      |ggg|"],
+    );
+}
+
+#[test]
+fn an_underline_color_changes_nothing() {
+    assert_snapshot(
+        b"\x1b[32m\x1b[58;5;1ma\x1b[58;2;1;5;7mb",
+        &["cursor 0,2", "00 text    |ab|", "00 fg      |gg|"],
+    );
+}
+
+#[test]
 fn splitting_the_bytes_into_packets_anywhere_changes_nothing() {
     let page: &[u8] = b"\x1b[H\x1b[2J\x1b[1;37;44m\xa1\xb9 \xac\xdd\xaaO \x1b[0;5;7mPTT\x1b[m\r\n\
         \x1b[3;10H\x1b[32m\x83\xf6\xc7\x55\x1b[K\x1b[2A\x1b[4D\x9d\xde\ttab\x08X\

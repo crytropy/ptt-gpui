@@ -92,6 +92,7 @@ cargo run -p bbs-net --features replay --bin ptt-replay -- --at 13260 recordings
 - `--out <檔名>`：寫進檔案，不印出來。PowerShell 的 `>` 可能改掉編碼，存檔用這個。
 - 快照第一行是游標（列,欄，從 0 算起）；之後每列先印字（`text`），再印跟預設不一樣的樣式層：`fg`、`bg`、`bold`、`reverse`、`blink`。樣式層一個字母一格，所以全形字佔兩個字母，雙色字的兩個字母會不一樣。顏色字母是 `krgybmcw`（黑紅綠黃藍洋紅青白），大寫是亮色。
 - 不支援的控制序列會列在 stderr 的 `unsupported:` 後面。送到一半就斷掉的序列，還有被拒絕的捲動區域（不到兩列，例如 `ESC[3;3r`），不會列出來。
+- 256 色和全彩的色碼整組不理，只列代碼：`ESC[38;5;196m` 列成 `ESC[38m`。同一串裡的其他色碼照樣生效。
 
 程式裡用 `bbs-net` 的 `replay` 功能：`bbs_net::replay::replay` 和 `replay_until`。
 
