@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use bbs_app::close_prompt::ask_to_close;
 use bbs_app::fake_page::fake_page;
 use bbs_app::grid_view::GridView;
 use bbs_app::paint_plan::Visible;
@@ -40,14 +41,16 @@ pub enum Dialog {
     SiteForm,
     SiteRemoval,
     PastePrompt,
+    ClosePrompt,
 }
 
 impl Dialog {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Settings,
         Self::SiteForm,
         Self::SiteRemoval,
         Self::PastePrompt,
+        Self::ClosePrompt,
     ];
 
     fn open(self, window: &mut Window, cx: &mut App) {
@@ -56,19 +59,29 @@ impl Dialog {
             passwords: cx.new(|_| Passwords::default()),
             connect_to: None,
         };
-        if let Self::PastePrompt = self {
-            let focus = window.focused(cx).expect("the grid has the keyboard");
-            ask_to_leave_out(&['한'], focus, |_| {}, window, cx);
-            return;
-        }
-        access.open(FirstShown::Sites, window, cx);
-        let SettingsAccess {
-            store, passwords, ..
-        } = &access;
         match self {
-            Self::SiteForm => site_form::open(Some(Site::ptt()), store, passwords, window, cx),
-            Self::SiteRemoval => site_removal::ask(Site::ptt(), store, passwords, window, cx),
-            Self::Settings | Self::PastePrompt => {}
+            Self::Settings => access.open(FirstShown::Sites, window, cx),
+            Self::SiteForm => {
+                access.open(FirstShown::Sites, window, cx);
+                site_form::open(
+                    Some(Site::ptt()),
+                    &access.store,
+                    &access.passwords,
+                    window,
+                    cx,
+                );
+            }
+            Self::SiteRemoval => {
+                access.open(FirstShown::Sites, window, cx);
+                site_removal::ask(Site::ptt(), &access.store, &access.passwords, window, cx);
+            }
+            Self::PastePrompt => {
+                let focus = window.focused(cx).expect("the grid has the keyboard");
+                ask_to_leave_out(&['한'], focus, |_| {}, window, cx);
+            }
+            Self::ClosePrompt => {
+                ask_to_close(|_, _| {}, window, cx);
+            }
         }
     }
 }
