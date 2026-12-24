@@ -4,6 +4,7 @@ mod person_only;
 pub mod recording;
 #[cfg(feature = "replay")]
 pub mod replay;
+mod shown_text;
 mod ssh;
 mod ssh_endpoint;
 pub mod telnet;

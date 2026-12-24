@@ -162,31 +162,6 @@ fn answer_subnegotiation(body: &[u8], replies: &mut Vec<u8>) {
     }
 }
 
-/// For each byte of a raw downstream stream, whether it is text (`true`) or part
-/// of a telnet command (`false`). Both bytes of an escaped `IAC IAC` count as
-/// command bytes, so masking never touches them.
-pub(crate) fn text_bytes(stream: &[u8]) -> Vec<bool> {
-    let mut state = State::Data;
-    stream
-        .iter()
-        .map(|&byte| {
-            let (is_text, next) = match (state, byte) {
-                (State::Data, IAC) => (false, State::Command),
-                (State::Data, _) => (true, State::Data),
-                (State::Command, DO | DONT | WILL | WONT) => (false, State::Option(byte)),
-                (State::Command, SB) => (false, State::Subnegotiation),
-                (State::Command, _) | (State::Option(_), _) => (false, State::Data),
-                (State::Subnegotiation, IAC) => (false, State::SubnegotiationCommand),
-                (State::Subnegotiation, _) => (false, State::Subnegotiation),
-                (State::SubnegotiationCommand, SE) => (false, State::Data),
-                (State::SubnegotiationCommand, _) => (false, State::Subnegotiation),
-            };
-            state = next;
-            is_text
-        })
-        .collect()
-}
-
 pub fn escape_upstream(bytes: &[u8]) -> Vec<u8> {
     let mut escaped = Vec::with_capacity(bytes.len());
     for &byte in bytes {

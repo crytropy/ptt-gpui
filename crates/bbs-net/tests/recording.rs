@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use bbs_net::recording::{Chunk, Recording};
+use bbs_net::recording::{Chunk, Recording, RecordingError};
 
 fn chunk(ms: u64, bytes: &[u8]) -> Chunk {
     Chunk {
@@ -31,15 +31,58 @@ fn recording_text_parses_back() {
 }
 
 #[test]
+fn a_recording_with_an_empty_packet_parses_back() {
+    let recording = Recording {
+        chunks: vec![chunk(0, b"a"), chunk(7, b""), chunk(9, b"b")],
+    };
+    assert_eq!(Recording::parse(&recording.to_text()), Ok(recording));
+}
+
+#[test]
 fn recording_without_header_is_rejected() {
-    assert!(Recording::parse("0 41\n").is_err());
+    assert_eq!(
+        Recording::parse("0 41\n"),
+        Err(RecordingError::MissingHeader)
+    );
+}
+
+#[test]
+fn a_recording_of_another_format_version_is_rejected() {
+    for version in ["2", "10"] {
+        assert_eq!(
+            Recording::parse(&format!("ptt-gpui-recording {version}\n0 41\n")),
+            Err(RecordingError::MissingHeader)
+        );
+    }
 }
 
 #[test]
 fn recording_with_bad_hex_is_rejected() {
-    assert!(Recording::parse("ptt-gpui-recording 1\n0 4\n").is_err());
-    assert!(Recording::parse("ptt-gpui-recording 1\n0 zz\n").is_err());
-    assert!(Recording::parse("ptt-gpui-recording 1\nsoon 41\n").is_err());
+    for hex in ["4", "zz", "+1", "中a"] {
+        assert_eq!(
+            Recording::parse(&format!("ptt-gpui-recording 1\n0 {hex}\n")),
+            Err(RecordingError::BadLine(2))
+        );
+    }
+}
+
+#[test]
+fn a_bad_line_is_named_by_its_number_in_the_file() {
+    let error = Recording::parse("ptt-gpui-recording 1\n\n0 41\n0 zz\n").unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "recording line 4 is not `<millis> <hex>`"
+    );
+}
+
+#[test]
+fn recording_with_a_bad_time_is_rejected() {
+    for line in ["soon 41", "soon", "+0 41"] {
+        assert_eq!(
+            Recording::parse(&format!("ptt-gpui-recording 1\n{line}\n")),
+            Err(RecordingError::BadLine(2))
+        );
+    }
 }
 
 #[test]
@@ -107,7 +150,7 @@ fn ascii_text_equal_to_a_big5_trail_byte_is_not_masked() {
 }
 
 #[test]
-fn big5_pattern_must_start_and_end_on_character_boundaries() {
+fn a_big5_pattern_that_starts_inside_a_character_is_not_masked() {
     // a4 a4 a4 a4 is 中中; the pattern a4 a4 must match each whole 中, never
     // the trail of one plus the lead of the next.
     let mut recording = Recording {
@@ -196,4 +239,205 @@ fn mask_with_empty_pattern_changes_nothing() {
     };
     assert_eq!(recording.mask(b""), 0);
     assert_eq!(recording.chunks, vec![chunk(0, b"abc")]);
+}
+
+fn masked(pattern: &[u8], bytes: &[u8]) -> (usize, Vec<u8>) {
+    let mut recording = Recording {
+        chunks: vec![chunk(0, bytes)],
+    };
+    let matches = recording.mask(pattern);
+    (matches, recording.chunks.remove(0).bytes)
+}
+
+#[test]
+fn a_big5_pattern_that_ends_inside_a_character_is_not_masked() {
+    let two_characters = b"\xa4\xa4\xa5\xa4";
+    assert_eq!(
+        masked(b"\xa4\xa4\xa5", two_characters),
+        (0, two_characters.to_vec())
+    );
+}
+
+#[test]
+fn every_big5_lead_byte_takes_a_trail_byte_after_it() {
+    for lead in 0x81..=0xfe {
+        for trail in *b"@~" {
+            let character = [lead, trail];
+            assert_eq!(masked(&[trail], &character), (0, character.to_vec()));
+        }
+    }
+    assert_eq!(masked(b"@", b"\x80@"), (1, b"\x80x".to_vec()));
+}
+
+#[test]
+fn a_character_split_by_a_telnet_command_is_still_one_character() {
+    assert_eq!(
+        masked(b"\xa4\xa4", b"\xa4\xff\xf1\xa4"),
+        (1, b"x\xff\xf1x".to_vec())
+    );
+}
+
+#[test]
+fn text_right_after_a_two_color_character_is_masked() {
+    let two_color_character = b"\xa4\x1b[1;31m\xa4";
+    for text in [&b"alice"[..], b"203.0.113.7"] {
+        let hidden = b"x".repeat(text.len());
+        assert_eq!(
+            masked(text, &[two_color_character, text, b" ok"].concat()),
+            (1, [two_color_character, &hidden[..], b" ok"].concat())
+        );
+    }
+}
+
+#[test]
+fn both_halves_of_a_two_color_character_are_masked() {
+    assert_eq!(
+        masked(b"\xa4\xa4", b"\xa4\x1b[1;31m\xa4"),
+        (1, b"x\x1b[1;31mx".to_vec())
+    );
+}
+
+#[test]
+fn the_trail_byte_of_a_two_color_character_is_not_masked() {
+    let two_color_character_then_text = b"\xa4\x1b[31maLICE";
+    assert_eq!(
+        masked(b"aLICE", two_color_character_then_text),
+        (0, two_color_character_then_text.to_vec())
+    );
+}
+
+#[test]
+fn text_right_after_a_lead_byte_without_its_trail_is_masked() {
+    assert_eq!(
+        masked(b"203.0.113.7", b"\xa4203.0.113.7"),
+        (1, b"\xa4xxxxxxxxxxx".to_vec())
+    );
+    assert_eq!(
+        masked(
+            b"alice",
+            b"\xa4\x07alice \xa4\x1b[Kalice \xa4\x1b[1\xa4\xa4alice"
+        ),
+        (
+            3,
+            b"\xa4\x07xxxxx \xa4\x1b[Kxxxxx \xa4\x1b[1\xa4\xa4xxxxx".to_vec()
+        )
+    );
+}
+
+#[test]
+fn a_lead_byte_after_a_lead_byte_without_its_trail_takes_the_next_trail() {
+    let bytes = b"\xa4\x81@";
+    assert_eq!(masked(b"@", bytes), (0, bytes.to_vec()));
+}
+
+#[test]
+fn text_right_after_a_cut_off_control_sequence_is_masked() {
+    for cut_off in [&b"\x1b[1\x18"[..], b"\x1b[1\x1a", b"\x1b[1\x1b[m"] {
+        assert_eq!(
+            masked(b"alice", &[cut_off, b"alice"].concat()),
+            (1, [cut_off, b"xxxxx"].concat())
+        );
+    }
+}
+
+#[test]
+fn control_sequences_are_not_masked() {
+    let bytes = b"\x1b[mary \x1b[1;31mary \x1b(Bob \x1b[1\x1b[31m";
+    for pattern in [&b"mary"[..], b"31", b"Bob"] {
+        assert_eq!(masked(pattern, bytes), (0, bytes.to_vec()));
+    }
+}
+
+#[test]
+fn text_with_a_color_change_a_bell_or_a_telnet_command_inside_is_masked() {
+    assert_eq!(
+        masked(b"alice", b"al\x1b[1;31mi\x07c\xff\xf1e"),
+        (1, b"xx\x1b[1;31mx\x07x\xff\xf1x".to_vec())
+    );
+}
+
+#[test]
+fn text_with_a_cursor_movement_inside_is_not_one_text() {
+    for movement in [
+        &b"\r\n"[..],
+        b"\t",
+        b"\x1b[5;1H",
+        b"\x1b[3C",
+        b"\x1b[1;24r",
+        b"\x1bM",
+        b"\x1b[\r1m",
+    ] {
+        let bytes = [b"al", movement, b"ice"].concat();
+        assert_eq!(masked(b"alice", &bytes), (0, bytes));
+    }
+}
+
+#[test]
+fn text_with_a_broken_character_inside_is_not_one_text() {
+    for broken in [&b"\x80"[..], b"\xa4\x07"] {
+        let bytes = [b"al", broken, b"ice"].concat();
+        assert_eq!(masked(b"alice", &bytes), (0, bytes));
+    }
+}
+
+#[test]
+fn text_with_a_corrected_typo_is_masked() {
+    assert_eq!(
+        masked(b"alice", b"ax\x08 \x08lice ok"),
+        (1, b"xx\x08 \x08xxxx ok".to_vec())
+    );
+    assert_eq!(
+        masked(b"alice", b"alce\x08\x08ice ok"),
+        (1, b"xxce\x08\x08xxx ok".to_vec())
+    );
+}
+
+#[test]
+fn text_that_was_erased_again_is_masked() {
+    let erased = b"\x08 \x08".repeat(5);
+    assert_eq!(
+        masked(b"alice", &[b"alice", &erased[..], b"bob"].concat()),
+        (1, [b"xxxxx", &erased[..], b"bob"].concat())
+    );
+}
+
+#[test]
+fn text_that_loses_its_last_character_is_masked_once() {
+    assert_eq!(
+        masked(b"alice", b"alices\x08 \x08"),
+        (1, b"xxxxxs\x08 \x08".to_vec())
+    );
+}
+
+#[test]
+fn shown_text_has_no_control_sequences_and_a_new_line_after_each_cursor_movement() {
+    let recording = Recording {
+        chunks: vec![chunk(
+            0,
+            b"a\x1b[1;31mb\x1b[?2026hc\x1b[Kd\x1b7e\x1b[2;1Hf\r\ng\xa4\x1b[m\xa4x\x08h",
+        )],
+    };
+    assert_eq!(recording.shown_text(), b"abcde\nf\n\ng\xa4\xa4h");
+}
+
+#[test]
+fn masking_an_address_leaves_longer_addresses_alone() {
+    assert_eq!(
+        masked(
+            b"140.112.172.1",
+            b"140.112.172.11 from 140.112.172.1, not 2140.112.172.1"
+        ),
+        (
+            1,
+            b"140.112.172.11 from xxxxxxxxxxxxx, not 2140.112.172.1".to_vec()
+        )
+    );
+}
+
+#[test]
+fn an_address_next_to_digits_in_another_color_is_masked() {
+    assert_eq!(
+        masked(b"203.0.113.7", b"0:31\x1b[33m203.0.113.7\x1b[m12/15"),
+        (1, b"0:31\x1b[33mxxxxxxxxxxx\x1b[m12/15".to_vec())
+    );
 }
