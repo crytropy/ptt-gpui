@@ -79,6 +79,47 @@ fn closing_again_after_keeping_the_window_open_asks_again(cx: &mut TestAppContex
 }
 
 #[gpui::test]
+fn escape_keeps_the_window_open_and_closing_again_asks_again(cx: &mut TestAppContext) {
+    let site = site_sending(&[(0, b"hello")]);
+    let mut client = Client::open(ConnectOptions::new(site.endpoint()), cx);
+    client.wait_for_status(ConnectionStatus::Connected);
+    client.close_the_window();
+
+    client.press("escape");
+    client.pass(LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE);
+
+    assert!(client.window_is_open());
+    assert!(!client.shows(PROMPT));
+    client.cx.simulate_input("x");
+    site.wait_for_upstream(|bytes| bytes == b"x", TIMEOUT);
+    assert!(!client.close_the_window());
+    assert!(client.shows(PROMPT));
+}
+
+#[gpui::test]
+fn enter_closes_the_window_only_after_moving_to_that_button(cx: &mut TestAppContext) {
+    let site = site_sending(&[(0, b"hello")]);
+    let mut client = Client::open(ConnectOptions::new(site.endpoint()), cx);
+    client.wait_for_status(ConnectionStatus::Connected);
+    client.close_the_window();
+
+    client.press("enter");
+    client.pass(LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE);
+
+    assert!(client.window_is_open());
+    assert!(!client.shows(PROMPT));
+    client.cx.simulate_input("x");
+    site.wait_for_upstream(|bytes| bytes == b"x", TIMEOUT);
+
+    client.close_the_window();
+    for key in ["tab", "enter"] {
+        client.press(key);
+    }
+
+    assert!(!client.window_is_open());
+}
+
+#[gpui::test]
 fn closing_twice_asks_once(cx: &mut TestAppContext) {
     let site = site_sending(&[(0, b"hello")]);
     let mut client = Client::open(ConnectOptions::new(site.endpoint()), cx);

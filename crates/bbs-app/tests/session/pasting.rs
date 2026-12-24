@@ -7,13 +7,12 @@ use bbs_app::session::ConnectionStatus;
 use bbs_app::upstream::PAUSE_BETWEEN_PIECES;
 use bbs_net::ConnectOptions;
 use bbs_net::test_support::FakeServer;
-use gpui::{ClipboardItem, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, TestAppContext};
+use gpui::{ClipboardItem, Keystroke, Modifiers, TestAppContext};
 
-use crate::{Client, TIMEOUT, script, site_sending};
+use crate::{Client, LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE, TIMEOUT, script, site_sending};
 
 const LONG_ENOUGH_FOR_UNWANTED_BYTES: Duration = Duration::from_millis(200);
 const LONG_ENOUGH_TO_SEND_EVERYTHING: Duration = Duration::from_secs(60);
-const LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE: Duration = Duration::from_secs(1);
 const WHILE_A_DIALOG_IS_STILL_LEAVING: Duration = Duration::from_millis(100);
 
 impl Client<'_> {
@@ -24,27 +23,11 @@ impl Client<'_> {
         self.let_dialogs_move();
     }
 
-    fn press(&mut self, key: &'static str) {
-        let keystroke = Keystroke::parse(key).unwrap();
-        self.cx.simulate_event(KeyDownEvent {
-            keystroke: keystroke.clone(),
-            is_held: false,
-            prefer_character_input: false,
-        });
-        self.cx.simulate_event(KeyUpEvent { keystroke });
-        self.cx.run_until_parked();
-    }
-
     fn let_dialogs_move(&mut self) {
         self.cx.run_until_parked();
         if self.shows(PROMPT) {
             self.pass(LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE);
         }
-    }
-
-    fn pass(&mut self, time: Duration) {
-        self.cx.executor().advance_clock(time);
-        self.cx.run_until_parked();
     }
 
     fn keep_the_cursor_steady(&mut self) {

@@ -25,14 +25,15 @@ use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{FakeServer, RecordedPage, endpoint_at, login_recording};
 use bbs_screen::ScreenModel;
 use gpui::{
-    AnyView, AppContext, Context, Entity, IntoElement, Modifiers, ParentElement, Render, Styled,
-    TestAppContext, VisualTestContext, Window, div,
+    AnyView, AppContext, Context, Entity, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke,
+    Modifiers, ParentElement, Render, Styled, TestAppContext, VisualTestContext, Window, div,
 };
 use gpui_kit::base::Root;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const LONG_ENOUGH_TO_NOTICE_UNWANTED_ACTIVITY: Duration = Duration::from_millis(700);
 const LONG_ENOUGH_FOR_LATE_BYTES_TO_SHOW: u64 = 300;
+const LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE: Duration = Duration::from_secs(1);
 const IAC: u8 = 255;
 const DO: u8 = 253;
 const NAWS: u8 = 31;
@@ -159,6 +160,22 @@ impl<'a> Client<'a> {
         self.cx.run_until_parked();
         let place = self.cx.debug_bounds(button).expect(button);
         self.cx.simulate_click(place.center(), Modifiers::none());
+        self.cx.run_until_parked();
+    }
+
+    fn press(&mut self, key: &'static str) {
+        let keystroke = Keystroke::parse(key).unwrap();
+        self.cx.simulate_event(KeyDownEvent {
+            keystroke: keystroke.clone(),
+            is_held: false,
+            prefer_character_input: false,
+        });
+        self.cx.simulate_event(KeyUpEvent { keystroke });
+        self.cx.run_until_parked();
+    }
+
+    fn pass(&mut self, time: Duration) {
+        self.cx.executor().advance_clock(time);
         self.cx.run_until_parked();
     }
 
