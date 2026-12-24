@@ -631,6 +631,10 @@ fn the_cursor_stands_out_from_every_background() {
     }
 }
 
+fn cursor_colors(plan: &PaintPlan) -> Vec<Color> {
+    plan.cursor.iter().map(|(_, color)| *color).collect()
+}
+
 #[test]
 fn the_cursor_stands_out_from_a_block_that_fills_the_bottom_of_the_cell() {
     let white = foreground(Color::BrightWhite);
@@ -665,8 +669,11 @@ fn the_cursor_stands_out_from_a_block_that_fills_the_bottom_of_the_cell() {
 
         let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
 
-        let colors: Vec<Color> = plan.cursor.iter().map(|(_, color)| *color).collect();
-        assert_eq!(colors, expected, "on {character} in {style:?}");
+        assert_eq!(
+            cursor_colors(&plan),
+            expected,
+            "on {character} in {style:?}"
+        );
     }
 }
 
@@ -677,16 +684,27 @@ fn the_cursor_follows_each_color_of_a_two_colored_block() {
         at(0, 0),
         '█',
         foreground(Color::BrightWhite),
+        foreground(Color::Blue),
+    );
+
+    let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
+
+    assert_eq!(cursor_colors(&plan), [Color::Black, Color::BrightWhite]);
+}
+
+#[test]
+fn the_cursor_ignores_the_half_of_a_block_that_is_blinked_out() {
+    let mut model = ScreenModel::new();
+    model.put_wide(
+        at(0, 0),
+        '█',
+        foreground(Color::BrightWhite),
         blinking(foreground(Color::BrightWhite)),
     );
 
-    let shown = plan_of(&model, METRICS, Visible::EVERYTHING);
-    let hidden = plan_of(&model, METRICS, BLINKING_TEXT_HIDDEN);
+    let plan = plan_of(&model, METRICS, BLINKING_TEXT_HIDDEN);
 
-    let colors =
-        |plan: &PaintPlan| -> Vec<Color> { plan.cursor.iter().map(|(_, color)| *color).collect() };
-    assert_eq!(colors(&shown), [Color::Black, Color::Black]);
-    assert_eq!(colors(&hidden), [Color::Black, Color::BrightWhite]);
+    assert_eq!(cursor_colors(&plan), [Color::Black, Color::BrightWhite]);
 }
 
 #[test]
