@@ -254,6 +254,38 @@ fn single_lines_join_without_gaps_across_cells_and_rows() {
 }
 
 #[test]
+fn heavy_lines_join_without_gaps_across_cells_and_rows() {
+    let mut model = ScreenModel::new();
+    for (row, text) in ["━━", "┃┃", "┃┃"].into_iter().enumerate() {
+        put_wide_text(&mut model, at(row, 0), text, Style::default());
+    }
+
+    let plan = plan_of(&model, TINY_METRICS, Visible::EVERYTHING);
+
+    assert_eq!(
+        filled_pixels(&plan, 12, 15),
+        [
+            "............",
+            "############",
+            "############",
+            "############",
+            "............",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+        ]
+    );
+    assert_eq!(plan.text_runs, []);
+}
+
+#[test]
 fn double_lines_join_without_gaps_and_keep_their_hollow_middle() {
     let mut model = ScreenModel::new();
     for (row, text) in ["╔╦╗", "╠╬╣", "╚╩╝"].into_iter().enumerate() {
