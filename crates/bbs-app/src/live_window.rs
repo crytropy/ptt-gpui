@@ -146,7 +146,7 @@ impl LiveWindow {
         if self.close_prompt.is_none() {
             let this = cx.weak_entity();
             self.close_prompt = Some(ask_to_close(
-                move |_, cx| {
+                move |cx| {
                     let _ = this.update(cx, |this, _| this.close_prompt = None);
                 },
                 window,
