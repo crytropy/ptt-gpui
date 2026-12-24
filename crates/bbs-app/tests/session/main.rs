@@ -257,8 +257,12 @@ fn a_hang_up_is_shown_and_leaves_the_last_page_in_place(cx: &mut TestAppContext)
     let site = site_sending(&[(0, b"last page")]);
     let mut client = Client::open(ConnectOptions::new(site.endpoint()), cx);
     client.wait_for_page_with("last page");
+    assert!(client.shows("ws.ptt.cc"));
+    assert!(client.shows("已連線"));
     site.hang_up();
     client.wait_for_status(ConnectionStatus::Disconnected);
+    assert!(client.shows("已斷線"));
+    assert!(!client.shows("已連線"));
     assert!(client.offers_to_reconnect());
     assert!(client.page().contains("last page"));
 }
@@ -271,6 +275,7 @@ fn an_unreachable_site_is_shown(cx: &mut TestAppContext) {
         .unwrap();
     let mut client = Client::open(ConnectOptions::new(endpoint_at(nobody_listens_here)), cx);
     client.wait_for_status(ConnectionStatus::Unreachable);
+    assert!(client.shows("連不上站台"));
     assert!(client.offers_to_reconnect());
 }
 
@@ -281,6 +286,7 @@ fn a_site_that_never_answers_is_given_up(cx: &mut TestAppContext) {
         .connect_timeout(Duration::from_millis(500));
     let mut client = Client::open(options, cx);
     assert_eq!(client.status(), ConnectionStatus::Connecting);
+    assert!(client.shows("連線中…"));
     assert!(!client.offers_to_reconnect());
     client.wait_for_status(ConnectionStatus::Unreachable);
     assert!(client.offers_to_reconnect());

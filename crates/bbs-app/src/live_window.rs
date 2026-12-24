@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, KeyBinding,
-    ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px,
+    App, AppContext, Context, Div, Entity, Focusable, InteractiveElement, IntoElement, KeyBinding,
+    ParentElement, Render, SharedString, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_kit::component::{
     Disableable, Sizable, WindowExt,
@@ -365,8 +365,8 @@ impl LiveWindow {
         let grid = self.grid.read(cx);
         let (notice, is_composing) = (grid.not_sent_notice(), grid.is_composing());
         let host = session.site().host().to_owned();
-        status_bar(status_text(status))
-            .left(div().max_w(px(LONGEST_HOST)).truncate().child(host))
+        status_bar(named(status_text(status)))
+            .left(named(host).max_w(px(LONGEST_HOST)).truncate())
             .when(self.offers_the_password(cx), |bar| {
                 bar.left(
                     Button::new(SEND_PASSWORD_BUTTON)
@@ -456,6 +456,12 @@ impl Render for LiveWindow {
             )
             .child(self.status_bar(cx))
     }
+}
+
+fn named(text: impl Into<SharedString>) -> Div {
+    let text = text.into();
+    let name = text.clone();
+    div().debug_selector(move || name.to_string()).child(text)
 }
 
 fn status_text(status: ConnectionStatus) -> &'static str {
