@@ -1,6 +1,7 @@
 mod sites;
 
 use std::fs;
+use std::net::TcpListener;
 use std::path::PathBuf;
 
 use bbs_app::{
@@ -19,6 +20,7 @@ use bbs_app::{
     typing_trial::TypingTrial,
 };
 use bbs_net::ConnectOptions;
+use bbs_net::recording::Recording;
 use bbs_net::test_support::FakeServer;
 use gpui::{AppContext, Entity, Focusable, Modifiers, TestAppContext, VisualTestContext, px, size};
 use gpui_kit::base::Root;
@@ -420,46 +422,90 @@ fn a_file_broken_or_deleted_meanwhile_does_not_take_the_settings_away(cx: &mut T
     }
 }
 
+fn wait(cx: &mut TestAppContext, done: impl Fn(&mut TestAppContext) -> bool) -> bool {
+    for _ in 0..1000 {
+        cx.run_until_parked();
+        if done(cx) {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    false
+}
+
+fn listener_and_its_site() -> (TcpListener, Site) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let address = format!("wss://{}/bbs", listener.local_addr().unwrap());
+    (listener, Site::websocket(&address).unwrap())
+}
+
+struct AfterTheFirstConnection {
+    server: FakeServer,
+    store: Entity<SettingsStore>,
+    session: Entity<Session>,
+}
+
+impl AfterTheFirstConnection {
+    fn to(site: Site, cx: &mut TestAppContext) -> Self {
+        cx.executor().allow_parking();
+        let server = FakeServer::start(Recording { chunks: vec![] });
+        let store = cx.new(|_| {
+            SettingsStore::unsaved(Settings {
+                sites: vec![site.clone()],
+                ..Settings::default()
+            })
+        });
+        let destination = Destination {
+            options: ConnectOptions::new(server.endpoint()),
+            site,
+        };
+        let session = cx.new(|cx| Session::start(destination, cx));
+        cx.update(|cx| next_connection_follows(&session, &store, cx));
+        let can_reconnect = |cx: &mut TestAppContext| {
+            session.read_with(cx, |session, _| session.status().can_reconnect())
+        };
+        assert!(wait(cx, can_reconnect));
+        Self {
+            server,
+            store,
+            session,
+        }
+    }
+
+    fn change_site(&self, from: &Site, to: &Site, cx: &mut TestAppContext) {
+        self.store.update(cx, |store, cx| {
+            store.change(|settings| settings.put_site(Some(from), to.clone()), cx);
+        });
+        cx.run_until_parked();
+    }
+
+    fn reconnect(&self, cx: &mut TestAppContext) {
+        self.session.update(cx, |session, cx| session.reconnect(cx));
+    }
+}
+
 #[gpui::test]
 fn a_new_address_waits_for_the_person_to_reconnect(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
-    let first = FakeServer::start(bbs_net::recording::Recording { chunks: vec![] });
-    let second = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    second.set_nonblocking(true).unwrap();
-    let address = format!("wss://{}/bbs", second.local_addr().unwrap());
-
-    let store = cx.new(|_| SettingsStore::open(None));
-    let destination = Destination {
-        options: ConnectOptions::new(first.endpoint()),
-        site: Site::ptt(),
-    };
-    let session = cx.new(|cx| Session::start(destination, cx));
-    cx.update(|cx| next_connection_follows(&session, &store, cx));
-    let wait = |cx: &mut TestAppContext, done: &dyn Fn(&mut TestAppContext) -> bool| {
-        for _ in 0..1000 {
-            cx.run_until_parked();
-            if done(cx) {
-                return true;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        false
-    };
-    let can_reconnect = |cx: &mut TestAppContext| {
-        session.read_with(cx, |session, _| session.status().can_reconnect())
-    };
-    assert!(wait(cx, &can_reconnect));
-
-    store.update(cx, |store, cx| {
-        let site = Site::websocket(&address).unwrap();
-        store.change(|settings| settings.put_site(Some(&Site::ptt()), site), cx);
-    });
-    cx.run_until_parked();
+    let (second, site) = listener_and_its_site();
+    let started = AfterTheFirstConnection::to(Site::ptt(), cx);
+    started.change_site(&Site::ptt(), &site, cx);
     std::thread::sleep(std::time::Duration::from_millis(200));
     cx.run_until_parked();
     assert!(second.accept().is_err());
 
-    session.update(cx, |session, cx| session.reconnect(cx));
-    assert!(wait(cx, &|_| second.accept().is_ok()));
-    assert_eq!(first.connection_count(), 1);
+    started.reconnect(cx);
+    assert!(wait(cx, |_| second.accept().is_ok()));
+    assert_eq!(started.server.connection_count(), 1);
+}
+
+#[gpui::test]
+fn an_address_changed_and_changed_back_is_the_one_connected_to(cx: &mut TestAppContext) {
+    let [(first, listed), (second, tried)] = [(); 2].map(|()| listener_and_its_site());
+    let started = AfterTheFirstConnection::to(listed.clone(), cx);
+    started.change_site(&listed, &tried, cx);
+    started.change_site(&tried, &listed, cx);
+    started.reconnect(cx);
+    assert!(wait(cx, |_| first.accept().is_ok()));
+    assert!(second.accept().is_err());
 }
