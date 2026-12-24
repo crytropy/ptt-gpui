@@ -43,6 +43,7 @@ enum State {
     Escape,
     EscapeWithIntermediates,
     ControlSequence,
+    PrivateControlSequence,
     IgnoredString {
         interrupted: Line,
     },
@@ -98,14 +99,17 @@ impl Reader {
                 self.state = State::Text;
                 self.end_passage();
             }
-            (State::Escape | State::EscapeWithIntermediates, _) => {
-                self.give_up_held_lead();
-                self.state = State::Text;
+            (State::ControlSequence, b'0'..=b'9' | b';') => {}
+            (State::ControlSequence | State::PrivateControlSequence, 0x20..=0x3F) => {
+                self.state = State::PrivateControlSequence;
             }
-            (State::ControlSequence, 0x20..=0x3F) => {}
             (State::ControlSequence, _) => {
                 self.state = State::Text;
                 self.finish_control_sequence(byte);
+            }
+            (State::Escape | State::EscapeWithIntermediates | State::PrivateControlSequence, _) => {
+                self.give_up_held_lead();
+                self.state = State::Text;
             }
         }
     }

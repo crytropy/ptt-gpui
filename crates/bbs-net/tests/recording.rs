@@ -360,6 +360,26 @@ fn text_around_an_escape_sequence_with_an_intermediate_byte_is_masked() {
 }
 
 #[test]
+fn text_after_a_lead_byte_and_a_private_control_sequence_is_masked() {
+    for sequence in [&b"\x1b[>4m"[..], b"\x1b[4>m", b"\x1b[1 m"] {
+        assert_eq!(
+            masked(b"alice", &[b"\xa4", sequence, b"alice"].concat()),
+            (1, [b"\xa4", sequence, b"xxxxx"].concat())
+        );
+    }
+}
+
+#[test]
+fn text_around_a_private_control_sequence_is_masked() {
+    for sequence in [&b"\x1b[?5C"[..], b"\x1b[>1H", b"\x1b[1 A"] {
+        assert_eq!(
+            masked(b"alice", &[b"al", sequence, b"ice"].concat()),
+            (1, [b"xx", sequence, b"xxx"].concat())
+        );
+    }
+}
+
+#[test]
 fn text_with_a_color_change_a_bell_or_a_telnet_command_inside_is_masked() {
     assert_eq!(
         masked(b"alice", b"al\x1b[1;31mi\x07c\xff\xf1e"),
