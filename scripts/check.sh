@@ -13,7 +13,7 @@ fail() {
 new_lines_of_code() {
   local code=('*.rs' '*.ps1' '*.py' '*.sh')
   {
-    git diff --no-ext-diff --no-color --src-prefix=a/ --dst-prefix=b/ -U0 -M --merge-base origin/main -- "${code[@]}"
+    git diff --no-ext-diff --no-color --src-prefix=a/ --dst-prefix=b/ -U0 -M --merge-base origin/main -- "${code[@]}" || exit 1
     git ls-files -z --others --exclude-standard -- "${code[@]}" | while IFS= read -r -d '' file; do
       git diff --no-ext-diff --no-color --src-prefix=a/ --dst-prefix=b/ -U0 --no-index -- /dev/null "$file" || true
     done

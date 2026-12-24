@@ -172,7 +172,7 @@ V-01、V-02、V-03 是生死題：任何一題三**輪**後仍「不行」，就
 
 **輪**的定義：第一輪直接做；第二輪先查資料（不論有沒有查到）再試第二種做法；第三輪總結前兩種再試第三種。查資料先看 zed-industries/gpui 和 longbridge/gpui-kit 的 issue、討論、範例、原始碼。
 
-**量測**：量 V-04、V-10 時把 `gpui`、`gpui_platform`、`gpui_renderer_wgpu`、`ttf-parser` 在 dev profile 設成 `opt-level = 3`，避免誤判幀率。
+**量測**：量 V-04、V-10 時把 `gpui`、`gpui_platform`、`gpui_platform_windows`、`gpui_renderer_d3d11`、`ttf-parser` 在 dev profile 設成 `opt-level = 3`，避免誤判幀率。
 
 **驗證報告**：總覽放 `docs/validation-report.md`，各題依主題分章放 `docs/validation-report/`；截圖放 `docs/validation/`。
 
@@ -204,7 +204,7 @@ V-01、V-02、V-03 是生死題：任何一題三**輪**後仍「不行」，就
 
 CI：`cargo fmt`、`clippy`、單元測試跑在 Windows runner。
 
-這個 repo 目前沒有程式碼，所以沒有既有的測試可以參考。
+加測試前先看既有的：位元組進、快照出在 `crates/bbs-codec/tests/bytes_to_snapshot.rs`，編碼方向在同一個資料夾的 `text_to_bytes.rs`，按鍵對應在 `crates/bbs-app/tests/keys.rs`，重播錄製檔在 `crates/bbs-net/tests/replay.rs`，**格子畫面**截圖在 `crates/bbs-app/tests/screenshot.rs`。
 
 ## Out of Scope
 
