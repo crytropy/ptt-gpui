@@ -19,6 +19,7 @@ use bbs_app::live_window::{LiveWindow, RECONNECT_BUTTON};
 use bbs_app::mouse_selection;
 use bbs_app::session::{ConnectionStatus, Session};
 use bbs_app::site::Site;
+use bbs_codec::Decoder;
 use bbs_net::ConnectOptions;
 use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{FakeServer, RecordedPage, endpoint_at, login_recording};
@@ -131,6 +132,19 @@ impl<'a> Client<'a> {
 
     fn wait_for_page_with(&mut self, text: &str) {
         self.wait_until(text, |client| client.page().contains(text));
+    }
+
+    fn page_gets(&mut self, bytes: &[u8]) {
+        let model = self
+            .session
+            .read_with(self.cx, |session, _| session.model().clone());
+        model.update(self.cx, |model, cx| {
+            for event in Decoder::new().decode(bytes) {
+                model.apply(event);
+            }
+            cx.notify();
+        });
+        self.cx.run_until_parked();
     }
 
     fn keep_running_for(&mut self, duration: Duration) {

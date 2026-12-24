@@ -371,12 +371,12 @@ fn typing_before_the_password_stops_the_login(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn composing_before_the_account_stops_the_login(cx: &mut TestAppContext) {
-    let server = asking_for_both_then("");
+    let server = site_sending(&[(0, b"hello")]);
     let mut started = Started::at(&server, cx);
+    started.client.wait_for_page_with("hello");
     started.compose();
-    started
-        .client
-        .wait_until("a login page", |client| client.page().contains("以 guest"));
+    started.client.page_gets(&big5(ACCOUNT_PROMPT));
+    assert!(started.client.page().contains("請輸入代號"));
     started.sends_nothing_after(&server, b"");
 }
 

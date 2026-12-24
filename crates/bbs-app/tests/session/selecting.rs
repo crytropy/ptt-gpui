@@ -1,5 +1,4 @@
 use bbs_app::{grid_placement::GridPlacement, grid_view::GRID};
-use bbs_codec::Decoder;
 use bbs_net::ConnectOptions;
 use bbs_net::test_support::FakeServer;
 use bbs_screen::{Position, Selection};
@@ -47,19 +46,6 @@ impl Client<'_> {
         self.mouse_down(from);
         self.mouse_move(to);
         self.mouse_up(to);
-    }
-
-    fn page_gets(&mut self, bytes: &[u8]) {
-        let model = self
-            .session
-            .read_with(self.cx, |session, _| session.model().clone());
-        model.update(self.cx, |model, cx| {
-            for event in Decoder::new().decode(bytes) {
-                model.apply(event);
-            }
-            cx.notify();
-        });
-        self.cx.run_until_parked();
     }
 
     fn selection(&self) -> Option<Selection> {
