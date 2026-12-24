@@ -74,7 +74,10 @@ impl SettingsFile {
 
     fn load_if_changed(&mut self) -> Result<Option<(Settings, Option<Problem>)>, Problem> {
         let text = match fs::read_to_string(&self.path) {
-            Ok(text) if self.last_seen.as_ref() == Some(&text) => return Ok(None),
+            Ok(text) if self.last_seen.as_ref() == Some(&text) => {
+                self.is_broken = toml::from_str::<Settings>(&text).is_err();
+                return Ok(None);
+            }
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             Err(error) => {

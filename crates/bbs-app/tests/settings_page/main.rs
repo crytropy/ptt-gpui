@@ -15,7 +15,7 @@ use bbs_app::{
     session::Session,
     settings::Settings,
     settings_page::{PROBLEM, SETTINGS_BUTTON, SITES_BUTTON},
-    settings_store::SettingsStore,
+    settings_store::{Problem, SettingsStore},
     site::{ConnectionKind, Encoding, Site},
     typing_trial::TypingTrial,
 };
@@ -423,13 +423,15 @@ fn a_file_corrected_by_hand_meanwhile_is_used_and_not_set_aside(cx: &mut TestApp
         windows.stores[0].read_with(cx, |store, _| assert!(store.problem().is_some()));
         let corrected = "[[sites]]\naddress = \"wss://example.invalid\"";
         fs::write(&windows.path, corrected).unwrap();
-        windows.change(0, |settings| settings.palette = Palette::Vga, cx);
-        let expected = Settings {
-            palette: Palette::Vga,
+        let mut expected = Settings {
             sites: vec![Site::websocket("wss://example.invalid").unwrap()],
             ..Settings::default()
         };
-        windows.assert_saved_and_shown(0, &expected, cx);
+        for palette in [Palette::default(), Palette::Vga] {
+            windows.change(0, |settings| settings.palette = palette, cx);
+            expected.palette = palette;
+            windows.assert_saved_and_shown(0, &expected, cx);
+        }
         let set_aside = windows.path.with_file_name("settings.broken.toml");
         assert!(!set_aside.exists(), "{broken}");
     }
@@ -453,6 +455,48 @@ fn a_file_broken_or_deleted_meanwhile_does_not_take_the_settings_away(cx: &mut T
         let set_aside = windows.path.with_file_name("settings.broken.toml");
         assert_eq!(fs::read_to_string(set_aside).ok().as_deref(), broken);
     }
+}
+
+#[gpui::test]
+fn a_change_that_could_not_be_saved_is_saved_with_the_next_one(cx: &mut TestAppContext) {
+    let windows = TwoWindows::on(None, cx);
+    windows.change(0, |settings| settings.cursor_blinks = false, cx);
+    let in_the_way = windows.path.with_file_name("settings.toml.new");
+    fs::create_dir(&in_the_way).unwrap();
+    windows.change(0, |settings| settings.palette = Palette::Vga, cx);
+    let problem = windows.stores[0].read_with(cx, |store, _| store.problem());
+    assert_eq!(problem, Some(Problem::NotSaved));
+
+    fs::remove_dir(&in_the_way).unwrap();
+    windows.change(0, |settings| settings.font.size = Some(18), cx);
+    let mut expected = Settings {
+        cursor_blinks: false,
+        palette: Palette::Vga,
+        ..Settings::default()
+    };
+    expected.font.size = Some(18);
+    windows.assert_saved_and_shown(0, &expected, cx);
+}
+
+#[gpui::test]
+fn a_file_that_could_not_be_read_for_a_moment_is_not_set_aside(cx: &mut TestAppContext) {
+    let windows = TwoWindows::on(Some("cursor_blinks = false"), cx);
+    let elsewhere = windows.path.with_file_name("elsewhere.toml");
+    fs::rename(&windows.path, &elsewhere).unwrap();
+    fs::create_dir(&windows.path).unwrap();
+    windows.change(0, |settings| settings.cursor_blinks = false, cx);
+    fs::remove_dir(&windows.path).unwrap();
+    fs::rename(&elsewhere, &windows.path).unwrap();
+
+    windows.change(0, |settings| settings.palette = Palette::Vga, cx);
+    let expected = Settings {
+        cursor_blinks: false,
+        palette: Palette::Vga,
+        ..Settings::default()
+    };
+    windows.assert_saved_and_shown(0, &expected, cx);
+    let set_aside = windows.path.with_file_name("settings.broken.toml");
+    assert!(!set_aside.exists());
 }
 
 fn wait(cx: &mut TestAppContext, done: impl Fn(&mut TestAppContext) -> bool) -> bool {
