@@ -1,8 +1,8 @@
-use std::{ops::RangeInclusive, time::Duration};
+use std::ops::RangeInclusive;
 
 use bbs_codec::Decoder;
 use bbs_net::{recording::Recording, telnet::TelnetFilter};
-use bbs_screen::{COLUMNS, ROWS, ScreenEvent, ScreenModel};
+use bbs_screen::{COLUMNS, ROWS, ScreenModel};
 
 use crate::{
     grid_view::{INITIAL_HEIGHT, INITIAL_WIDTH},
@@ -51,9 +51,7 @@ pub struct Stage {
 impl Stage {
     pub fn play(&mut self, step: &Step) {
         for event in self.decoder.decode(&step.bytes) {
-            if !matches!(event, ScreenEvent::Unsupported(_)) {
-                self.page.apply(event);
-            }
+            self.page.apply(event);
         }
     }
 }
@@ -195,7 +193,8 @@ fn recorded_packets() -> Vec<(u64, Vec<u8>)> {
     let recording = Recording::parse(LOGIN_RECORDING).expect("the recording is readable");
     let mut filter = TelnetFilter::new();
     recording
-        .chunks_until(Duration::MAX)
+        .chunks
+        .iter()
         .map(|chunk| {
             let bytes = filter.feed(&chunk.bytes).downstream_data;
             (chunk.at.as_millis() as u64, bytes)
