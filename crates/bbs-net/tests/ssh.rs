@@ -406,6 +406,29 @@ fn an_ssh_connection_ends_when_its_recording_cannot_be_created() {
 }
 
 #[test]
+fn each_host_key_is_remembered_for_its_own_host_and_port() {
+    let known_hosts = known_hosts_file("two-sites");
+    for key in [HostKey::First, HostKey::Second] {
+        let server = FakeSshServer::start(key, LogIn::WithNone, b"welcome");
+        let mut connection =
+            connect(ConnectOptions::new(server.endpoint("bbsu")).known_hosts(&known_hosts));
+
+        receive_until(
+            &mut connection.incoming,
+            |bytes| bytes == b"welcome",
+            TIMEOUT,
+        );
+
+        let learned = std::fs::read_to_string(&known_hosts).unwrap();
+        let site = format!("[127.0.0.1]:{} ssh-ed25519 ", server.port());
+        assert!(
+            learned.lines().any(|line| line.starts_with(&site)),
+            "{site}: {learned}"
+        );
+    }
+}
+
+#[test]
 fn the_first_host_key_is_remembered_and_a_changed_one_is_refused() {
     let known_hosts = known_hosts_file("changed-key");
     let first = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"one");
@@ -417,14 +440,12 @@ fn the_first_host_key_is_remembered_and_a_changed_one_is_refused() {
 
     let second = FakeSshServer::start(HostKey::Second, LogIn::WithNone, b"two");
     let learned = std::fs::read_to_string(&known_hosts).unwrap();
-    std::fs::write(
-        &known_hosts,
-        learned.replace(
-            &format!("]:{} ", first.port()),
-            &format!("]:{} ", second.port()),
-        ),
-    )
-    .unwrap();
+    let moved_to_second = learned.replace(
+        &format!("]:{} ", first.port()),
+        &format!("]:{} ", second.port()),
+    );
+    assert_ne!(moved_to_second, learned);
+    std::fs::write(&known_hosts, moved_to_second).unwrap();
 
     let refused = connect(ConnectOptions::new(second.endpoint("bbsu")).known_hosts(&known_hosts));
     drop(refused.incoming);
