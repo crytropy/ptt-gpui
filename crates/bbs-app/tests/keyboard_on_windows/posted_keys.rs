@@ -1,13 +1,15 @@
 use std::cell::Cell;
+use std::marker::PhantomData;
 use std::rc::Rc;
 use std::time::Duration;
 
 use bbs_app::live_window::{LiveWindow, Paste};
+use bbs_app::mouse_selection::CopySelection;
 use bbs_net::recording::Recording;
 use bbs_net::test_support::FakeServer;
 use gpui::{
-    AppContext, AsyncApp, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
-    Styled, Window, div,
+    Action, AppContext, AsyncApp, Context, Entity, InteractiveElement, IntoElement, ParentElement,
+    Render, Styled, Window, div,
 };
 use windows::Win32::UI::Input::Ime::ImmGetContext;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -148,7 +150,7 @@ fn reserved_keys() -> Vec<Press> {
             }
         }
     }
-    keys.retain(|key| !paste_shortcuts().contains(key));
+    keys.retain(|key| !paste_shortcuts().contains(key) && !copy_shortcuts().contains(key));
     keys
 }
 
@@ -159,40 +161,62 @@ fn paste_shortcuts() -> [Press; 2] {
     ]
 }
 
-struct SeesPasteInsteadOfTheLiveWindow {
-    live: Entity<LiveWindow>,
-    pastes: Rc<Cell<usize>>,
+fn copy_shortcuts() -> [Press; 2] {
+    [
+        (VK_C, vec![VK_CONTROL, VK_SHIFT]),
+        (VK_INSERT, vec![VK_CONTROL]),
+    ]
 }
 
-impl Render for SeesPasteInsteadOfTheLiveWindow {
+struct SeesTheActionInsteadOfTheLiveWindow<A> {
+    live: Entity<LiveWindow>,
+    seen: Rc<Cell<usize>>,
+    action: PhantomData<A>,
+}
+
+impl<A: Action> Render for SeesTheActionInsteadOfTheLiveWindow<A> {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let pastes = self.pastes.clone();
+        let seen = self.seen.clone();
         div()
             .size_full()
-            .capture_action(move |_: &Paste, _, cx| {
+            .capture_action(move |_: &A, _, cx| {
                 cx.stop_propagation();
-                pastes.set(pastes.get() + 1);
+                seen.set(seen.get() + 1);
             })
             .child(self.live.clone())
     }
 }
 
-pub async fn paste_shortcuts_paste_and_send_no_key(cx: &mut AsyncApp) {
+async fn assert_only_dispatch<A: Action>(shortcuts: [Press; 2], cx: &mut AsyncApp) {
     let site = FakeServer::start(Recording::default());
     let session = connected_session(&site, cx).await;
-    let pastes = Rc::new(Cell::new(0));
-    let seen = pastes.clone();
+    let seen = Rc::new(Cell::new(0));
+    let seeing = seen.clone();
     let window = TestWindow::open_hidden(cx, |window, cx| {
         let live = cx.new(|cx| LiveWindow::new(session, window, cx));
-        cx.new(|_| SeesPasteInsteadOfTheLiveWindow { live, pastes: seen })
+        cx.new(|_| SeesTheActionInsteadOfTheLiveWindow::<A> {
+            live,
+            seen: seeing,
+            action: PhantomData,
+        })
     })
     .await;
-    for (index, (key, held)) in paste_shortcuts().into_iter().enumerate() {
+    for (index, (key, held)) in shortcuts.into_iter().enumerate() {
         window.post(key, &held);
-        wait_until("paste", cx, |_| pastes.get() == index + 1).await;
+        let what = format!("{} after {key:?} with {held:?}", A::name_for_type());
+        wait_until(&what, cx, |_| seen.get() == index + 1).await;
     }
     assert_sent(&window, &site, &[((VK_RETURN, vec![]), b"\r")], cx).await;
+}
+
+pub async fn paste_shortcuts_paste_and_send_no_key(cx: &mut AsyncApp) {
+    assert_only_dispatch::<Paste>(paste_shortcuts(), cx).await;
     println!("both paste shortcuts paste");
+}
+
+pub async fn copy_shortcuts_copy_and_send_no_key(cx: &mut AsyncApp) {
+    assert_only_dispatch::<CopySelection>(copy_shortcuts(), cx).await;
+    println!("both copy shortcuts copy");
 }
 
 pub async fn reserved_keys_send_nothing(cx: &mut AsyncApp) {
