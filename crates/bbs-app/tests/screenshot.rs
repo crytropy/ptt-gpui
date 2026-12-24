@@ -677,6 +677,39 @@ fn the_grid_is_drawn_with_the_chosen_palette_and_font_size() {
     assert_eq!(page.image.get_pixel(left, top).0, CAMPBELL_BLUE);
 }
 
+fn fake_page_in_font(test: &str, family: &str) -> Screenshot {
+    let name = format!("{test}-{}", family.replace(' ', "-"));
+    let settings = file_for_the_test(
+        &format!("{name}.toml"),
+        &format!("[font]\nfamily = \"{family}\"\n"),
+    );
+    let window = resized("960x720", "1", 12, 27);
+    take_screenshot(&name, &window, &["--settings", &settings])
+}
+
+#[test]
+fn a_chosen_font_is_drawn_in_the_same_cells() {
+    let (row, letter, blank_after_it) = (11, 11, 12);
+    let bundled = fake_page_in_font("chosen-font", "Sarasa Mono TC");
+    let chosen = fake_page_in_font("chosen-font", "Arial");
+    assert!(chosen.has_ink(row, letter..letter + 1));
+    assert!(!chosen.pixels(row, letter).eq(bundled.pixels(row, letter)));
+    assert!(!chosen.has_ink(row, blank_after_it..blank_after_it + 1));
+    for column in 0..10 {
+        assert!(
+            chosen.pixels(5, column).eq(bundled.pixels(5, column)),
+            "border in column {column}"
+        );
+    }
+}
+
+#[test]
+fn a_font_that_is_not_installed_is_replaced_by_the_bundled_one() {
+    let bundled = fake_page_in_font("missing-font", "Sarasa Mono TC");
+    let missing = fake_page_in_font("missing-font", "No Such Font");
+    assert!(bundled.image == missing.image);
+}
+
 #[test]
 fn the_settings_page_covers_the_middle_of_the_grid() {
     let window = resized("960x720", "1", 12, 27);
