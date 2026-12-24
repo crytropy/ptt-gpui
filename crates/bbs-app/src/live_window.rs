@@ -143,6 +143,9 @@ impl LiveWindow {
         if self.session.read(cx).status().is_over() {
             return true;
         }
+        if !window.is_window_active() {
+            window.activate_window();
+        }
         if self.close_prompt.is_none() {
             let this = cx.weak_entity();
             self.close_prompt = Some(ask_to_close(

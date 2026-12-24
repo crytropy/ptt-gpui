@@ -114,3 +114,24 @@ fn closing_when_the_site_is_unreachable_does_not_ask(cx: &mut TestAppContext) {
 
     assert!(client.close_the_window());
 }
+
+#[gpui::test]
+fn closing_a_window_behind_others_brings_the_question_to_the_front_each_time(
+    cx: &mut TestAppContext,
+) {
+    let site = site_sending(&[(0, b"hello")]);
+    let mut client = Client::open(ConnectOptions::new(site.endpoint()), cx);
+    client.wait_for_status(ConnectionStatus::Connected);
+    client.cx.update(|window, _| window.activate_window());
+    client.cx.run_until_parked();
+
+    for _ in 0..2 {
+        client.cx.deactivate_window();
+        assert!(!client.cx.update(|window, _| window.is_window_active()));
+
+        assert!(!client.close_the_window());
+
+        assert!(client.shows(PROMPT));
+        assert!(client.cx.update(|window, _| window.is_window_active()));
+    }
+}
