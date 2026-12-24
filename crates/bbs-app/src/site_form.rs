@@ -250,7 +250,7 @@ impl Render for SiteForm {
                                 )
                                 .on_change(cx.listener(|this, index: &usize, _, cx| {
                                     this.connection = ConnectionKind::ALL[*index];
-                                    cx.notify();
+                                    this.show_error(None, cx);
                                 })),
                         ),
                     )
@@ -267,7 +267,7 @@ impl Render for SiteForm {
                                 )
                                 .on_change(cx.listener(|this, index: &usize, _, cx| {
                                     this.encoding = Encoding::ALL[*index];
-                                    cx.notify();
+                                    this.show_error(None, cx);
                                 })),
                         ),
                     )

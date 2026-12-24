@@ -153,6 +153,21 @@ fn an_ssh_address_on_a_websocket_site_keeps_the_form_open(cx: &mut TestAppContex
 }
 
 #[gpui::test]
+fn an_error_goes_away_when_another_connection_or_encoding_is_chosen(cx: &mut TestAppContext) {
+    let mut program = Program::start(cx);
+    program.open_sites();
+    program.click_on(ADD_BUTTON);
+    program.type_into(ADDRESS_FIELD, "ssh://bbs@example.invalid");
+    for choice in ["SSH", "UTF-8"] {
+        program.click("WebSocket");
+        program.click_on(SAVE_BUTTON);
+        assert!(program.shows(FORM_ERROR), "{choice}");
+        program.click(choice);
+        assert!(!program.shows(FORM_ERROR), "{choice}");
+    }
+}
+
+#[gpui::test]
 fn a_password_is_kept_outside_the_settings_file_and_goes_away_with_its_site(
     cx: &mut TestAppContext,
 ) {
