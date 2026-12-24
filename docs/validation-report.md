@@ -24,7 +24,7 @@
 | 驗證題目 | 11 題全數通過（7 題**可以**、4 題**可以但要繞路**、0 題**不行**） | 下表 |
 | API 問題清單 | 共 32 個（26 個**繞了**、1 個**app 改不到**、5 個**未處理**） | [06 API 問題清單](validation-report/06-api-issues.md) |
 | Agent 寫 GPUI 錯誤率 | CI 紅燈 2／9 PR（約 22%）；含本機修錯 commit 與 review 共 6／9（含爭議 7／9） | [V-10](validation-report/05-dev-and-ai-experience.md#v-10-開發體驗如何) |
-| 資源用量（實體 Windows 11） | 啟動 121～178 ms；連線閒置 30 秒後 working set 約 103 MB、private 約 108 MB | [V-11](validation-report/04-runtime-and-performance.md#v-11-資源用量多少) |
+| 資源用量（實體 Windows 11） | 啟動 121～178 ms（還會開主控台視窗的版本量的，要重量）；連線閒置 30 秒後 working set 約 103 MB、private 約 108 MB | [V-11](validation-report/04-runtime-and-performance.md#v-11-資源用量多少) |
 
 ### 11 題驗證結果
 

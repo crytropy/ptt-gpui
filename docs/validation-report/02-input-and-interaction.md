@@ -109,7 +109,7 @@ gh run view $run -R crytropy/ptt-gpui --json headSha -q '.headSha'
 & ".\$folder\bbs-app.exe" --fake-page --try-typing
 ```
 
-成功的樣子：PowerShell 印出一串 40 個字的 commit（記下來，寫進這份報告），然後跳出標題是 `ptt-gpui` 的視窗。視窗上面是**格子畫面**，最上面一列寫「【假頁面】」；中間是 gpui-kit 的輸入框；最下面寫「會送給站台：」，後面是空的。沒有跳出視窗就是失敗，把 PowerShell 印的字留下來。
+成功的樣子：PowerShell 印出一串 40 個字的 commit（記下來，寫進這份報告），然後跳出標題是 `ptt-gpui` 的視窗。視窗上面是**格子畫面**，最上面一列寫「【假頁面】」；中間是 gpui-kit 的輸入框；最下面寫「會送給站台：」，後面是空的。沒有跳出視窗就是失敗，把 PowerShell 印的字和 `%LOCALAPPDATA%\ptt-gpui\bbs-app.log` 最後幾行留下來（程式自己的錯誤只寫在紀錄檔）。
 
 打的字會進**格子畫面**，不用先點。游標在狀態列（「瀏覽 第 1/1 頁」）上面那一列的最左邊，會閃。最下面的位元組只顯示最後 24 個。
 

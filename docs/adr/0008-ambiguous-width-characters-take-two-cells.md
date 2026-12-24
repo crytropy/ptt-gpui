@@ -4,7 +4,7 @@ UTF-8 **站台**的一個字佔幾格，用 `unicode-width` 0.2 的 `width_cjk()
 
 `width_cjk()` 0.2 把寬度模糊的符號（`★`、`─`、`“`）當 2 格，但寬度模糊的字母（希臘字母、西里爾字母、有重音的拉丁字母、`ˇ` 這類修飾字母）當 1 格（它的文件「Rules for determining width」第 6 條）。Big5-UAO 路線上這些字都佔 2 格，PTT 的**頁面**也是照 2 格排的，所以照 `width_cjk()` 的話，同一頁在 SSH 和 WebSocket 上會差一格。
 
-`A` 的範圍放在 `crates/bbs-codec/src/east_asian_ambiguous.rs`，是從 Unicode 16.0.0 的 `EastAsianWidth.txt`（`https://www.unicode.org/Public/16.0.0/ucd/EastAsianWidth.txt`）取出所有標 `A` 的範圍、把相連的併在一起。版本跟 `unicode-width` 0.2.3 用的 Unicode 一樣。
+`A` 的範圍放在 `crates/bbs-codec/src/east_asian_ambiguous.rs`，是從 Unicode 16.0.0 的 `EastAsianWidth.txt`（`https://www.unicode.org/Public/16.0.0/ucd/EastAsianWidth.txt`）取出所有標 `A` 的範圍、把相連的併在一起。`unicode-width` 0.2.3 用的是 Unicode 18.0.0；2026-12-24 用 `icu_properties` 2.4.0 裡的 18.0.0 資料比過，標 `A` 的字完全一樣，所以不用重新產生。
 
 ## Considered Options
 
