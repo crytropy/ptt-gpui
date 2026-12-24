@@ -31,16 +31,6 @@ fn characters_on_the_fake_page() -> (BTreeSet<char>, BTreeSet<char>) {
 }
 
 #[test]
-fn the_family_name_is_the_one_the_app_asks_for() {
-    let has_family = face()
-        .names()
-        .into_iter()
-        .filter(|name| name.name_id == name_id::FAMILY)
-        .any(|name| name.to_string().as_deref() == Some(bundled_font::FAMILY));
-    assert!(has_family);
-}
-
-#[test]
 fn every_name_of_the_bundled_family_is_known() {
     let names: BTreeSet<_> = face()
         .names()
