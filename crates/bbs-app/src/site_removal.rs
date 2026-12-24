@@ -20,6 +20,7 @@ use crate::{
 
 pub const REMOVE_BUTTON: &str = "remove-site";
 pub const KEEP_BUTTON: &str = "keep-site";
+pub const PASSWORD_STAYS: &str = "password-stays";
 pub const REMOVAL_ERROR: &str = "site-removal-error";
 const WIDTH: f32 = 480.0;
 
@@ -81,14 +82,25 @@ impl Removal {
 
 impl Render for Removal {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let is_the_last_one = self.store.read(cx).settings().listed_sites().len() == 1;
+        let settings = self.store.read(cx).settings();
+        let is_the_last_one = settings.listed_sites().len() == 1;
+        let password_stays = settings.has_another_site_at_the_address_of(&self.site);
         div()
             .font_family(bundled_font::FAMILY)
             .flex()
             .flex_col()
             .gap_2()
             .child(self.site.address().to_owned())
-            .child("存起來的密碼也會一起刪掉。")
+            .when(!password_stays, |text| {
+                text.child("存起來的密碼也會一起刪掉。")
+            })
+            .when(password_stays, |text| {
+                text.child(
+                    div()
+                        .debug_selector(|| PASSWORD_STAYS.to_owned())
+                        .child("清單裡還有同一個位址的站台，所以存起來的密碼會留著。"),
+                )
+            })
             .when(is_the_last_one, |text| {
                 text.child("這是最後一個站台，刪掉後清單會放回預設的 PTT。")
             })

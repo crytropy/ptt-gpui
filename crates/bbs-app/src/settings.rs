@@ -65,6 +65,13 @@ impl Settings {
         }
     }
 
+    pub fn has_another_site_at_the_address_of(&self, site: &Site) -> bool {
+        self.listed_sites().iter().any(|listed| {
+            listed.password_name() == site.password_name()
+                && !listed.is_the_same_connection_as(site)
+        })
+    }
+
     pub fn put_site(&mut self, replacing: Option<&Site>, site: Site) {
         self.sites = self.listed_sites();
         let is_replaced = |listed: &Site| {

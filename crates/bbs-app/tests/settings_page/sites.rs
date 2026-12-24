@@ -1,10 +1,14 @@
+use std::slice;
+
 use bbs_app::{
+    passwords::{Password, PasswordStore},
+    site_changes::{PasswordChoice, put_site},
     site_form::{
         ACCOUNT_FIELD, ADDRESS_FIELD, AUTO_LOGIN_BOX, CANCEL_BUTTON, FORM_ERROR, PASSWORD_FIELD,
         SAVE_BUTTON, SAVE_PASSWORD_BOX,
     },
     site_list::{ADD_BUTTON, UNREADABLE_PASSWORD},
-    site_removal::{KEEP_BUTTON, REMOVAL_ERROR, REMOVE_BUTTON},
+    site_removal::{self, KEEP_BUTTON, PASSWORD_STAYS, REMOVAL_ERROR, REMOVE_BUTTON},
 };
 
 use super::*;
@@ -143,6 +147,68 @@ fn a_password_is_kept_outside_the_settings_file_and_goes_away_with_its_site(
     program.click_on(REMOVE_BUTTON);
     assert_eq!(program.addresses(), [PTT_SSH, OTHER]);
     assert!(program.kept.names().is_empty());
+}
+
+fn start_with_two_sites_at_one_address(
+    cx: &mut TestAppContext,
+) -> (Program<'_>, [Site; 2], Entity<Passwords>) {
+    let contents = format!(
+        "[[sites]]\naddress = \"{OTHER}\"\n\
+         [[sites]]\naddress = \"{OTHER}\"\nencoding = \"utf-8\"\n\
+         bbs_account = \"Noir3068\"\nauto_login = true\n"
+    );
+    let program = Program::start_with(Some(&contents), true, cx);
+    let password = Password::new("hunter2").unwrap();
+    program.kept.write(OTHER, &password).unwrap();
+    let passwords = Passwords::kept_in(program.kept.clone());
+    let passwords = program.cx.new(|_| passwords);
+    let sites = program.settings().sites.try_into().unwrap();
+    (program, sites, passwords)
+}
+
+#[gpui::test]
+fn removing_one_of_two_sites_at_an_address_keeps_the_password_for_the_other(
+    cx: &mut TestAppContext,
+) {
+    let (mut program, [removed, logging_in], passwords) = start_with_two_sites_at_one_address(cx);
+    let remove = |program: &mut Program, site: &Site, password_stays: bool| {
+        let store = program.store.clone();
+        program.cx.update(|window, cx| {
+            site_removal::ask(site.clone(), &store, &passwords, window, cx);
+        });
+        assert_eq!(program.shows(PASSWORD_STAYS), password_stays);
+        program.click_on(REMOVE_BUTTON);
+    };
+    remove(&mut program, &removed, true);
+    assert_eq!(program.settings().sites, slice::from_ref(&logging_in));
+    assert_eq!(program.kept.password(OTHER).as_deref(), Some("hunter2"));
+
+    remove(&mut program, &logging_in, false);
+    assert_eq!(program.addresses(), [PTT, PTT_SSH]);
+    assert!(program.kept.names().is_empty());
+}
+
+#[gpui::test]
+fn moving_one_of_two_sites_at_an_address_keeps_the_password_for_the_other(cx: &mut TestAppContext) {
+    let (program, sites, passwords) = start_with_two_sites_at_one_address(cx);
+    let moved =
+        ["wss://one.invalid", "wss://two.invalid"].map(|address| Site::websocket(address).unwrap());
+    for ((old, new), left) in sites.iter().zip(&moved).zip([&[OTHER][..], &[]]) {
+        let result = program.cx.update(|_, cx| {
+            let choice = PasswordChoice::DoNotSave;
+            put_site(
+                Some(old),
+                new.clone(),
+                choice,
+                &program.store,
+                &passwords,
+                cx,
+            )
+        });
+        assert_eq!(result, Ok(()));
+        assert_eq!(program.kept.names(), left);
+    }
+    assert_eq!(program.settings().sites, moved);
 }
 
 #[gpui::test]
