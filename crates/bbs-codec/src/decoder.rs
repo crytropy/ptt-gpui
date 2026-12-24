@@ -2,6 +2,7 @@ use bbs_screen::{EraseRange, Position, ROWS, ScreenEvent, Style};
 
 use crate::{Encoding, encoding::Assembled, style};
 
+const BELL_BYTE: u8 = 0x07;
 const ESCAPE_BYTE: u8 = 0x1B;
 const CANCEL_BYTE: u8 = 0x18;
 const SUBSTITUTE_BYTE: u8 = 0x1A;
@@ -18,6 +19,7 @@ enum State {
 enum Sequence {
     Escape { intermediates: Vec<u8> },
     Control { parameters: Vec<u8> },
+    IgnoredString,
 }
 
 impl Sequence {
@@ -143,6 +145,11 @@ impl Decoder {
                 self.state = State::InSequence(Sequence::start());
             }
             (_, CANCEL_BYTE | SUBSTITUTE_BYTE) => self.give_up_held_lead(events),
+            (Sequence::IgnoredString, BELL_BYTE) => {}
+            (Sequence::IgnoredString, 0x20..=0x7E | 0x80..) => {
+                self.state = State::InSequence(Sequence::IgnoredString);
+            }
+            (Sequence::IgnoredString, _) => self.decode_text(byte, events),
             (_, 0x80..) => {
                 self.give_up_held_lead(events);
                 self.decode_text(byte, events);
@@ -156,6 +163,13 @@ impl Decoder {
                 self.state = State::InSequence(Sequence::Control {
                     parameters: Vec::new(),
                 });
+            }
+            (Sequence::Escape { intermediates }, b']' | b'P' | b'X' | b'^' | b'_')
+                if intermediates.is_empty() =>
+            {
+                self.give_up_held_lead(events);
+                events.push(unsupported("ESC", &intermediates, byte));
+                self.state = State::InSequence(Sequence::IgnoredString);
             }
             (Sequence::Escape { mut intermediates }, 0x20..=0x2F) => {
                 collect(&mut intermediates, byte);

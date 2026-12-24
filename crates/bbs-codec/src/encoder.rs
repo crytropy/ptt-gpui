@@ -1,5 +1,3 @@
-use std::fmt;
-
 use crate::{Encoding, big5_uao};
 
 pub fn encode_in(encoding: Encoding, text: &str) -> Result<Vec<u8>, EncodeError> {
@@ -40,15 +38,3 @@ impl EncodeError {
         &self.characters
     }
 }
-
-impl fmt::Display for EncodeError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{} different characters have no Big5-UAO code",
-            self.characters.len()
-        )
-    }
-}
-
-impl std::error::Error for EncodeError {}
