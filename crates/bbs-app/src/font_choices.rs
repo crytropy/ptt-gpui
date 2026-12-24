@@ -30,13 +30,11 @@ fn is_aligned(family: &str, text_system: &TextSystem) -> bool {
 
 pub fn is_installed(family: &str, text_system: &TextSystem) -> bool {
     let id_of = |family: &str| text_system.resolve_font(&font(family.to_owned()));
-    let (chosen, fallback) = (id_of(family), id_of(NOT_INSTALLED));
-    let is_the_fallback = || {
-        text_system
-            .get_font_for_id(fallback)
-            .is_some_and(|font| font.family == family)
-    };
-    chosen != fallback || is_the_fallback()
+    id_of(family) != id_of(NOT_INSTALLED)
+        || text_system
+            .all_font_names()
+            .iter()
+            .any(|name| name == family)
 }
 
 pub fn installed_or_bundled(family: &str, text_system: &TextSystem) -> String {
