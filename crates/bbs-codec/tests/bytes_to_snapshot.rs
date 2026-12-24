@@ -309,6 +309,13 @@ fn a_scroll_region_without_numbers_is_the_whole_grid_again() {
 }
 
 #[test]
+fn a_scroll_region_with_a_zero_or_empty_bottom_reaches_the_last_row() {
+    let scrolled = &["a", "c", "d", "e", "f"];
+    assert_rows_after(b"\x1b[2;0r\x1b[24;1H\n", "23,0", scrolled);
+    assert_rows_after(b"\x1b[2;r\x1b[24;1H\n", "23,0", scrolled);
+}
+
+#[test]
 fn a_scroll_region_of_less_than_two_rows_is_ignored() {
     let scrolled = &["b", "c", "d", "e", "f"];
     assert_rows_after(b"\x1b[3;3r", "5,1", &["a", "b", "c", "d", "e", "f"]);
@@ -415,6 +422,11 @@ fn erasing_in_a_line_covers_the_cursor_cell_and_leaves_the_cursor_alone() {
         b"abcde\r\nnext\x1b[1;3H\x1b[2K",
         &["cursor 0,2", "01 text    |next|"],
     );
+}
+
+#[test]
+fn an_unsupported_erase_leaves_the_line_alone() {
+    assert_snapshot(b"abc\x1b[H\x1b[3K", &["cursor 0,0", "00 text    |abc|"]);
 }
 
 #[test]
@@ -571,6 +583,20 @@ fn a_reset_in_the_middle_of_a_color_sequence_clears_what_came_before() {
             "00 fg      |rgwyy|",
             "00 bg      |bkmkk|",
             "00 bold    |x....|",
+        ],
+    );
+}
+
+#[test]
+fn unsupported_style_codes_leave_the_style_alone() {
+    assert_snapshot(
+        b"\x1b[2;6;10;21ma\x1b[1;31;44mb\x1b[10mc\x1b[21md",
+        &[
+            "cursor 0,4",
+            "00 text    |abcd|",
+            "00 fg      |wrrr|",
+            "00 bg      |kbbb|",
+            "00 bold    |.xxx|",
         ],
     );
 }
