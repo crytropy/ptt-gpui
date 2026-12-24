@@ -136,6 +136,20 @@ fn hanging_up_closes_the_shell() {
     drop(connection.outgoing);
 
     assert!(connection.worker.join().unwrap().is_ok());
+    server.wait_for_request("close", TIMEOUT);
+}
+
+#[test]
+fn bytes_typed_just_before_hanging_up_still_reach_the_site() {
+    let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"x");
+    let mut connection = connect(trusting_first_key(server.endpoint("bbsu"), "last-words"));
+    receive_until(&mut connection.incoming, |bytes| bytes == b"x", TIMEOUT);
+
+    connection.outgoing.send(b"last words".to_vec()).unwrap();
+    drop(connection.outgoing);
+
+    assert!(connection.worker.join().unwrap().is_ok());
+    server.wait_for_upstream(|bytes| bytes == b"last words", TIMEOUT);
 }
 
 #[test]

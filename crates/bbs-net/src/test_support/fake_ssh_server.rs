@@ -277,6 +277,11 @@ impl server::Handler for FakeHandler {
         session.data(channel, self.greeting.clone())
     }
 
+    async fn channel_close(&mut self, _: ChannelId, _: &mut Session) -> Result<(), Self::Error> {
+        self.note("close".to_owned());
+        Ok(())
+    }
+
     async fn data(
         &mut self,
         channel: ChannelId,

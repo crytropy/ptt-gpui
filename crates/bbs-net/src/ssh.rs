@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use russh::client::{self, KeyboardInteractiveAuthResponse, Msg};
 use russh::keys::known_hosts::{known_host_keys_path, learn_known_hosts_path};
@@ -16,6 +17,7 @@ const TERMINAL: &str = "vt100";
 const COLUMNS: u32 = 80;
 const ROWS: u32 = 24;
 const LONGEST_QUESTIONING: usize = 8;
+const LONGEST_GOODBYE: Duration = Duration::from_secs(1);
 
 pub(crate) async fn run(
     endpoint: &SshEndpoint,
@@ -54,7 +56,7 @@ pub(crate) async fn run(
         Ok(incoming_tx.send(bytes).is_ok())
     };
     if !downstream_so_far.is_empty() && !deliver(downstream_so_far)? {
-        return hang_up(&session, &channel).await;
+        return hang_up(session, &channel).await;
     }
     if !sent_early.is_empty() {
         channel.data_bytes(sent_early).await?;
@@ -65,7 +67,7 @@ pub(crate) async fn run(
             message = channel.wait() => match message {
                 Some(ChannelMsg::Data { data }) => {
                     if !deliver(data.to_vec())? {
-                        return hang_up(&session, &channel).await;
+                        return hang_up(session, &channel).await;
                     }
                 }
                 Some(ChannelMsg::Eof | ChannelMsg::Close) | None => return Ok(()),
@@ -73,18 +75,19 @@ pub(crate) async fn run(
             },
             keys = outgoing_rx.recv() => match keys {
                 Some(bytes) => channel.data_bytes(bytes).await?,
-                None => return hang_up(&session, &channel).await,
+                None => return hang_up(session, &channel).await,
             },
         }
     }
 }
 
-async fn hang_up(
-    session: &client::Handle<Checker>,
-    channel: &Channel<Msg>,
-) -> Result<(), NetError> {
-    let _ = channel.close().await;
-    let _ = session.disconnect(Disconnect::ByApplication, "", "").await;
+async fn hang_up(session: client::Handle<Checker>, channel: &Channel<Msg>) -> Result<(), NetError> {
+    let goodbye = async {
+        let _ = channel.close().await;
+        let _ = session.disconnect(Disconnect::ByApplication, "", "").await;
+        let _ = session.await;
+    };
+    let _ = tokio::time::timeout(LONGEST_GOODBYE, goodbye).await;
     Ok(())
 }
 
