@@ -254,6 +254,57 @@ fn single_lines_join_without_gaps_across_cells_and_rows() {
 }
 
 #[test]
+fn a_short_line_ends_in_the_middle_of_its_cell() {
+    let mut model = ScreenModel::new();
+    put_wide_text(&mut model, at(0, 0), "─╴", Style::default());
+
+    let plan = plan_of(&model, TINY_METRICS, Visible::EVERYTHING);
+
+    assert_eq!(
+        filled_pixels(&plan, 12, 5),
+        [
+            "............",
+            "............",
+            "#########...",
+            "............",
+            "............",
+        ]
+    );
+}
+
+#[test]
+fn heavy_lines_join_without_gaps_across_cells_and_rows() {
+    let mut model = ScreenModel::new();
+    for (row, text) in ["━━", "┃┃", "┃┃"].into_iter().enumerate() {
+        put_wide_text(&mut model, at(row, 0), text, Style::default());
+    }
+
+    let plan = plan_of(&model, TINY_METRICS, Visible::EVERYTHING);
+
+    assert_eq!(
+        filled_pixels(&plan, 12, 15),
+        [
+            "............",
+            "############",
+            "############",
+            "############",
+            "............",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+            ".###...###..",
+        ]
+    );
+    assert_eq!(plan.text_runs, []);
+}
+
+#[test]
 fn double_lines_join_without_gaps_and_keep_their_hollow_middle() {
     let mut model = ScreenModel::new();
     for (row, text) in ["╔╦╗", "╠╬╣", "╚╩╝"].into_iter().enumerate() {
@@ -400,11 +451,24 @@ fn diagonals_run_from_corner_to_corner() {
 #[test]
 fn block_characters_fill_their_share_of_the_cell() {
     let cases = [
-        ('█', rect(0, 0, 20, 25)),
-        ('▄', rect(0, 12, 20, 13)),
         ('▔', rect(0, 0, 20, 3)),
+        ('▀', rect(0, 0, 20, 12)),
+        ('▁', rect(0, 21, 20, 4)),
+        ('▂', rect(0, 18, 20, 7)),
+        ('▃', rect(0, 15, 20, 10)),
+        ('▄', rect(0, 12, 20, 13)),
+        ('▅', rect(0, 9, 20, 16)),
+        ('▆', rect(0, 6, 20, 19)),
+        ('▇', rect(0, 3, 20, 22)),
+        ('█', rect(0, 0, 20, 25)),
+        ('▉', rect(0, 0, 17, 25)),
+        ('▊', rect(0, 0, 15, 25)),
+        ('▋', rect(0, 0, 12, 25)),
         ('▌', rect(0, 0, 10, 25)),
+        ('▍', rect(0, 0, 7, 25)),
         ('▎', rect(0, 0, 5, 25)),
+        ('▏', rect(0, 0, 2, 25)),
+        ('▐', rect(10, 0, 10, 25)),
         ('▕', rect(17, 0, 3, 25)),
     ];
     for (character, expected) in cases {
@@ -543,6 +607,13 @@ fn the_cursor_is_a_line_under_its_cell() {
 }
 
 #[test]
+fn the_cursor_is_at_least_one_pixel_high_in_the_smallest_cells() {
+    let plan = plan_of(&ScreenModel::new(), TINY_METRICS, Visible::EVERYTHING);
+
+    assert_eq!(plan.cursor, [(rect(0, 4, 3, 1), Color::BrightWhite)]);
+}
+
+#[test]
 fn the_cursor_underlines_a_whole_full_width_character_from_either_half() {
     let mut model = ScreenModel::new();
     model.put_wide(
@@ -599,6 +670,24 @@ fn the_cursor_stands_out_from_every_background() {
     }
 }
 
+fn cursor_colors(plan: &PaintPlan) -> Vec<Color> {
+    plan.cursor.iter().map(|(_, color)| *color).collect()
+}
+
+#[test]
+fn the_cursor_stands_out_from_reverse_text() {
+    let reverse = Style {
+        reverse: true,
+        ..Style::default()
+    };
+    let mut model = ScreenModel::new();
+    model.put_narrow(at(0, 0), 'a', reverse);
+
+    let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
+
+    assert_eq!(cursor_colors(&plan), [Color::Black]);
+}
+
 #[test]
 fn the_cursor_stands_out_from_a_block_that_fills_the_bottom_of_the_cell() {
     let white = foreground(Color::BrightWhite);
@@ -607,9 +696,18 @@ fn the_cursor_stands_out_from_a_block_that_fills_the_bottom_of_the_cell() {
         ("█", white, [Color::Black, Color::Black]),
         ("▁", white, [Color::Black, Color::Black]),
         ("▓", white, [Color::Black, Color::Black]),
+        ("▒", white, [Color::Black, Color::Black]),
         ("░", white, [Color::BrightWhite, Color::BrightWhite]),
         ("▀", white, [Color::BrightWhite, Color::BrightWhite]),
         ("▌", white, [Color::Black, Color::BrightWhite]),
+        ("▐", white, [Color::BrightWhite, Color::Black]),
+        ("▲", white, [Color::Black, Color::Black]),
+        ("◢", white, [Color::Black, Color::Black]),
+        ("◣", white, [Color::Black, Color::Black]),
+        ("▼", white, [Color::BrightWhite, Color::BrightWhite]),
+        ("◤", white, [Color::BrightWhite, Color::BrightWhite]),
+        ("◥", white, [Color::BrightWhite, Color::BrightWhite]),
+        ("╳", white, [Color::BrightWhite, Color::BrightWhite]),
         ("█", foreground(Color::Blue), [Color::BrightWhite; 2]),
         (
             "█",
@@ -626,8 +724,11 @@ fn the_cursor_stands_out_from_a_block_that_fills_the_bottom_of_the_cell() {
 
         let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
 
-        let colors: Vec<Color> = plan.cursor.iter().map(|(_, color)| *color).collect();
-        assert_eq!(colors, expected, "on {character} in {style:?}");
+        assert_eq!(
+            cursor_colors(&plan),
+            expected,
+            "on {character} in {style:?}"
+        );
     }
 }
 
@@ -638,16 +739,27 @@ fn the_cursor_follows_each_color_of_a_two_colored_block() {
         at(0, 0),
         '█',
         foreground(Color::BrightWhite),
+        foreground(Color::Blue),
+    );
+
+    let plan = plan_of(&model, METRICS, Visible::EVERYTHING);
+
+    assert_eq!(cursor_colors(&plan), [Color::Black, Color::BrightWhite]);
+}
+
+#[test]
+fn the_cursor_ignores_the_half_of_a_block_that_is_blinked_out() {
+    let mut model = ScreenModel::new();
+    model.put_wide(
+        at(0, 0),
+        '█',
+        foreground(Color::BrightWhite),
         blinking(foreground(Color::BrightWhite)),
     );
 
-    let shown = plan_of(&model, METRICS, Visible::EVERYTHING);
-    let hidden = plan_of(&model, METRICS, BLINKING_TEXT_HIDDEN);
+    let plan = plan_of(&model, METRICS, BLINKING_TEXT_HIDDEN);
 
-    let colors =
-        |plan: &PaintPlan| -> Vec<Color> { plan.cursor.iter().map(|(_, color)| *color).collect() };
-    assert_eq!(colors(&shown), [Color::Black, Color::Black]);
-    assert_eq!(colors(&hidden), [Color::Black, Color::BrightWhite]);
+    assert_eq!(cursor_colors(&plan), [Color::Black, Color::BrightWhite]);
 }
 
 #[test]
@@ -723,6 +835,10 @@ fn the_cursor_is_on_the_caret_of_the_text_being_composed() {
         (5, "你", 0, vec![50, 60]),
         (5, "你", 1, vec![70]),
         (5, "a", 1, vec![60, 70]),
+        (4, "ㄋㄧˇ", 2, vec![80, 90]),
+        (4, "ㄋㄧˇ", 3, vec![100]),
+        (4, "𠮷a", 2, vec![60]),
+        (4, "𠮷a", 3, vec![70]),
         (79, "你好", 0, vec![760, 770]),
         (79, "你好", 2, vec![780, 790]),
     ];

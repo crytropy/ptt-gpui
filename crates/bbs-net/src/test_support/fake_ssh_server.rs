@@ -8,9 +8,9 @@ use russh::keys::{PrivateKey, decode_secret_key};
 use russh::server::{self, Auth, ChannelOpenHandle, Msg, Response, Server as _, Session};
 use russh::{Channel, ChannelId, Pty};
 use tokio::net::TcpListener;
-use tokio::sync::Notify;
 
 use super::Answer;
+use crate::connection::SshStep;
 use crate::ssh_endpoint::SshEndpoint;
 use crate::worker::spawn_on_own_runtime;
 
@@ -51,7 +51,7 @@ impl HostKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LogIn {
     WithNone,
-    WithKeyboardInteractive,
+    AfterRounds(&'static [usize]),
 }
 
 #[derive(Default)]
@@ -66,7 +66,6 @@ type Shared = Arc<(Mutex<Observed>, Condvar)>;
 pub struct FakeSshServer {
     address: SocketAddr,
     observed: Shared,
-    _stop: Arc<Notify>,
     _thread: JoinHandle<()>,
 }
 
@@ -81,28 +80,36 @@ impl FakeSshServer {
         greeting: &[u8],
         answer: impl Fn(&[u8]) -> Vec<u8> + Send + Sync + 'static,
     ) -> Self {
-        let observed = Shared::default();
-        let stop = Arc::new(Notify::new());
+        Self::start_with(key, FakeHandler::new(log_in, greeting, answer))
+    }
+
+    pub fn start_refusing(step: SshStep) -> Self {
+        let mut fake = FakeHandler::new(LogIn::WithNone, b"", |_| Vec::new());
+        fake.refused = Some(step);
+        Self::start_with(HostKey::First, fake)
+    }
+
+    pub fn start_greeting_before_the_shell_is_confirmed(
+        greeting: &[u8],
+        answer: impl Fn(&[u8]) -> Vec<u8> + Send + Sync + 'static,
+    ) -> Self {
+        let mut fake = FakeHandler::new(LogIn::WithNone, greeting, answer);
+        fake.greets_early = true;
+        Self::start_with(HostKey::First, fake)
+    }
+
+    fn start_with(key: HostKey, fake: FakeHandler) -> Self {
+        let observed = fake.observed.clone();
         let (address_tx, address_rx) = std::sync::mpsc::channel();
-        let thread = {
-            let fake = FakeHandler {
-                observed: observed.clone(),
-                log_in,
-                greeting: greeting.to_vec(),
-                answer: Arc::new(answer),
-            };
-            let stop = stop.clone();
-            spawn_on_own_runtime(
-                "fake-ssh-server",
-                move || serve(key, fake, stop, address_tx),
-                |error| panic!("fake SSH server runtime: {error}"),
-            )
-        };
+        let thread = spawn_on_own_runtime(
+            "fake-ssh-server",
+            move || serve(key, fake, address_tx),
+            |error| panic!("fake SSH server runtime: {error}"),
+        );
         let address = address_rx.recv().expect("fake SSH server address");
         Self {
             address,
             observed,
-            _stop: stop,
             _thread: thread,
         }
     }
@@ -164,8 +171,7 @@ impl FakeSshServer {
 
 async fn serve(
     key: HostKey,
-    fake: FakeHandler,
-    stop: Arc<Notify>,
+    mut fake: FakeHandler,
     address_tx: std::sync::mpsc::Sender<SocketAddr>,
 ) {
     let listener = TcpListener::bind("127.0.0.1:0")
@@ -180,26 +186,54 @@ async fn serve(
         auth_rejection_time_initial: Some(Duration::ZERO),
         ..server::Config::default()
     });
-    let mut fake = fake;
-    tokio::select! {
-        _ = fake.run_on_socket(config, &listener) => {}
-        () = stop.notified() => {}
-    }
+    let _ = fake.run_on_socket(config, &listener).await;
 }
 
 #[derive(Clone)]
 struct FakeHandler {
     observed: Shared,
     log_in: LogIn,
+    refused: Option<SshStep>,
+    answers: Vec<Vec<String>>,
     greeting: Vec<u8>,
+    greets_early: bool,
     answer: Answer,
 }
 
 impl FakeHandler {
+    fn new(
+        log_in: LogIn,
+        greeting: &[u8],
+        answer: impl Fn(&[u8]) -> Vec<u8> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            observed: Shared::default(),
+            log_in,
+            refused: None,
+            answers: Vec::new(),
+            greeting: greeting.to_vec(),
+            greets_early: false,
+            answer: Arc::new(answer),
+        }
+    }
+
     fn note(&self, request: String) {
         let (lock, changed) = &*self.observed;
         lock.lock().unwrap().requests.push(request);
         changed.notify_all();
+    }
+
+    fn reply_to(
+        &self,
+        step: SshStep,
+        channel: ChannelId,
+        session: &mut Session,
+    ) -> Result<(), russh::Error> {
+        if self.refused == Some(step) {
+            session.channel_failure(channel)
+        } else {
+            session.channel_success(channel)
+        }
     }
 }
 
@@ -215,7 +249,7 @@ impl server::Handler for FakeHandler {
     type Error = russh::Error;
 
     async fn auth_none(&mut self, user: &str) -> Result<Auth, Self::Error> {
-        if self.log_in == LogIn::WithNone {
+        if self.log_in == LogIn::WithNone && self.refused != Some(SshStep::LogIn) {
             self.note(format!("log in {user} with none"));
             Ok(Auth::Accept)
         } else {
@@ -229,25 +263,25 @@ impl server::Handler for FakeHandler {
         _: &str,
         response: Option<Response<'a>>,
     ) -> Result<Auth, Self::Error> {
-        if self.log_in != LogIn::WithKeyboardInteractive {
+        let LogIn::AfterRounds(rounds) = self.log_in else {
             return Ok(Auth::reject());
+        };
+        if let Some(answers) = response {
+            let answers = answers.map(|answer| String::from_utf8_lossy(&answer).into_owned());
+            self.answers.push(answers.collect());
         }
-        match response {
-            None => Ok(Auth::Partial {
+        if let Some(&questions) = rounds.get(self.answers.len()) {
+            return Ok(Auth::Partial {
                 name: Cow::Borrowed(""),
                 instructions: Cow::Borrowed(""),
-                prompts: Cow::Owned(vec![(Cow::Borrowed("Password: "), false)]),
-            }),
-            Some(answers) => {
-                let answers: Vec<_> = answers
-                    .map(|answer| String::from_utf8_lossy(&answer).into_owned())
-                    .collect();
-                self.note(format!(
-                    "log in {user} with keyboard-interactive {answers:?}"
-                ));
-                Ok(Auth::Accept)
-            }
+                prompts: Cow::Owned(vec![(Cow::Borrowed("Password: "), false); questions]),
+            });
         }
+        self.note(format!(
+            "log in {user} with keyboard-interactive {:?}",
+            self.answers
+        ));
+        Ok(Auth::Accept)
     }
 
     async fn channel_open_session(
@@ -273,7 +307,7 @@ impl server::Handler for FakeHandler {
         session: &mut Session,
     ) -> Result<(), Self::Error> {
         self.note(format!("pty {term} {columns}x{rows}"));
-        session.channel_success(channel)
+        self.reply_to(SshStep::Pty, channel, session)
     }
 
     async fn shell_request(
@@ -283,8 +317,17 @@ impl server::Handler for FakeHandler {
     ) -> Result<(), Self::Error> {
         self.note("shell".to_owned());
         self.observed.0.lock().unwrap().shell = Some((channel, session.handle()));
-        session.channel_success(channel)?;
+        if self.greets_early {
+            session.data(channel, self.greeting.clone())?;
+            return self.reply_to(SshStep::Shell, channel, session);
+        }
+        self.reply_to(SshStep::Shell, channel, session)?;
         session.data(channel, self.greeting.clone())
+    }
+
+    async fn channel_close(&mut self, _: ChannelId, _: &mut Session) -> Result<(), Self::Error> {
+        self.note("close".to_owned());
+        Ok(())
     }
 
     async fn data(

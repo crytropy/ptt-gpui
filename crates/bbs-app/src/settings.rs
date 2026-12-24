@@ -65,22 +65,49 @@ impl Settings {
         }
     }
 
+    pub fn listed_as(&self, site: &Site) -> Option<Site> {
+        let sites = self.listed_sites();
+        let same = sites
+            .iter()
+            .find(|listed| listed.is_the_same_connection_as(site));
+        let mut at_its_address = sites
+            .iter()
+            .filter(|listed| listed.password_name() == site.password_name());
+        let only = at_its_address
+            .next()
+            .filter(|_| at_its_address.next().is_none());
+        same.or(only).cloned()
+    }
+
+    pub fn has_another_site_at_the_address_of(&self, site: &Site) -> bool {
+        let one = self.listed_as(site);
+        let one = one.as_ref().unwrap_or(site);
+        self.listed_sites().iter().any(|listed| {
+            listed.password_name() == site.password_name() && !listed.is_the_same_connection_as(one)
+        })
+    }
+
     pub fn put_site(&mut self, replacing: Option<&Site>, site: Site) {
+        let replaced = replacing.and_then(|old| self.listed_as(old));
         self.sites = self.listed_sites();
-        let replaced = self
-            .sites
-            .iter_mut()
-            .find(|listed| replacing.is_some_and(|old| listed.is_the_same_connection_as(old)));
-        match replaced {
-            Some(listed) => *listed = site,
-            None => self.sites.push(site),
-        }
+        let is_replaced = |listed: &Site| {
+            listed.password_name() == site.password_name()
+                || replaced
+                    .as_ref()
+                    .is_some_and(|old| listed.is_the_same_connection_as(old))
+        };
+        let place = self.sites.iter().position(is_replaced);
+        self.sites.retain(|listed| !is_replaced(listed));
+        self.sites.insert(place.unwrap_or(self.sites.len()), site);
     }
 
     pub fn remove_site(&mut self, site: &Site) {
-        self.sites
-            .retain(|listed| !listed.is_the_same_connection_as(site));
-        self.sites = self.listed_sites();
+        if let Some(removed) = self.listed_as(site) {
+            self.sites = self.listed_sites();
+            self.sites
+                .retain(|listed| !listed.is_the_same_connection_as(&removed));
+            self.sites = self.listed_sites();
+        }
     }
 
     pub fn connect_first_to(&mut self, site: &Site) {

@@ -26,6 +26,11 @@ pub fn put_site(
     passwords: &Entity<Passwords>,
     cx: &mut App,
 ) -> Result<(), SiteChangeError> {
+    store.update(cx, |store, cx| store.reread(cx));
+    let settings = store.read(cx).settings();
+    let moved_from = replacing
+        .filter(|old| old.password_name() != site.password_name())
+        .filter(|old| !settings.has_another_site_at_the_address_of(old));
     passwords.update(cx, |passwords, cx| {
         cx.notify();
         match &choice {
@@ -41,7 +46,6 @@ pub fn put_site(
                 }
             }
         }
-        let moved_from = replacing.filter(|old| old.password_name() != site.password_name());
         if let Some(old) = moved_from
             && passwords.delete(old).is_err()
         {
@@ -62,12 +66,16 @@ pub fn remove_site(
     passwords: &Entity<Passwords>,
     cx: &mut App,
 ) -> Result<(), SiteChangeError> {
-    passwords.update(cx, |passwords, cx| {
-        cx.notify();
-        passwords
-            .delete(site)
-            .map_err(|_| SiteChangeError::PasswordNotDeleted)
-    })?;
+    store.update(cx, |store, cx| store.reread(cx));
+    let settings = store.read(cx).settings();
+    if !settings.has_another_site_at_the_address_of(site) {
+        passwords.update(cx, |passwords, cx| {
+            cx.notify();
+            passwords
+                .delete(site)
+                .map_err(|_| SiteChangeError::PasswordNotDeleted)
+        })?;
+    }
     store.update(cx, |store, cx| {
         store.change(|settings| settings.remove_site(site), cx);
     });

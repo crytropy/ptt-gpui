@@ -111,6 +111,18 @@ fn a_wide_character_in_the_last_column_is_rejected() {
 }
 
 #[test]
+#[should_panic(expected = "the cursor is outside the grid")]
+fn a_cursor_below_the_last_row_is_rejected() {
+    ScreenModel::new().set_cursor(at(24, 0));
+}
+
+#[test]
+#[should_panic(expected = "the cursor is outside the grid")]
+fn a_cursor_right_of_the_last_column_is_rejected() {
+    ScreenModel::new().set_cursor(at(0, 80));
+}
+
+#[test]
 fn the_cursor_stays_where_it_is_put() {
     let mut model = ScreenModel::new();
     model.set_cursor(at(23, 79));
@@ -130,13 +142,17 @@ fn bold_brightens_the_foreground_and_leaves_the_background_alone() {
 }
 
 #[test]
-fn bold_on_an_already_bright_color_changes_nothing() {
-    let style = Style {
-        foreground: Color::BrightCyan,
-        bold: true,
-        ..Style::default()
-    };
-    assert_eq!(style.visible_foreground(), Color::BrightCyan);
+fn bold_turns_each_of_the_eight_dark_colors_into_its_bright_one() {
+    let (dark, bright) = Color::ALL.split_at(8);
+    for (&dark, &bright) in dark.iter().zip(bright) {
+        for color in [dark, bright] {
+            let style = Style {
+                bold: true,
+                ..foreground(color)
+            };
+            assert_eq!(style.visible_foreground(), bright, "bold {color:?}");
+        }
+    }
 }
 
 #[test]
@@ -150,6 +166,18 @@ fn reverse_swaps_the_colors_after_bold_brightens_the_foreground() {
     };
     assert_eq!(style.visible_foreground(), Color::Blue);
     assert_eq!(style.visible_background(), Color::BrightRed);
+}
+
+#[test]
+fn reverse_without_bold_swaps_the_colors_as_they_are() {
+    let style = Style {
+        foreground: Color::Red,
+        background: Color::Blue,
+        reverse: true,
+        ..Style::default()
+    };
+    assert_eq!(style.visible_foreground(), Color::Blue);
+    assert_eq!(style.visible_background(), Color::Red);
 }
 
 #[test]

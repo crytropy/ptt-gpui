@@ -85,6 +85,7 @@ bbs_account = "myid"
 auto_login = true
 ```
 
+- 每次改設定都會先重讀檔案，所以另一個視窗存的、或你自己改的內容不會被蓋掉（原因見 [ADR-0009](docs/adr/0009-a-change-starts-from-the-settings-file-as-it-is-now.md)）。
 - 未填寫的欄位使用預設值；未寫 `size` 即表示隨視窗自動縮放。
 - `bbs_account` 和 `auto_login` 沒填或沒開就不會寫進檔案。`auto_login = true` 但沒有能用的帳號，當成沒開。
 - `[[sites]]` 可設定多筆，啟動時連線至第一筆。
@@ -116,7 +117,7 @@ auto_login = true
   - 開程式後第一次成功連上時，程式看到帳號和密碼的提示才送出，各帶一個 `Enter`，然後就停。「刪除其他重複登入的連線」和「請按任意鍵繼續」要自己按。
   - 每次開程式最多一次。一開始連不上、之後按「重新連線」才連上也算第一次；登入過再重新連線，或先改連別的**站台**，就不會自動登入。
   - 你先打字、貼上，或輸入法正在組字，程式就不再自動送。認不出提示時什麼都不送，這時「送出密碼」還在。
-  - 密碼錯誤時，程式會關掉這個**站台**的自動登入，並在狀態列提示。
+  - 密碼錯誤時，程式會關掉這個**站台**的自動登入，並在狀態列提示。設定檔存不進去時關不掉，狀態列會寫下次開程式還會自動登入。之後改任何設定時存進去了，就會一起關掉，狀態列的提示也跟著改。
 - 無法讀取已存密碼時，狀態列、清單與表單都會提示，可重試、重新輸入，或取消勾選「存密碼」將其刪除。
 - 修改**站台**位址後須重新輸入密碼；刪除**站台**時，對應的密碼也會一併刪除（原因見 [ADR-0005](docs/adr/0005-a-saved-password-belongs-to-an-address.md)）。
 
@@ -184,7 +185,10 @@ scripts/check.sh
 
 ```bash
 cargo test --locked --workspace
+cargo test-screenshots
 ```
+
+第二行執行 `bbs-app` 需要 `screenshot` feature 的測試（例如 `session`、設定頁、密碼與截圖）；第一行會略過這些測試，而且不會提示。
 
 ### 架構決策紀錄（ADR）
 
@@ -196,6 +200,7 @@ cargo test --locked --workspace
 - [0006 - SSH 記住第一次看到的主機金鑰，沒有地方記就不連](docs/adr/0006-ssh-trusts-the-first-host-key-and-nothing-without-a-file.md)
 - [0007 - 每種開法只開一個視窗，用 Win32 的 mutex 和管道](docs/adr/0007-one-window-per-launch-mode-through-a-win32-mutex-and-pipe.md)
 - [0008 - UTF-8 裡寬度模糊的字一律佔 2 格](docs/adr/0008-ambiguous-width-characters-take-two-cells.md)
+- [0009 - 改設定前先重讀設定檔，不加鎖](docs/adr/0009-a-change-starts-from-the-settings-file-as-it-is-now.md)
 
 ## 紀錄檔、字型與授權
 

@@ -1,3 +1,4 @@
+use bbs_app::pasted_text::BYTES_PER_PIECE;
 use bbs_app::site::{ConnectionKind, Encoding};
 use bbs_net::test_support::{FakeSshServer, HostKey, LogIn};
 use gpui::ClipboardItem;
@@ -51,4 +52,21 @@ fn typing_and_pasting_on_a_utf8_site_sends_utf8(cx: &mut TestAppContext) {
     let expected = "中a😀é".as_bytes();
     let upstream = server.wait_for_upstream(|bytes| bytes.len() >= expected.len(), TIMEOUT);
     assert_eq!(upstream, expected);
+}
+
+#[gpui::test]
+fn a_long_paste_on_a_utf8_site_never_cuts_a_character(cx: &mut TestAppContext) {
+    let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"");
+    let known_hosts = tempfile::tempdir().unwrap();
+    let client = connected_over_ssh(&server, &known_hosts, cx);
+    let next_site_in_big5 = to(ConnectOptions::new(server.endpoint("bbsu")));
+    client.session.update(client.cx, |session, cx| {
+        session.connect_next_with(next_site_in_big5);
+        session.paste("中".repeat(BYTES_PER_PIECE).as_bytes(), cx);
+    });
+    let first_piece = server.wait_for_upstream(|bytes| !bytes.is_empty(), TIMEOUT);
+    assert_eq!(
+        String::from_utf8_lossy(&first_piece),
+        "中".repeat(BYTES_PER_PIECE / "中".len())
+    );
 }

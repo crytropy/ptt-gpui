@@ -72,7 +72,7 @@ impl SiteError {
             Self::NotEncrypted => "WebSocket 的位址要用 wss:// 開頭",
             Self::NotSsh => "SSH 的位址要用 ssh:// 開頭",
             Self::NoAccount => "SSH 的位址要寫帳號，例如 ssh://bbsu@ptt.cc",
-            Self::NoHost => "位址裡沒有主機名稱，或主機名稱有空白",
+            Self::NoHost => "位址裡沒有主機名稱，或主機名稱有空白。IPv6 要放在 [ ] 裡",
             Self::BadPort => "埠號要是 1 到 65535 的數字",
             Self::HasLogin => "位址裡不能放帳號和密碼",
             Self::TooLong => "位址太長",
@@ -248,21 +248,25 @@ fn websocket_endpoint(address: &str, host: &str) -> Result<Endpoint, SiteError> 
     Endpoint::secure(address, &origin).map_err(|_| SiteError::NotEncrypted)
 }
 
+fn after<'a>(scheme: &str, address: &'a str) -> Option<&'a str> {
+    let (start, rest) = address.split_at_checked(scheme.len())?;
+    start.eq_ignore_ascii_case(scheme).then_some(rest)
+}
+
+pub(crate) fn without_a_scheme_before_another(address: &str) -> &str {
+    after(SCHEME, address.trim())
+        .map(str::trim_start)
+        .filter(|rest| after(SCHEME, rest).is_some() || after(SSH_SCHEME, rest).is_some())
+        .unwrap_or(address)
+}
+
 fn host_and_port(address: &str) -> Result<&str, SiteError> {
-    let rest = address
-        .split_at_checked(SCHEME.len())
-        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case(SCHEME))
-        .map(|(_, rest)| rest)
-        .ok_or(SiteError::NotEncrypted)?;
+    let rest = after(SCHEME, address).ok_or(SiteError::NotEncrypted)?;
     Ok(rest.split(['/', '?', '#']).next().unwrap_or_default())
 }
 
 fn ssh_endpoint(address: &str) -> Result<SshEndpoint, SiteError> {
-    let rest = address
-        .split_at_checked(SSH_SCHEME.len())
-        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case(SSH_SCHEME))
-        .map(|(_, rest)| rest)
-        .ok_or(SiteError::NotSsh)?;
+    let rest = after(SSH_SCHEME, address).ok_or(SiteError::NotSsh)?;
     let (account, host_and_port) = rest.split_once('@').ok_or(SiteError::NoAccount)?;
     if account.contains(':') {
         return Err(SiteError::HasLogin);
@@ -270,25 +274,40 @@ fn ssh_endpoint(address: &str) -> Result<SshEndpoint, SiteError> {
     if account.is_empty() || account.contains(is_not_a_host) {
         return Err(SiteError::NoAccount);
     }
-    let (host, port) = match host_and_port
-        .rsplit_once(':')
-        .filter(|_| !host_and_port.ends_with(']'))
-    {
-        Some((host, port)) => (
-            host,
-            port.parse()
-                .ok()
-                .filter(|port| *port > 0)
-                .ok_or(SiteError::BadPort)?,
-        ),
-        None => (host_and_port, SshEndpoint::DEFAULT_PORT),
-    };
+    let (host, port) = split_port(host_and_port)?;
     let is_not_a_name = |character: char| is_not_a_host(character) || "/?#@".contains(character);
-    if host.is_empty() || host.contains(is_not_a_name) {
+    if host.contains(is_not_a_name) {
         return Err(SiteError::NoHost);
     }
-    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let port = port.unwrap_or(SshEndpoint::DEFAULT_PORT);
     Ok(SshEndpoint::new(host, port, account))
+}
+
+fn split_port(host_and_port: &str) -> Result<(&str, Option<u16>), SiteError> {
+    let (host, port) = match host_and_port.strip_prefix('[') {
+        Some(rest) => rest.split_once(']').ok_or(SiteError::NoHost)?,
+        None => {
+            let end = host_and_port.rfind(':').unwrap_or(host_and_port.len());
+            let (host, port) = host_and_port.split_at(end);
+            if host.contains(':') {
+                return Err(SiteError::NoHost);
+            }
+            (host, port)
+        }
+    };
+    if host.is_empty() || host.contains(['[', ']']) {
+        return Err(SiteError::NoHost);
+    }
+    if port.is_empty() {
+        return Ok((host, None));
+    }
+    let port = port
+        .strip_prefix(':')
+        .filter(|port| port.bytes().all(|byte| byte.is_ascii_digit()))
+        .and_then(|port| port.parse().ok())
+        .filter(|port| *port > 0)
+        .ok_or(SiteError::BadPort)?;
+    Ok((host, Some(port)))
 }
 
 fn is_not_a_host(character: char) -> bool {
@@ -299,10 +318,10 @@ fn check(host_and_port: &str) -> Result<(), SiteError> {
     if host_and_port.contains('@') {
         return Err(SiteError::HasLogin);
     }
-    let has_no_host = host_and_port.is_empty() || host_and_port.starts_with(':');
-    if has_no_host || host_and_port.contains(is_not_a_host) {
+    if host_and_port.contains(is_not_a_host) {
         return Err(SiteError::NoHost);
     }
+    split_port(host_and_port)?;
     Ok(())
 }
 

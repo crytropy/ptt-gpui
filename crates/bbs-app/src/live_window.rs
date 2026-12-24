@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, KeyBinding,
-    ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px,
+    App, AppContext, Context, Div, Entity, Focusable, InteractiveElement, IntoElement, KeyBinding,
+    ParentElement, Render, SharedString, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_kit::component::{
     Disableable, Sizable, WindowExt,
@@ -17,12 +17,13 @@ use crate::{
     login::{
         AutomaticLogin, asks_for_the_account, asks_for_the_password, says_the_password_is_wrong,
     },
+    lost_keyboard,
     passwords::{Password, Passwords, SavedPassword, StoreFailed},
     paste_prompt::ask_to_leave_out,
     pasted_text::text_to_paste,
     session::{ConnectionStatus, Session},
     settings_page::SettingsAccess,
-    settings_store::SettingsStore,
+    settings_store::{Problem, SettingsStore},
     site::Site,
     status_bar::status_bar,
 };
@@ -33,11 +34,18 @@ pub const PASTE_NOTICE: &str = "pasting";
 pub const SEND_PASSWORD_BUTTON: &str = "send-password";
 pub const PASSWORD_NOTICE: &str = "password-not-sent";
 pub const LOGIN_NOTICE: &str = "login-refused";
+pub const LOGIN_STAYS_ON_NOTICE: &str = "login-refused-but-not-saved";
 pub const STOP_PASTING_BUTTON: &str = "stop-pasting";
 
 const LONGEST_HOST: f32 = 240.0;
 
 gpui_kit::actions!(live_window, [Paste]);
+
+#[derive(Clone, Copy)]
+enum RefusedLogin {
+    TurnedOff,
+    StillOnInTheFile,
+}
 
 pub struct LiveWindow {
     session: Entity<Session>,
@@ -47,7 +55,7 @@ pub struct LiveWindow {
     saved_password: SavedPassword,
     password_notice: Option<&'static str>,
     login: AutomaticLogin,
-    login_was_refused: bool,
+    refused_login: Option<RefusedLogin>,
     paste_prompt: Option<DialogId>,
     close_prompt: Option<DialogId>,
 }
@@ -80,6 +88,7 @@ impl LiveWindow {
         })
         .detach();
         window.focus(&grid.focus_handle(cx), cx);
+        lost_keyboard::goes_to_the_grid(&grid, window, cx);
         Self {
             last_status: session.read(cx).status(),
             session,
@@ -88,7 +97,7 @@ impl LiveWindow {
             saved_password: SavedPassword::Missing,
             password_notice: None,
             login: AutomaticLogin::Over,
-            login_was_refused: false,
+            refused_login: None,
             paste_prompt: None,
             close_prompt: None,
         }
@@ -101,6 +110,8 @@ impl LiveWindow {
         cx: &mut Context<Self>,
     ) {
         cx.observe(&passwords, |this, _, cx| this.look_for_the_password(cx))
+            .detach();
+        cx.observe(&store, |this, _, cx| this.correct_the_refusal_notice(cx))
             .detach();
         let this = cx.weak_entity();
         self.settings = Some(SettingsAccess {
@@ -132,7 +143,7 @@ impl LiveWindow {
         }
         window.close_all_dialogs(cx);
         self.password_notice = None;
-        self.login_was_refused = false;
+        self.refused_login = None;
         self.grid.update(cx, |grid, cx| grid.start_over(window, cx));
         self.session
             .update(cx, |session, cx| session.connect_to(site, cx));
@@ -143,10 +154,13 @@ impl LiveWindow {
         if self.session.read(cx).status().is_over() {
             return true;
         }
+        if !window.is_window_active() {
+            window.activate_window();
+        }
         if self.close_prompt.is_none() {
             let this = cx.weak_entity();
             self.close_prompt = Some(ask_to_close(
-                move |_, cx| {
+                move |cx| {
                     let _ = this.update(cx, |this, _| this.close_prompt = None);
                 },
                 window,
@@ -244,14 +258,34 @@ impl LiveWindow {
 
     fn turn_the_automatic_login_off(&mut self, cx: &mut Context<Self>) {
         self.login = AutomaticLogin::Over;
-        self.login_was_refused = true;
         let name = self.session.read(cx).site().password_name();
         if let Some(settings) = &self.settings {
-            settings.store.update(cx, |store, cx| {
+            let problem = settings.store.update(cx, |store, cx| {
                 store.change(|settings| settings.stop_logging_in_at(&name), cx);
+                store.problem()
+            });
+            self.refused_login = Some(match problem {
+                Some(Problem::NotSaved) => RefusedLogin::StillOnInTheFile,
+                _ => RefusedLogin::TurnedOff,
             });
         }
         cx.notify();
+    }
+
+    fn correct_the_refusal_notice(&mut self, cx: &mut Context<Self>) {
+        let (Some(settings), Some(RefusedLogin::StillOnInTheFile)) =
+            (&self.settings, self.refused_login)
+        else {
+            return;
+        };
+        let store = settings.store.read(cx);
+        let name = self.session.read(cx).site().password_name();
+        if store.problem() != Some(Problem::NotSaved)
+            && store.settings().site_logging_in_at(&name).is_none()
+        {
+            self.refused_login = Some(RefusedLogin::TurnedOff);
+            cx.notify();
+        }
     }
 
     fn look_for_the_password(&mut self, cx: &mut Context<Self>) {
@@ -299,9 +333,10 @@ impl LiveWindow {
 
     pub fn reconnect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.password_notice = None;
-        self.login_was_refused = false;
+        self.refused_login = None;
         self.grid.update(cx, |grid, cx| grid.start_over(window, cx));
         self.session.update(cx, |session, cx| session.reconnect(cx));
+        window.focus(&self.grid.focus_handle(cx), cx);
     }
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
@@ -348,8 +383,8 @@ impl LiveWindow {
         let grid = self.grid.read(cx);
         let (notice, is_composing) = (grid.not_sent_notice(), grid.is_composing());
         let host = session.site().host().to_owned();
-        status_bar(status_text(status))
-            .left(div().max_w(px(LONGEST_HOST)).truncate().child(host))
+        status_bar(named(status_text(status)))
+            .left(named(host).max_w(px(LONGEST_HOST)).truncate())
             .when(self.offers_the_password(cx), |bar| {
                 bar.left(
                     Button::new(SEND_PASSWORD_BUTTON)
@@ -369,11 +404,18 @@ impl LiveWindow {
                         .child(notice),
                 )
             })
-            .when(self.login_was_refused, |bar| {
+            .when_some(self.refused_login, |bar, login| {
+                let (selector, notice) = match login {
+                    RefusedLogin::TurnedOff => (LOGIN_NOTICE, "密碼不對，已關掉這個站台的自動登入"),
+                    RefusedLogin::StillOnInTheFile => (
+                        LOGIN_STAYS_ON_NOTICE,
+                        "密碼不對，但設定存不進檔案，下次開程式還會自動登入",
+                    ),
+                };
                 bar.left(
                     div()
-                        .debug_selector(|| LOGIN_NOTICE.to_owned())
-                        .child("密碼不對，已關掉這個站台的自動登入"),
+                        .debug_selector(move || selector.to_owned())
+                        .child(notice),
                 )
             })
             .when_some(notice, |bar, notice| {
@@ -432,6 +474,12 @@ impl Render for LiveWindow {
             )
             .child(self.status_bar(cx))
     }
+}
+
+fn named(text: impl Into<SharedString>) -> Div {
+    let text = text.into();
+    let name = text.clone();
+    div().debug_selector(move || name.to_string()).child(text)
 }
 
 fn status_text(status: ConnectionStatus) -> &'static str {

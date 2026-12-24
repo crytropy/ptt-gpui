@@ -7,13 +7,15 @@ use bbs_app::session::ConnectionStatus;
 use bbs_app::upstream::PAUSE_BETWEEN_PIECES;
 use bbs_net::ConnectOptions;
 use bbs_net::test_support::FakeServer;
-use gpui::{ClipboardItem, KeyDownEvent, KeyUpEvent, Keystroke, TestAppContext};
+use gpui::{ClipboardItem, Keystroke, Modifiers, TestAppContext};
 
-use crate::{Client, TIMEOUT, script, site_sending};
+use crate::{
+    Client, LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE, TIMEOUT, WHILE_A_DIALOG_IS_STILL_LEAVING, script,
+    site_sending,
+};
 
 const LONG_ENOUGH_FOR_UNWANTED_BYTES: Duration = Duration::from_millis(200);
 const LONG_ENOUGH_TO_SEND_EVERYTHING: Duration = Duration::from_secs(60);
-const LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE: Duration = Duration::from_secs(1);
 
 impl Client<'_> {
     fn paste(&mut self, text: &str) {
@@ -23,17 +25,6 @@ impl Client<'_> {
         self.let_dialogs_move();
     }
 
-    fn press(&mut self, key: &'static str) {
-        let keystroke = Keystroke::parse(key).unwrap();
-        self.cx.simulate_event(KeyDownEvent {
-            keystroke: keystroke.clone(),
-            is_held: false,
-            prefer_character_input: false,
-        });
-        self.cx.simulate_event(KeyUpEvent { keystroke });
-        self.cx.run_until_parked();
-    }
-
     fn let_dialogs_move(&mut self) {
         self.cx.run_until_parked();
         if self.shows(PROMPT) {
@@ -41,8 +32,24 @@ impl Client<'_> {
         }
     }
 
-    fn pass(&mut self, time: Duration) {
-        self.cx.executor().advance_clock(time);
+    fn keep_the_cursor_steady(&mut self) {
+        let grid = self.live.read_with(self.cx, |live, _| live.grid().clone());
+        grid.update(self.cx, |grid, cx| grid.set_cursor_blinks(false, cx));
+    }
+
+    fn confirm_in_the_window(&mut self, text: &str) {
+        let keystroke = Keystroke {
+            modifiers: Modifiers::alt(),
+            key: "process".to_owned(),
+            key_char: Some(text.to_owned()),
+        };
+        self.cx
+            .update(|window, cx| window.dispatch_keystroke(keystroke, cx));
+        self.cx.run_until_parked();
+    }
+
+    fn draw(&mut self) {
+        self.cx.update(|window, _| window.refresh());
         self.cx.run_until_parked();
     }
 
@@ -146,6 +153,19 @@ fn keys_and_pastes_made_during_a_paste_wait_for_their_turn(cx: &mut TestAppConte
     assert_site_has(&site, &expected);
     client.cx.simulate_input("!");
     assert_site_has(&site, &[&expected[..], b"!"].concat());
+}
+
+#[gpui::test]
+fn keys_typed_during_a_paste_leave_together_after_it(cx: &mut TestAppContext) {
+    let site = site_sending(&[]);
+    let mut client = connected(&site, cx);
+    let pasted = letters(BYTES_PER_PIECE * 2);
+    client.paste(&pasted);
+    client.cx.simulate_input("typed");
+    client.pass_pauses(1);
+    assert_site_has(&site, pasted.as_bytes());
+    client.pass_pauses(1);
+    assert_site_has(&site, format!("{pasted}typed").as_bytes());
 }
 
 #[gpui::test]
@@ -319,4 +339,38 @@ fn an_empty_clipboard_pastes_nothing(cx: &mut TestAppContext) {
     client.paste("\u{1b}");
     client.cx.simulate_input("x");
     assert_site_has(&site, b"x");
+}
+
+#[gpui::test]
+fn double_clicking_cancel_gives_the_keyboard_back(cx: &mut TestAppContext) {
+    let site = site_sending(&[]);
+    let mut client = connected(&site, cx);
+    client.paste("好😀");
+    client.draw();
+    let cancel = client.cx.debug_bounds(CANCEL_BUTTON).unwrap().center();
+
+    client.cx.simulate_click(cancel, Modifiers::none());
+    client.pass(WHILE_A_DIALOG_IS_STILL_LEAVING);
+    client.draw();
+    client.cx.simulate_click(cancel, Modifiers::none());
+    client.pass(LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE);
+    client.draw();
+
+    assert!(!client.shows(PROMPT));
+    client.cx.simulate_input("x");
+    client.send_everything();
+    assert_site_has(&site, b"x");
+}
+
+#[gpui::test]
+fn the_input_method_works_as_soon_as_the_keyboard_is_back(cx: &mut TestAppContext) {
+    let site = site_sending(&[]);
+    let mut client = connected(&site, cx);
+    client.keep_the_cursor_steady();
+    client.cx.simulate_input("x");
+    client.cx.update(|window, cx| window.blur(cx));
+    client.cx.run_until_parked();
+
+    client.confirm_in_the_window("中");
+    assert_site_has(&site, b"x\xa4\xa4");
 }

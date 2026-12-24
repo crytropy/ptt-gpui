@@ -122,6 +122,22 @@ fn is_blank(glyph: Glyph) -> bool {
     )
 }
 
+fn base_on(line: PixelRect, corners: &[(i32, i32)]) -> Option<PixelRect> {
+    let bottom = line.y + line.height;
+    let on_the_bottom = || {
+        corners
+            .iter()
+            .filter(|(_, y)| *y == bottom)
+            .map(|(x, _)| *x)
+    };
+    let (left, right) = (on_the_bottom().min()?, on_the_bottom().max()?);
+    Some(PixelRect {
+        x: left,
+        width: right - left,
+        ..line
+    })
+}
+
 struct Ink {
     character: char,
     rect: PixelRect,
@@ -177,11 +193,13 @@ impl PaintPlan {
             .iter()
             .find(|painted| {
                 let filled = match painted.shape {
-                    Shape::Rect(rect) => rect,
-                    Shape::Shade { rect, quarters } if quarters > 1 => rect,
-                    _ => return false,
+                    Shape::Rect(rect) => Some(rect),
+                    Shape::Shade { rect, quarters } if quarters > 1 => Some(rect),
+                    Shape::Polygon(ref corners) => base_on(line, corners),
+                    _ => None,
                 };
-                filled.contains(line) && painted.clip.is_none_or(|clip| clip.contains(line))
+                filled.is_some_and(|rect| rect.contains(line))
+                    && painted.clip.is_none_or(|clip| clip.contains(line))
             })
             .map(|painted| painted.color)
     }

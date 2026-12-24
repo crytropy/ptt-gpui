@@ -116,23 +116,6 @@ fn assert_takes_over_as_soon_as_it_can(name: &str, held: OwnedHandle) {
 }
 
 #[test]
-fn the_first_claim_is_first() {
-    first(&unused_name("first"));
-}
-
-#[test]
-fn a_second_claim_rings_the_first() {
-    let name = unused_name("second");
-    let rings = rings_of(first(&name));
-
-    assert!(matches!(claim(&name).unwrap(), Claim::AlreadyRunning));
-
-    rings
-        .recv_timeout(LONG_ENOUGH_TO_HEAR_A_RING)
-        .expect("the first heard the second");
-}
-
-#[test]
 fn every_later_claim_rings_again() {
     let name = unused_name("again");
     let rings = rings_of(first(&name));
@@ -275,7 +258,7 @@ impl Drop for Squatter {
     }
 }
 
-fn squat(name: &str, takes_the_mutex: bool) -> Squatter {
+fn squat(name: &str, takes_the_mutex: bool, callers_at_once: u8) -> Squatter {
     let names = names_of(name).unwrap();
     let pipe = names.pipe.strip_prefix(r"\\.\pipe\").unwrap();
     let mutex = if takes_the_mutex {
@@ -287,7 +270,7 @@ fn squat(name: &str, takes_the_mutex: bool) -> Squatter {
         String::new()
     };
     let script = format!(
-        "{mutex}$p = New-Object System.IO.Pipes.NamedPipeServerStream('{pipe}', 'InOut', 1)\n\
+        "{mutex}$p = New-Object System.IO.Pipes.NamedPipeServerStream('{pipe}', 'InOut', {callers_at_once})\n\
          'ready'\n\
          $p.WaitForConnection()\n\
          Start-Sleep 60"
@@ -317,7 +300,7 @@ fn assert_gives_up_at_once(name: &str) {
 #[test]
 fn a_door_held_by_another_program_is_not_rung() {
     let name = unused_name("squatted");
-    let _squatter = squat(&name, true);
+    let _squatter = squat(&name, true, 1);
 
     assert_gives_up_at_once(&name);
 }
@@ -325,7 +308,15 @@ fn a_door_held_by_another_program_is_not_rung() {
 #[test]
 fn a_pipe_taken_by_another_program_cannot_be_claimed() {
     let name = unused_name("pipe-taken");
-    let _squatter = squat(&name, false);
+    let _squatter = squat(&name, false, 1);
+
+    assert_gives_up_at_once(&name);
+}
+
+#[test]
+fn a_pipe_another_program_opened_for_several_callers_cannot_be_claimed() {
+    let name = unused_name("shared-pipe");
+    let _squatter = squat(&name, false, 4);
 
     assert_gives_up_at_once(&name);
 }

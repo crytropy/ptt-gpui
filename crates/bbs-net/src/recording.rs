@@ -1,9 +1,11 @@
+use std::collections::BTreeSet;
 use std::fmt;
 use std::io::{self, Write};
 use std::net::Ipv4Addr;
+use std::ops::Range;
 use std::time::{Duration, Instant};
 
-use crate::telnet;
+use crate::shown_text::{Passage, ShownByte, passages};
 
 const HEADER: &str = "ptt-gpui-recording 1";
 const MASK_BYTE: u8 = b'x';
@@ -44,7 +46,10 @@ impl Recording {
                 continue;
             }
             let bad_line = || RecordingError::BadLine(index + 1);
-            let (millis, hex) = line.split_once(' ').ok_or_else(bad_line)?;
+            let (millis, hex) = line.split_once(' ').unwrap_or((line, ""));
+            if millis.starts_with('+') {
+                return Err(bad_line());
+            }
             let millis: u64 = millis.parse().map_err(|_| bad_line())?;
             let bytes = decode_hex(hex.trim()).ok_or_else(bad_line)?;
             chunks.push(Chunk {
@@ -72,58 +77,68 @@ impl Recording {
     /// Replaces every whole-character, non-telnet match of `pattern` with `x`
     /// bytes of the same length. Returns how many matches were masked.
     pub fn mask(&mut self, pattern: &[u8]) -> usize {
-        self.mask_matching(pattern, |found| found == pattern)
+        self.mask_matching(pattern, u8::eq)
     }
 
     /// [`Self::mask`], but ASCII letters match in either case, so one
     /// `noir3068` also covers `Noir3068`.
     pub fn mask_ignore_ascii_case(&mut self, pattern: &[u8]) -> usize {
-        self.mask_matching(pattern, |found| found.eq_ignore_ascii_case(pattern))
+        self.mask_matching(pattern, u8::eq_ignore_ascii_case)
     }
 
-    fn mask_matching(&mut self, pattern: &[u8], matches_at: impl Fn(&[u8]) -> bool) -> usize {
+    fn mask_matching(&mut self, pattern: &[u8], is_same: fn(&u8, &u8) -> bool) -> usize {
         if pattern.is_empty() {
             return 0;
         }
-        let mut stream: Vec<u8> = self
+        let is_address =
+            std::str::from_utf8(pattern).is_ok_and(|text| text.parse::<Ipv4Addr>().is_ok());
+        let mut matches: BTreeSet<Vec<usize>> = BTreeSet::new();
+        for Passage { bytes, .. } in self.passages() {
+            for (start, found) in bytes.windows(pattern.len()).enumerate() {
+                let is_match = is_whole_text(found)
+                    && found
+                        .iter()
+                        .zip(pattern)
+                        .all(|(shown, wanted)| is_same(&shown.byte, wanted));
+                let is_part_of_a_longer_address =
+                    is_address && has_a_digit_beside(&bytes, start..start + found.len());
+                if is_match && !is_part_of_a_longer_address {
+                    matches.insert(found.iter().map(|shown| shown.at).collect());
+                }
+            }
+        }
+        let masked: BTreeSet<usize> = matches.iter().flatten().copied().collect();
+        let bytes = self.chunks.iter_mut().flat_map(|chunk| &mut chunk.bytes);
+        for (at, byte) in bytes.enumerate() {
+            if masked.contains(&at) {
+                *byte = MASK_BYTE;
+            }
+        }
+        matches.len()
+    }
+
+    fn passages(&self) -> Vec<Passage> {
+        let stream: Vec<u8> = self
             .chunks
             .iter()
             .flat_map(|chunk| chunk.bytes.iter().copied())
             .collect();
-        let boundaries = CharBoundaries::scan(&stream);
-        let mut matches = 0;
-        let mut start = 0;
-        while start + pattern.len() <= stream.len() {
-            let end = start + pattern.len();
-            if matches_at(&stream[start..end]) && boundaries.is_whole_text(start, end) {
-                stream[start..end].fill(MASK_BYTE);
-                matches += 1;
-                start += pattern.len();
-            } else {
-                start += 1;
-            }
-        }
-        let mut rest = stream.as_slice();
-        for chunk in &mut self.chunks {
-            let (head, tail) = rest.split_at(chunk.bytes.len());
-            chunk.bytes.copy_from_slice(head);
-            rest = tail;
-        }
-        matches
+        passages(&stream)
     }
 
-    /// Every downstream byte with telnet commands removed, as the screen sees it.
-    pub fn downstream_data(&self) -> Vec<u8> {
-        let mut filter = telnet::TelnetFilter::new();
-        self.chunks
-            .iter()
-            .flat_map(|chunk| filter.feed(&chunk.bytes).downstream_data)
-            .collect()
+    pub fn shown_text(&self) -> Vec<u8> {
+        let mut passages = self.passages();
+        passages.retain(|passage| passage.in_shown_text);
+        one_per_line(passages.iter().map(|passage| &passage.bytes[..]))
     }
 
-    /// Every distinct IPv4 address shown on screen, in order of first appearance.
     pub fn ipv4(&self) -> Vec<Ipv4Addr> {
-        find_ipv4(&self.downstream_data())
+        let passages = self.passages();
+        let whole_and_in_pieces = passages.iter().flat_map(|Passage { bytes, .. }| {
+            let pieces = bytes.chunk_by(ShownByte::is_right_before);
+            std::iter::once(&bytes[..]).chain(pieces)
+        });
+        find_ipv4(&one_per_line(whole_and_in_pieces))
     }
 
     /// [`Self::ipv4`] without [`PTT_ADDRESS`]: addresses that must be masked.
@@ -161,42 +176,26 @@ fn find_ipv4(bytes: &[u8]) -> Vec<Ipv4Addr> {
     found
 }
 
-/// Where characters begin and end in a raw downstream stream.
-///
-/// Telnet command bytes (IAC sequences) are never text. Text bytes are read as
-/// Big5: a lead byte 0x81..=0xFE takes the next text byte as its trail.
-struct CharBoundaries {
-    is_text: Vec<bool>,
-    starts_char: Vec<bool>,
-    ends_char: Vec<bool>,
+fn one_per_line<'a>(texts: impl Iterator<Item = &'a [ShownByte]>) -> Vec<u8> {
+    let lines: Vec<Vec<u8>> = texts
+        .map(|text| text.iter().map(|shown| shown.byte).collect())
+        .collect();
+    lines.join(&b'\n')
 }
 
-impl CharBoundaries {
-    fn scan(stream: &[u8]) -> Self {
-        let is_text = telnet::text_bytes(stream);
-        let mut starts_char = vec![false; stream.len()];
-        let mut ends_char = vec![false; stream.len()];
-        let mut awaiting_trail = false;
-        for (index, &byte) in stream.iter().enumerate() {
-            if !is_text[index] {
-                continue;
-            }
-            starts_char[index] = !awaiting_trail;
-            awaiting_trail = !awaiting_trail && (0x81..=0xfe).contains(&byte);
-            ends_char[index] = !awaiting_trail;
-        }
-        Self {
-            is_text,
-            starts_char,
-            ends_char,
-        }
-    }
+fn is_whole_text(found: &[ShownByte]) -> bool {
+    found.first().is_some_and(|first| first.starts_character)
+        && found.last().is_some_and(|last| last.ends_character)
+}
 
-    fn is_whole_text(&self, start: usize, end: usize) -> bool {
-        self.is_text[start..end].iter().all(|&text| text)
-            && self.starts_char[start]
-            && self.ends_char[end - 1]
-    }
+fn has_a_digit_beside(bytes: &[ShownByte], found: Range<usize>) -> bool {
+    let before = bytes[..found.start].last();
+    let after = bytes.get(found.end);
+    before.is_some_and(|before| {
+        before.byte.is_ascii_digit() && before.is_right_before(&bytes[found.start])
+    }) || after.is_some_and(|after| {
+        after.byte.is_ascii_digit() && bytes[found.end - 1].is_right_before(after)
+    })
 }
 
 pub struct Recorder<W: Write> {
@@ -225,7 +224,7 @@ impl<W: Write> Recorder<W> {
 }
 
 pub fn decode_hex(hex: &str) -> Option<Vec<u8>> {
-    if !hex.len().is_multiple_of(2) || !hex.is_ascii() {
+    if !hex.len().is_multiple_of(2) || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
     (0..hex.len())

@@ -91,6 +91,14 @@ fn altgr_and_dead_keys_are_left_to_text_input() {
 }
 
 #[test]
+fn alt_with_a_character_is_left_to_windows() {
+    for key in ["alt-a->a", "alt-space-> ", "alt-1->1"] {
+        assert_eq!(bytes_for(key), None, "{key}");
+        assert_eq!(pressed(key, false), None, "{key}");
+    }
+}
+
+#[test]
 fn every_printable_ascii_character_is_sent_as_it_is() {
     let printable = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
     assert_eq!(printable.len(), 95);

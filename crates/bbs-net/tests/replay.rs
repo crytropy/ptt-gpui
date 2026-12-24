@@ -54,6 +54,21 @@ fn replaying_reports_each_unsupported_control_sequence_once() {
 }
 
 #[test]
+fn replaying_reports_an_extended_color_by_its_code_alone() {
+    let replayed = replay(&recording(&[(0, b"\x1b[38;5;196ma\x1b[48;2;255;0;100mb")]));
+    assert_eq!(Vec::from_iter(replayed.unsupported), ["ESC[38m", "ESC[48m"]);
+}
+
+#[test]
+fn replaying_reports_a_string_sequence_without_its_text() {
+    let replayed = replay(&recording(&[(0, b"\x1b]0;title\x07a\x1bPq#0\x1b\\b")]));
+    assert_eq!(
+        Vec::from_iter(replayed.unsupported),
+        ["ESCP", "ESC\\", "ESC]"]
+    );
+}
+
+#[test]
 fn the_login_recording_has_only_the_sequences_left_unsupported_on_purpose() {
     let bell = "^G";
     let padding = "^@";

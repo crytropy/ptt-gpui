@@ -13,7 +13,8 @@ use crate::{
     settings::Settings,
     settings_page::{FirstShown, SettingsAccess},
     settings_store::SettingsStore,
-    site_form, site_removal, start_up, titled_window,
+    site_form, site_removal, start_up,
+    titled_window::{self, TITLE_BAR_HEIGHT},
 };
 
 const TIME_TO_LIST_FONTS: Duration = Duration::from_secs(2);
@@ -105,7 +106,11 @@ fn open_dialogs(
     }
 }
 
-pub fn first_window_size(scale_factor: f32) -> (u32, u32) {
+pub fn first_window_size(scale_factor: f32, title_bar: bool) -> (u32, u32) {
     let device = |length: f32| (length * scale_factor).round() as u32;
-    (device(INITIAL_WIDTH), device(INITIAL_HEIGHT))
+    let above_the_grid = if title_bar { TITLE_BAR_HEIGHT } else { 0.0 };
+    (
+        device(INITIAL_WIDTH),
+        device(INITIAL_HEIGHT + above_the_grid),
+    )
 }

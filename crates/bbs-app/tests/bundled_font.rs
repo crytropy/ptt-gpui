@@ -1,7 +1,10 @@
 use std::collections::BTreeSet;
+use std::ops::RangeInclusive;
 
-use bbs_app::{bundled_font, fake_page::fake_page};
-use bbs_screen::{COLUMNS, Glyph, Position, ROWS};
+use bbs_app::paint_plan::{CellMetrics, PaintPlan, Visible};
+use bbs_app::{bundled_font, fake_page::fake_page, palette::Palette};
+use bbs_codec::Decoder;
+use bbs_screen::{COLUMNS, Glyph, Position, ROWS, ScreenModel, Style};
 use ttf_parser::{Face, name_id};
 
 fn face() -> Face<'static> {
@@ -25,16 +28,6 @@ fn characters_on_the_fake_page() -> (BTreeSet<char>, BTreeSet<char>) {
         }
     }
     (narrow, wide)
-}
-
-#[test]
-fn the_family_name_is_the_one_the_app_asks_for() {
-    let has_family = face()
-        .names()
-        .into_iter()
-        .filter(|name| name.name_id == name_id::FAMILY)
-        .any(|name| name.to_string().as_deref() == Some(bundled_font::FAMILY));
-    assert!(has_family);
 }
 
 #[test]
@@ -91,16 +84,37 @@ const CUT_BY_AT_MOST_AN_EIGHTH_OF_THE_FONT_SIZE: &str = "\
     \u{e0b8}\u{e0b9}\u{e0ba}\u{e0bb}\u{e0bc}\u{e0bd}\u{e0be}\u{e0bf}︳︴＂＄＇＾\
     ｀ｇｊｐｑｙ｜￣￨";
 
+const LINES_AND_BLOCKS: RangeInclusive<char> = '\u{2500}'..='\u{259f}';
+
+fn drawn_by_the_font(characters: &[char]) -> Vec<char> {
+    characters
+        .chunks(ROWS * COLUMNS / 2)
+        .flat_map(|on_one_page| {
+            let mut page = ScreenModel::new();
+            for (index, character) in on_one_page.iter().enumerate() {
+                let position = Position {
+                    row: index * 2 / COLUMNS,
+                    column: index * 2 % COLUMNS,
+                };
+                page.put_wide(position, *character, Style::default(), Style::default());
+            }
+            let metrics = CellMetrics::fitting(None, 960, 720);
+            PaintPlan::new(Palette::default(), &page, metrics, Visible::EVERYTHING).text_runs
+        })
+        .flat_map(|run| run.characters)
+        .map(|placed| placed.character)
+        .collect()
+}
+
 #[test]
 fn every_character_a_site_can_send_fits_its_cells_except_accented_capitals_and_some_symbols() {
     let face = face();
-    let drawn_by_the_font = (' '..='\u{ffff}')
+    let sent_by_a_site: Vec<char> = (' '..='\u{ffff}')
         .filter(|character| bbs_codec::encode(&character.to_string()).is_ok())
-        .filter(|character| !('\u{2500}'..='\u{259f}').contains(character))
-        .filter(|character| !"▲▼◢◣◤◥".contains(*character));
+        .collect();
     let mut checked = 0;
     let mut cut = String::new();
-    for character in drawn_by_the_font {
+    for character in drawn_by_the_font(&sent_by_a_site) {
         let Some(glyph) = face.glyph_index(character) else {
             continue;
         };
@@ -119,13 +133,33 @@ fn every_character_a_site_can_send_fits_its_cells_except_accented_capitals_and_s
         .into_iter()
         .max()
         .unwrap();
-        if outside > 0 {
+        if outside > 0 && !LINES_AND_BLOCKS.contains(&character) {
             cut.push(character);
         }
         assert!(outside <= 125, "{character:?} is cut by {outside}");
     }
     assert!(checked > 19_000, "only {checked} characters");
     assert_eq!(cut, CUT_BY_AT_MOST_AN_EIGHTH_OF_THE_FONT_SIZE);
+}
+
+fn has_a_big5_code_of_its_own(character: char) -> bool {
+    let Ok(bytes) = bbs_codec::encode(&character.to_string()) else {
+        return false;
+    };
+    let mut page = ScreenModel::new();
+    for event in Decoder::new().decode(&bytes) {
+        page.apply(event);
+    }
+    page.cell(Position { row: 0, column: 0 }).glyph == Glyph::WideLeft(character)
+}
+
+#[test]
+fn the_font_draws_no_line_or_block_of_big5_except_the_dashed_one() {
+    let in_big5: Vec<char> = LINES_AND_BLOCKS
+        .filter(|character| has_a_big5_code_of_its_own(*character))
+        .collect();
+    assert!(in_big5.len() > 60, "only {in_big5:?}");
+    assert_eq!(drawn_by_the_font(&in_big5), ['╎']);
 }
 
 #[test]

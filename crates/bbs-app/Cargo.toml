@@ -27,11 +27,11 @@ keyring = "4.2.0"
 raw-window-handle = "0.6"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
-    "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
+    "Win32_System_Console",
     "Win32_System_IO",
     "Win32_System_Pipes",
     "Win32_System_RemoteDesktop",
@@ -115,18 +115,21 @@ name = "title_bar_on_windows"
 harness = false
 required-features = ["screenshot"]
 
+[[test]]
+name = "titled_window"
+required-features = ["screenshot"]
+
 [dev-dependencies]
 bbs-net = { path = "../bbs-net", features = ["replay", "test-support"] }
 tempfile = "3"
 ttf-parser = "0.25.1"
 
 [target.'cfg(windows)'.dev-dependencies]
-raw-window-handle = "0.6"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
-    "Win32_Globalization",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
+    "Win32_Security_Credentials",
     "Win32_System_Com",
     "Win32_UI_HiDpi",
     "Win32_UI_Input_Ime",
