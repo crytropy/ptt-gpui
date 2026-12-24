@@ -89,6 +89,15 @@ impl FakeSshServer {
         Self::start_with(HostKey::First, fake)
     }
 
+    pub fn start_greeting_before_the_shell_is_confirmed(
+        greeting: &[u8],
+        answer: impl Fn(&[u8]) -> Vec<u8> + Send + Sync + 'static,
+    ) -> Self {
+        let mut fake = FakeHandler::new(LogIn::WithNone, greeting, answer);
+        fake.greets_early = true;
+        Self::start_with(HostKey::First, fake)
+    }
+
     fn start_with(key: HostKey, fake: FakeHandler) -> Self {
         let observed = fake.observed.clone();
         let (address_tx, address_rx) = std::sync::mpsc::channel();
@@ -187,6 +196,7 @@ struct FakeHandler {
     refused: Option<SshStep>,
     answers: Vec<Vec<String>>,
     greeting: Vec<u8>,
+    greets_early: bool,
     answer: Answer,
 }
 
@@ -202,6 +212,7 @@ impl FakeHandler {
             refused: None,
             answers: Vec::new(),
             greeting: greeting.to_vec(),
+            greets_early: false,
             answer: Arc::new(answer),
         }
     }
@@ -306,6 +317,10 @@ impl server::Handler for FakeHandler {
     ) -> Result<(), Self::Error> {
         self.note("shell".to_owned());
         self.observed.0.lock().unwrap().shell = Some((channel, session.handle()));
+        if self.greets_early {
+            session.data(channel, self.greeting.clone())?;
+            return self.reply_to(SshStep::Shell, channel, session);
+        }
         self.reply_to(SshStep::Shell, channel, session)?;
         session.data(channel, self.greeting.clone())
     }

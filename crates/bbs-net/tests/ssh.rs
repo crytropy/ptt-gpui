@@ -149,6 +149,23 @@ fn a_refused_login_pty_or_shell_is_named_and_nothing_more_is_asked() {
 }
 
 #[test]
+fn a_page_sent_before_the_shell_is_confirmed_arrives_once_and_before_the_rest() {
+    let server = FakeSshServer::start_greeting_before_the_shell_is_confirmed(b"first ", |_| {
+        b"later".to_vec()
+    });
+    let mut connection = connect(trusting_first_key(server.endpoint("bbsu"), "early-page"));
+    connection.outgoing.send(b"x".to_vec()).unwrap();
+
+    let received = receive_until(
+        &mut connection.incoming,
+        |bytes| bytes.ends_with(b"later"),
+        TIMEOUT,
+    );
+
+    assert_eq!(received, b"first later");
+}
+
+#[test]
 fn every_question_in_every_round_gets_an_empty_answer() {
     let server = FakeSshServer::start(HostKey::First, LogIn::AfterRounds(&[2, 1, 0]), b"hi");
     let mut connection = connect(trusting_first_key(server.endpoint("bbs"), "questions"));
