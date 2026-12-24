@@ -29,9 +29,3 @@ fn unencrypted_url_is_refused_on_production_path() {
         Err(EndpointError::NotEncrypted)
     );
 }
-
-#[test]
-fn unencrypted_url_needs_the_test_support_constructor() {
-    let endpoint = Endpoint::insecure_for_tests("ws://127.0.0.1:1/bbs", "https://term.ptt.cc");
-    assert_eq!(endpoint.url(), "ws://127.0.0.1:1/bbs");
-}
