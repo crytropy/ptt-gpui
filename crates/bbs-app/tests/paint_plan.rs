@@ -610,6 +610,13 @@ fn the_cursor_stands_out_from_a_block_that_fills_the_bottom_of_the_cell() {
         ("░", white, [Color::BrightWhite, Color::BrightWhite]),
         ("▀", white, [Color::BrightWhite, Color::BrightWhite]),
         ("▌", white, [Color::Black, Color::BrightWhite]),
+        ("▲", white, [Color::Black, Color::Black]),
+        ("◢", white, [Color::Black, Color::Black]),
+        ("◣", white, [Color::Black, Color::Black]),
+        ("▼", white, [Color::BrightWhite, Color::BrightWhite]),
+        ("◤", white, [Color::BrightWhite, Color::BrightWhite]),
+        ("◥", white, [Color::BrightWhite, Color::BrightWhite]),
+        ("╳", white, [Color::BrightWhite, Color::BrightWhite]),
         ("█", foreground(Color::Blue), [Color::BrightWhite; 2]),
         (
             "█",
