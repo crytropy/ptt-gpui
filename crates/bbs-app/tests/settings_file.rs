@@ -364,8 +364,16 @@ fn the_origin_is_the_one_ptt_wants_or_the_site_itself() {
             "wss://example.invalid:8443/bbs?a=b",
             "https://example.invalid:8443",
         ),
-        ("wss://example.invalid?a=b", "https://example.invalid"),
-        ("wss://example.invalid#a", "https://example.invalid"),
+        (
+            "wss://example.invalid?a=b",
+            "wss://example.invalid?a=b",
+            "https://example.invalid",
+        ),
+        (
+            "wss://example.invalid#a",
+            "wss://example.invalid#a",
+            "https://example.invalid",
+        ),
         (
             "wss://ws.ptt.cc.example.invalid",
             "wss://ws.ptt.cc.example.invalid",
