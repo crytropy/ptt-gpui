@@ -94,6 +94,10 @@ fn the_cursor_moves_relative_to_where_it_is() {
 fn relative_moves_stop_at_the_edges() {
     assert_snapshot(b"\x1b[5;5H\x1b[99A\x1b[99D", &["cursor 0,0"]);
     assert_snapshot(b"\x1b[5;5H\x1b[99B\x1b[99C", &["cursor 23,79"]);
+    assert_snapshot(
+        b"\x1b[5;5H\x1b[99999999999999999999B\x1b[99999999999999999999C",
+        &["cursor 23,79"],
+    );
 }
 
 #[test]
@@ -101,6 +105,12 @@ fn backspace_and_tab_move_without_erasing() {
     assert_snapshot(b"\x08abc\x08\x08X", &["cursor 0,2", "00 text    |aXc|"]);
     assert_snapshot(b"a\tb\t", &["cursor 0,16", "00 text    |a       b|"]);
     assert_snapshot(b"\x1b[1;79H\t\t", &["cursor 0,79"]);
+}
+
+#[test]
+fn a_tab_from_a_tab_stop_goes_on_to_the_next_one() {
+    assert_snapshot(b"\ta", &["cursor 0,9", "00 text    |        a|"]);
+    assert_snapshot(b"\t\ta", &["cursor 0,17", "00 text    |                a|"]);
 }
 
 #[test]
@@ -150,6 +160,33 @@ fn a_full_line_wraps_only_when_the_next_character_arrives() {
 }
 
 #[test]
+fn a_carriage_return_or_a_line_feed_either_way_cancels_the_waiting_wrap() {
+    let line = "x".repeat(80);
+    let blanks = " ".repeat(79);
+
+    assert_snapshot(
+        format!("{line}\ry").as_bytes(),
+        &["cursor 0,1", &format!("00 text    |y{}|", "x".repeat(79))],
+    );
+    assert_snapshot(
+        format!("\x1b[24;1H{line}\ny").as_bytes(),
+        &[
+            "cursor 23,79",
+            &format!("22 text    |{line}|"),
+            &format!("23 text    |{blanks}y|"),
+        ],
+    );
+    assert_snapshot(
+        format!("{line}\x1bMy").as_bytes(),
+        &[
+            "cursor 0,79",
+            &format!("00 text    |{blanks}y|"),
+            &format!("01 text    |{line}|"),
+        ],
+    );
+}
+
+#[test]
 fn a_wide_character_that_does_not_fit_moves_to_the_next_row() {
     assert_snapshot(
         b"\x1b[1;79Ha\xa4\xa4",
@@ -188,6 +225,16 @@ fn with_wrapping_off_text_past_the_edge_overwrites_the_end_of_the_row() {
             &format!("00 text    |{line}c|"),
             "01 text    |d|",
         ],
+    );
+}
+
+#[test]
+fn turning_wrapping_off_cancels_the_waiting_wrap() {
+    let line = "x".repeat(79);
+
+    assert_snapshot(
+        format!("{line}x\x1b[?7l\x1b[?7hy").as_bytes(),
+        &["cursor 0,79", &format!("00 text    |{line}y|")],
     );
 }
 
@@ -323,6 +370,13 @@ fn moving_up_or_down_inside_the_scroll_region_stops_at_its_edges() {
 }
 
 #[test]
+fn moving_up_or_down_into_the_scroll_region_stops_at_its_far_edge() {
+    let untouched = &["a", "b", "c", "d", "e", "f"];
+    assert_rows_after(b"\x1b[2;4r\x1b[10;1H\x1b[99A", "1,0", untouched);
+    assert_rows_after(b"\x1b[2;4r\x1b[1;1H\x1b[99B", "3,0", untouched);
+}
+
+#[test]
 fn an_escape_sequence_with_an_intermediate_byte_is_not_a_reverse_line_feed() {
     assert_rows_after(b"\x1b[H\x1b(M", "0,0", &["a", "b", "c", "d", "e", "f"]);
 }
@@ -386,6 +440,19 @@ fn erasing_half_of_a_wide_character_removes_all_of_it() {
     assert_snapshot(
         b"\xa4\xa4\xa4\xe5\x1b[1;1H\x1b[1K",
         &["cursor 0,0", "00 text    |  文|"],
+    );
+}
+
+#[test]
+fn the_leftover_half_of_a_wide_character_keeps_its_color() {
+    assert_snapshot(
+        b"\x1b[31;44m\xa4\xa4\xa4\xe5\x1b[m\x1b[1;2Hx\x1b[1;3Hy",
+        &[
+            "cursor 0,3",
+            "00 text    | xy |",
+            "00 fg      |rwwr|",
+            "00 bg      |bkkb|",
+        ],
     );
 }
 
