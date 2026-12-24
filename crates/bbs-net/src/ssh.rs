@@ -70,8 +70,9 @@ pub(crate) async fn run(
                         return hang_up(session, &channel).await;
                     }
                 }
-                Some(ChannelMsg::Eof | ChannelMsg::Close) | None => return Ok(()),
+                Some(ChannelMsg::Eof | ChannelMsg::Close) => return Ok(()),
                 Some(_) => {}
+                None => return session.await,
             },
             keys = outgoing_rx.recv() => match keys {
                 Some(bytes) => channel.data_bytes(bytes).await?,
@@ -111,9 +112,21 @@ async fn open_shell(endpoint: &SshEndpoint, known_hosts: &Path) -> Result<Shell,
     channel
         .request_pty(true, TERMINAL, COLUMNS, ROWS, 0, 0, &[])
         .await?;
-    wait_for_success(&mut channel, &mut downstream_so_far, SshStep::Pty).await?;
+    wait_for_success(
+        &mut session,
+        &mut channel,
+        &mut downstream_so_far,
+        SshStep::Pty,
+    )
+    .await?;
     channel.request_shell(true).await?;
-    wait_for_success(&mut channel, &mut downstream_so_far, SshStep::Shell).await?;
+    wait_for_success(
+        &mut session,
+        &mut channel,
+        &mut downstream_so_far,
+        SshStep::Shell,
+    )
+    .await?;
     Ok(Shell {
         session,
         channel,
@@ -144,6 +157,7 @@ async fn log_in(session: &mut client::Handle<Checker>, user: &str) -> Result<(),
 }
 
 async fn wait_for_success(
+    session: &mut client::Handle<Checker>,
     channel: &mut Channel<Msg>,
     downstream: &mut Vec<u8>,
     step: SshStep,
@@ -152,10 +166,14 @@ async fn wait_for_success(
         match channel.wait().await {
             Some(ChannelMsg::Success) => return Ok(()),
             Some(ChannelMsg::Data { data }) => downstream.extend_from_slice(&data),
-            Some(ChannelMsg::Failure | ChannelMsg::Eof | ChannelMsg::Close) | None => {
+            Some(ChannelMsg::Failure | ChannelMsg::Eof | ChannelMsg::Close) => {
                 return Err(NetError::SshRefused(step));
             }
             Some(_) => {}
+            None => {
+                session.await?;
+                return Err(NetError::SshRefused(step));
+            }
         }
     }
 }

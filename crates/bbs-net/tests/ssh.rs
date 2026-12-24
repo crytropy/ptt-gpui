@@ -1,5 +1,8 @@
+use std::io::{Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::Arc;
 use std::time::Duration;
 
 use bbs_net::test_support::{FakeSshServer, HostKey, LogIn, receive_until};
@@ -18,6 +21,30 @@ fn known_hosts_file(name: &str) -> PathBuf {
 
 fn trusting_first_key(endpoint: SshEndpoint, name: &str) -> ConnectOptions {
     ConnectOptions::new(endpoint).known_hosts(known_hosts_file(name))
+}
+
+fn line_that_breaks_once(
+    is_broken: impl Fn(&FakeSshServer) -> bool + Send + 'static,
+    server: &Arc<FakeSshServer>,
+) -> SshEndpoint {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = SshEndpoint::new("127.0.0.1", listener.local_addr().unwrap().port(), "bbsu");
+    let server = server.clone();
+    std::thread::spawn(move || {
+        let (mut visitor, _) = listener.accept().unwrap();
+        let mut site = TcpStream::connect(("127.0.0.1", server.port())).unwrap();
+        let mut upstream = (visitor.try_clone().unwrap(), site.try_clone().unwrap());
+        std::thread::spawn(move || std::io::copy(&mut upstream.0, &mut upstream.1));
+        let mut bytes = [0; 4096];
+        while let Ok(length @ 1..) = site.read(&mut bytes) {
+            if is_broken(&server) {
+                break;
+            }
+            visitor.write_all(&bytes[..length]).unwrap();
+        }
+        visitor.shutdown(Shutdown::Both).unwrap();
+    });
+    endpoint
 }
 
 #[test]
@@ -125,6 +152,53 @@ fn the_connection_ends_when_the_site_hangs_up() {
     server.hang_up();
 
     assert!(connection.worker.join().unwrap().is_ok());
+}
+
+#[test]
+fn a_line_that_breaks_without_a_goodbye_is_an_error() {
+    let server = Arc::new(FakeSshServer::start_answering(
+        HostKey::First,
+        LogIn::WithNone,
+        b"x",
+        |_| b"never arrives".to_vec(),
+    ));
+    let was_typed_at =
+        |server: &FakeSshServer| !server.wait_for_upstream(|_| true, TIMEOUT).is_empty();
+    let endpoint = line_that_breaks_once(was_typed_at, &server);
+    let mut connection = connect(trusting_first_key(endpoint, "broken-line"));
+    receive_until(&mut connection.incoming, |bytes| bytes == b"x", TIMEOUT);
+
+    connection.outgoing.send(b"q".to_vec()).unwrap();
+
+    let outcome = connection.worker.join().unwrap();
+    assert!(matches!(outcome, Err(NetError::Ssh(_))), "{outcome:?}");
+}
+
+#[test]
+fn a_line_that_breaks_while_opening_the_shell_is_not_a_refusal() {
+    for step in [
+        "log in bbsu with none",
+        "open session",
+        "pty vt100 80x24",
+        "shell",
+    ] {
+        let server = Arc::new(FakeSshServer::start(
+            HostKey::First,
+            LogIn::WithNone,
+            b"never arrives",
+        ));
+        let has_asked_for_step =
+            move |server: &FakeSshServer| server.requests().iter().any(|seen| seen == step);
+        let endpoint = line_that_breaks_once(has_asked_for_step, &server);
+        let connection = connect(trusting_first_key(endpoint, "broken-opening"));
+
+        let outcome = connection.worker.join().unwrap();
+
+        assert!(
+            matches!(outcome, Err(NetError::Ssh(_))),
+            "{step}: {outcome:?}"
+        );
+    }
 }
 
 #[test]
