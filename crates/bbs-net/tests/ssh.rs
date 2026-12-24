@@ -393,6 +393,19 @@ fn recording_an_ssh_session_holds_what_the_site_sent_and_not_what_was_typed() {
 }
 
 #[test]
+fn an_ssh_connection_ends_when_its_recording_cannot_be_created() {
+    let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"never recorded");
+    let options = trusting_first_key(server.endpoint("bbsu"), "no-recording");
+    let connection = connect(options.record_to(std::env::temp_dir()));
+    assert_eq!(connection.established.blocking_recv(), Ok(()));
+    drop(connection.outgoing);
+
+    let outcome = connection.worker.join().unwrap();
+
+    assert!(matches!(outcome, Err(NetError::Io(_))), "{outcome:?}");
+}
+
+#[test]
 fn the_first_host_key_is_remembered_and_a_changed_one_is_refused() {
     let known_hosts = known_hosts_file("changed-key");
     let first = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"one");

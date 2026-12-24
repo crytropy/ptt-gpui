@@ -187,6 +187,19 @@ fn typed_password_never_reaches_the_recording() {
 }
 
 #[test]
+fn a_connection_ends_when_its_recording_cannot_be_created() {
+    let server = FakeServer::start(script(&[(0, b"never recorded")]));
+    let options = ConnectOptions::new(server.endpoint());
+    let connection = connect(options.record_to(std::env::temp_dir()));
+    assert_eq!(connection.established.blocking_recv(), Ok(()));
+    drop(connection.outgoing);
+
+    let outcome = connection.worker.join().unwrap();
+
+    assert!(matches!(outcome, Err(NetError::Io(_))), "{outcome:?}");
+}
+
+#[test]
 fn fake_server_replays_recording_by_its_times() {
     let server = FakeServer::start(script(&[(0, b"one"), (300, b"two"), (600, b"three")]));
     let mut connection = connect(ConnectOptions::new(server.endpoint()));
