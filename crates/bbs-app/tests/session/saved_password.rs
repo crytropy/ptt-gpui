@@ -288,6 +288,12 @@ fn choosing_a_site_in_the_list_leaves_the_old_one_and_connects(cx: &mut TestAppC
     assert_eq!(first, site(&chosen));
     assert!(!client.page().contains("hello"));
     assert!(client.grid_has_the_keyboard());
+    client.pass(LONG_ENOUGH_FOR_A_DIALOG_TO_MOVE);
+    client.cx.update(|window, cx| window.render_frame(cx));
+    let button = client
+        .cx
+        .update(|window, _| window.try_find(("連線", 1_usize)));
+    assert!(button.is_none(), "the site list is still open");
 }
 
 #[gpui::test]

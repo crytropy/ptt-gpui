@@ -522,6 +522,23 @@ fn a_refusal_is_noticed_while_a_paste_is_being_asked_about(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn the_refusal_notice_goes_away_with_another_site(cx: &mut TestAppContext) {
+    let server = asking_for_both_then(&refused_and_asked_again());
+    let mut started = Started::at(&server, cx);
+    started.client.wait_for_page_with("密碼不對");
+    assert!(started.client.shows(LOGIN_NOTICE));
+
+    let silent_site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("wss://{}/bbs", silent_site.local_addr().unwrap());
+    let other = Site::websocket(&address).unwrap();
+    let live = started.client.live.clone();
+    started.client.cx.update(|window, cx| {
+        live.update(cx, |live, cx| live.connect_to(&other, window, cx));
+    });
+    assert!(!started.client.shows(LOGIN_NOTICE));
+}
+
+#[gpui::test]
 fn an_automatic_login_that_could_not_be_turned_off_in_the_file_is_not_reported_as_off(
     cx: &mut TestAppContext,
 ) {
