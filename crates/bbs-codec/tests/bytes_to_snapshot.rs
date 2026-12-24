@@ -336,6 +336,35 @@ fn unsupported_sequences_leave_no_trace() {
 }
 
 #[test]
+fn the_text_inside_a_string_sequence_leaves_no_trace() {
+    assert_snapshot(
+        b"a\x1b]0;title\x07b\x1b]2;title\x1b\\c\x1bPq#0\x1b\\d",
+        &["cursor 0,4", "00 text    |abcd|"],
+    );
+}
+
+#[test]
+fn chinese_text_inside_a_string_sequence_leaves_no_trace() {
+    assert_snapshot(
+        b"\x1b]0;\xa4\xa4\x9c\xa4\x07a\xa4\xa4",
+        &["cursor 0,3", "00 text    |a中|"],
+    );
+}
+
+#[test]
+fn a_string_sequence_without_an_end_stops_at_the_next_control_character() {
+    assert_snapshot(
+        b"a\x1b]0;title\r\nb\x1bPq#0\x1b[3;2Hc\x1b_x\x18d",
+        &[
+            "cursor 2,3",
+            "00 text    |a|",
+            "01 text    |b|",
+            "02 text    | cd|",
+        ],
+    );
+}
+
+#[test]
 fn a_broken_sequence_does_not_swallow_what_follows() {
     assert_snapshot(
         b"\x1b[12\x1b[2;2Ha\x1b[3\x18b\x1b[4\xa4\xa4\x1b\xa4\xa4",
@@ -544,6 +573,7 @@ fn splitting_the_bytes_into_packets_anywhere_changes_nothing() {
         \x1b[3;10H\x1b[32m\x83\xf6\xc7\x55\x1b[K\x1b[2A\x1b[4D\x9d\xde\ttab\x08X\
         \x1b[31m\xa4\x1b[1;32;44m\xa4\xa4\x1b[m\x1b[33m\xe5\x1b[m\
         \x1b[?25l\x1b(B\x1b[6n\xa4\x1b[m\xff\xa4 \x1b[12\x18z\
+        \x1b]0;\xa4\xa4\x07\x1bPq#0\x1b\\\
         \x1b[5;9r\x1b[9;1H\n\xa4\xa4\x1b[5;1H\x1bM\xa4\xe5\x1b[r\
         \x1b[24;79H\xa4\xa4\xa4\xe5\n\x1b[1K\x1b[91;107mend";
     let whole = snapshot_of_packets(&[page]);
