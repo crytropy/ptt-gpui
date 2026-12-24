@@ -78,6 +78,7 @@ cargo run -p bbs-net --features cli --bin ptt-record -- mask recordings\login.re
 
 - 檔名一定要是 `*.masked.rec`。
 - scan 會列出的 IPv4，除了 `140.112.172.11` 不可以有任何一個。
+- 重播到每一包之後的**頁面**上，除了 `140.112.172.11` 也不可以有任何 IPv4。這抓得到 scan 看不到的：靠移動游標分段印出來的 IP。這種要自己用 `--text` 一段一段遮。
 
 CI 的 `cargo test` 就會跑到它，有漏遮的 IP 就會紅。它不檢查 ID（不知道你的 ID 是什麼），ID 還是要靠 scan。
 

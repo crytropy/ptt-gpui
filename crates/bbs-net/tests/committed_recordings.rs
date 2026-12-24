@@ -5,7 +5,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use bbs_codec::Decoder;
 use bbs_net::recording::{Chunk, PTT_ADDRESS, Recording};
+use bbs_net::telnet::TelnetFilter;
+use bbs_screen::ScreenModel;
 
 fn recording(packets: &[&[u8]]) -> Recording {
     Recording {
@@ -57,6 +60,34 @@ fn things_that_only_look_like_addresses_are_not_reported() {
     assert!(found.is_empty(), "{found:?}");
 }
 
+fn foreign_ipv4_on_any_page(replayed: &Recording) -> Vec<Ipv4Addr> {
+    let mut filter = TelnetFilter::new();
+    let mut decoder = Decoder::new();
+    let mut model = ScreenModel::new();
+    let mut page_after = |packet: &Chunk| {
+        for event in decoder.decode(&filter.feed(&packet.bytes).downstream_data) {
+            model.apply(event);
+        }
+        model.snapshot()
+    };
+    let pages: Vec<String> = replayed.chunks.iter().map(&mut page_after).collect();
+    let pages: Vec<&[u8]> = pages.iter().map(String::as_bytes).collect();
+    recording(&pages).foreign_ipv4()
+}
+
+#[test]
+fn an_address_put_together_by_cursor_movements_is_found_on_its_page() {
+    let in_pieces = recording(&[
+        b"\x1b[5;12H113.7\x1b[5;1Hfrom 203.0.\x1b[2;1H",
+        b"\x1b[2Jbye",
+    ]);
+    assert!(in_pieces.foreign_ipv4().is_empty());
+    assert_eq!(
+        foreign_ipv4_on_any_page(&in_pieces),
+        vec![Ipv4Addr::new(203, 0, 113, 7)]
+    );
+}
+
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -89,10 +120,15 @@ fn committed_recordings_are_masked() {
             "{name}: committed recordings must be named *.masked.rec"
         );
         let text = std::fs::read_to_string(&path).unwrap();
-        let foreign = Recording::parse(&text).unwrap().foreign_ipv4();
-        assert!(
-            foreign.is_empty(),
-            "{name} still shows IP addresses {foreign:?}; mask them with `ptt-record mask`"
-        );
+        let recording = Recording::parse(&text).unwrap();
+        for foreign in [
+            recording.foreign_ipv4(),
+            foreign_ipv4_on_any_page(&recording),
+        ] {
+            assert!(
+                foreign.is_empty(),
+                "{name} still shows IP addresses {foreign:?}; mask them with `ptt-record mask`"
+            );
+        }
     }
 }
