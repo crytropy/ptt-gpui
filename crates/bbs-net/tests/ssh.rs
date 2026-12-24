@@ -6,6 +6,7 @@ use bbs_net::test_support::{FakeSshServer, HostKey, LogIn, receive_until};
 use bbs_net::{ConnectOptions, NetError, SshEndpoint, connect};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
+const ECDSA_KEY: &str = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKI0SkrojgaDgmi/9fdDH8jvcw12VxsCMIsV7gF7GPE8AnOj62/721SWW0ypQCULYAeet+2qn+gsQjp81F9ek+U=";
 
 fn known_hosts_file(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join("bbs-net-tests");
@@ -159,6 +160,7 @@ fn the_first_host_key_is_remembered_and_a_changed_one_is_refused() {
     .unwrap();
 
     let refused = connect(ConnectOptions::new(second.endpoint("bbsu")).known_hosts(&known_hosts));
+    drop(refused.incoming);
     let outcome = refused.worker.join().unwrap();
 
     match outcome {
@@ -168,6 +170,29 @@ fn the_first_host_key_is_remembered_and_a_changed_one_is_refused() {
         outcome => panic!("{outcome:?}"),
     }
     assert!(!second.requests().iter().any(|request| request == "shell"));
+}
+
+#[test]
+fn a_changed_host_key_of_another_kind_is_refused_and_not_remembered() {
+    let known_hosts = known_hosts_file("changed-kind-of-key");
+    let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"in the middle");
+    let remembered = format!("[127.0.0.1]:{} {ECDSA_KEY}\n", server.port());
+    std::fs::write(&known_hosts, &remembered).unwrap();
+
+    let connection =
+        connect(ConnectOptions::new(server.endpoint("bbsu")).known_hosts(&known_hosts));
+    connection.outgoing.send(b"password".to_vec()).unwrap();
+    drop(connection.incoming);
+    let outcome = connection.worker.join().unwrap();
+
+    assert!(
+        matches!(outcome, Err(NetError::HostKeyChanged { .. })),
+        "{outcome:?}, the site saw {:?}, known_hosts is now {}",
+        server.requests(),
+        std::fs::read_to_string(&known_hosts).unwrap()
+    );
+    assert!(server.requests().is_empty(), "{:?}", server.requests());
+    assert_eq!(std::fs::read_to_string(&known_hosts).unwrap(), remembered);
 }
 
 #[test]
@@ -181,6 +206,35 @@ fn a_remembered_host_key_lets_the_site_in_again() {
     }
     let learned = std::fs::read_to_string(&known_hosts).unwrap();
     assert_eq!(learned.lines().filter(|line| !line.is_empty()).count(), 1);
+}
+
+#[test]
+fn a_site_with_several_remembered_host_keys_may_show_any_of_them() {
+    let known_hosts = known_hosts_file("several-keys");
+    let server = FakeSshServer::start(HostKey::First, LogIn::WithNone, b"welcome");
+    let options = ConnectOptions::new(server.endpoint("bbsu")).known_hosts(&known_hosts);
+    let mut first_visit = connect(options.clone());
+    receive_until(
+        &mut first_visit.incoming,
+        |bytes| bytes == b"welcome",
+        TIMEOUT,
+    );
+    let learned = std::fs::read_to_string(&known_hosts).unwrap();
+    let remembered = format!(
+        "[127.0.0.1]:{} {ECDSA_KEY}\n{}\n",
+        server.port(),
+        learned.trim()
+    );
+    std::fs::write(&known_hosts, &remembered).unwrap();
+
+    let mut second_visit = connect(options);
+
+    receive_until(
+        &mut second_visit.incoming,
+        |bytes| bytes == b"welcome",
+        TIMEOUT,
+    );
+    assert_eq!(std::fs::read_to_string(&known_hosts).unwrap(), remembered);
 }
 
 #[test]

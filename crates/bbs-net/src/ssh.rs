@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use russh::client::{self, KeyboardInteractiveAuthResponse, Msg};
-use russh::keys::known_hosts::{check_known_hosts_path, learn_known_hosts_path};
+use russh::keys::known_hosts::{known_host_keys_path, learn_known_hosts_path};
 use russh::keys::{HashAlg, PublicKey, PublicKeyOrCertificate};
 use russh::{Channel, ChannelMsg, Disconnect};
 
@@ -164,28 +164,25 @@ struct Checker {
 }
 
 impl Checker {
-    fn trust(&self, key: &PublicKey) -> Result<bool, NetError> {
+    fn trust(&self, key: &PublicKey) -> Result<(), NetError> {
         let path = &self.known_hosts;
         let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
-        let is_known = check_known_hosts_path(&self.host, self.port, key, path).map_err(
-            |error| match error {
-                russh::keys::Error::KeyChanged { .. } => NetError::HostKeyChanged {
-                    fingerprint: fingerprint.clone(),
-                },
-                error => NetError::KnownHosts(error),
-            },
-        )?;
-        if !is_known {
-            learn_known_hosts_path(&self.host, self.port, key, path)
-                .map_err(NetError::KnownHosts)?;
-            tracing::warn!(
-                "first time at {}:{}; remembered its SSH host key {fingerprint} in {}",
-                self.host,
-                self.port,
-                path.display()
-            );
+        let remembered =
+            known_host_keys_path(&self.host, self.port, path).map_err(NetError::KnownHosts)?;
+        if remembered.iter().any(|(_, remembered)| remembered == key) {
+            return Ok(());
         }
-        Ok(true)
+        if !remembered.is_empty() {
+            return Err(NetError::HostKeyChanged { fingerprint });
+        }
+        learn_known_hosts_path(&self.host, self.port, key, path).map_err(NetError::KnownHosts)?;
+        tracing::warn!(
+            "first time at {}:{}; remembered its SSH host key {fingerprint} in {}",
+            self.host,
+            self.port,
+            path.display()
+        );
+        Ok(())
     }
 }
 
@@ -197,7 +194,7 @@ impl client::Handler for Checker {
         server_key: &PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
         match server_key {
-            PublicKeyOrCertificate::PublicKey { key, .. } => self.trust(key),
+            PublicKeyOrCertificate::PublicKey { key, .. } => self.trust(key).map(|()| true),
             PublicKeyOrCertificate::Certificate(_) => Ok(false),
         }
     }
