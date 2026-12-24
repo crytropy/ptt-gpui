@@ -29,3 +29,14 @@ fn unencrypted_url_is_refused_on_production_path() {
         Err(EndpointError::NotEncrypted)
     );
 }
+
+#[test]
+fn a_url_too_short_to_hold_the_scheme_is_refused() {
+    for url in ["", "wss", "wss:/中"] {
+        assert_eq!(
+            Endpoint::secure(url, ""),
+            Err(EndpointError::NotEncrypted),
+            "{url}"
+        );
+    }
+}

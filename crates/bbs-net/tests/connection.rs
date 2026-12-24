@@ -6,6 +6,7 @@ use bbs_net::recording::{Chunk, Recording};
 use bbs_net::test_support::{FakeServer, endpoint_at, receive_until};
 use bbs_net::{ConnectOptions, Connection, Endpoint, NetError, connect};
 use tokio::sync::mpsc::unbounded_channel;
+use tokio_tungstenite::tungstenite;
 
 const IAC: u8 = 255;
 const DO: u8 = 253;
@@ -241,6 +242,24 @@ fn connecting_gives_up_on_a_site_that_never_answers() {
         connection.worker.join().unwrap(),
         Err(NetError::ConnectTimedOut)
     ));
+}
+
+#[test]
+fn a_site_that_drops_the_socket_without_a_goodbye_ends_the_connection_with_an_error() {
+    let site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = endpoint_at(site.local_addr().unwrap());
+    let connection = connect(ConnectOptions::new(endpoint));
+    let (visitor, _) = site.accept().unwrap();
+    let socket = tungstenite::accept(visitor).unwrap();
+    assert_eq!(connection.established.blocking_recv(), Ok(()));
+
+    drop(socket);
+
+    let outcome = connection.worker.join().unwrap();
+    assert!(
+        matches!(outcome, Err(NetError::WebSocket(_))),
+        "{outcome:?}"
+    );
 }
 
 #[test]
