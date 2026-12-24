@@ -174,6 +174,25 @@ fn a_password_saved_for_another_site_is_not_offered(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_password_belongs_to_the_connected_site_and_not_to_the_next_one(cx: &mut TestAppContext) {
+    let server = site_sending(&[(0, b"password: ")]);
+    let next = "wss://next.invalid/bbs";
+    let kept = saved_for(SITE);
+    let another = Password::new("another").unwrap();
+    kept.write(&site(next).password_name(), &another).unwrap();
+    let (mut client, _) = Client::open_with_passwords(at(&server, SITE), &kept, &[SITE, next], cx);
+    client.wait_for_page_with("password:");
+    client.session.update(client.cx, |session, cx| {
+        session.connect_next_with(at(&server, next));
+        cx.notify();
+    });
+    client.click(SEND_PASSWORD_BUTTON);
+    client.cx.simulate_keystrokes("enter");
+    let upstream = server.wait_for_upstream(|bytes| bytes.ends_with(b"\r"), TIMEOUT);
+    assert_eq!(upstream, b"hunter2\r");
+}
+
+#[gpui::test]
 fn a_password_saved_or_deleted_during_the_connection_changes_the_button_at_once(
     cx: &mut TestAppContext,
 ) {
